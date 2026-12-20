@@ -1,0 +1,193 @@
+"""Deterministic CPU post-processing: MKL/Lab ColorMatch, Pixel Art compiler, and 4-View Sheet slicer."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from PIL import Image
+
+
+def mkl_color_match(target: Image.Image, reference: Image.Image, strength: float = 0.65) -> Image.Image:
+    """Monge-Kantorovich Linear (MKL) color transfer matching ComfyUI ColorMatchV2 deterministically on CPU."""
+    strength = max(0.0, min(1.0, float(strength)))
+    if strength <= 0.0:
+        return target.copy()
+
+    t_rgb = np.asarray(target.convert("RGB"), dtype=np.float64) / 255.0
+    r_rgb = np.asarray(reference.convert("RGB"), dtype=np.float64) / 255.0
+    h, w, _ = t_rgb.shape
+    t_flat = t_rgb.reshape(-1, 3)
+    r_flat = r_rgb.reshape(-1, 3)
+
+    mu_t = t_flat.mean(axis=0)
+    mu_r = r_flat.mean(axis=0)
+    cov_t = np.cov(t_flat, rowvar=False) + np.eye(3) * 1e-5
+    cov_r = np.cov(r_flat, rowvar=False) + np.eye(3) * 1e-5
+
+    eigvals_t, eigvecs_t = np.linalg.eigh(cov_t)
+    eigvals_t = np.maximum(eigvals_t, 1e-6)
+    sqrt_t = eigvecs_t @ np.diag(np.sqrt(eigvals_t)) @ eigvecs_t.T
+    inv_sqrt_t = eigvecs_t @ np.diag(1.0 / np.sqrt(eigvals_t)) @ eigvecs_t.T
+
+    mid = sqrt_t @ cov_r @ sqrt_t
+    eigvals_m, eigvecs_m = np.linalg.eigh(mid)
+    eigvals_m = np.maximum(eigvals_m, 1e-6)
+    sqrt_m = eigvecs_m @ np.diag(np.sqrt(eigvals_m)) @ eigvecs_m.T
+
+    transfer = inv_sqrt_t @ sqrt_m @ inv_sqrt_t
+    matched = (t_flat - mu_t) @ transfer + mu_r
+    blended = t_flat * (1.0 - strength) + matched * strength
+    out = np.clip(blended.reshape(h, w, 3) * 255.0, 0, 255).astype(np.uint8)
+    result = Image.fromarray(out, mode="RGB")
+    if target.mode == "RGBA":
+        result = result.convert("RGBA")
+        result.putalpha(target.getchannel("A"))
+    return result
+
+
+def remove_solid_border_background(img: Image.Image, tolerance: float = 28.0) -> Image.Image:
+    """Deterministic flood-fill chroma/border background cutout when ToonOut GPU matting is unavailable."""
+    rgba = img.convert("RGBA")
+    arr = np.asarray(rgba, dtype=np.float32)
+    h, w, _ = arr.shape
+    border_pixels = np.concatenate([arr[0, :, :3], arr[-1, :, :3], arr[:, 0, :3], arr[:, -1, :3]], axis=0)
+    bg_color = np.median(border_pixels, axis=0)
+    dist = np.linalg.norm(arr[:, :, :3] - bg_color[None, None, :], axis=2)
+
+    # Flood-fill from outer border so interior pixels matching bg color are preserved
+    visited = np.zeros((h, w), dtype=bool)
+    mask_bg = np.zeros((h, w), dtype=bool)
+    stack: list[tuple[int, int]] = []
+    for x in range(w):
+        for y in (0, h - 1):
+            if dist[y, x] <= tolerance:
+                stack.append((y, x))
+                visited[y, x] = True
+    for y in range(h):
+        for x in (0, w - 1):
+            if dist[y, x] <= tolerance and not visited[y, x]:
+                stack.append((y, x))
+                visited[y, x] = True
+
+    while stack:
+        cy, cx = stack.pop()
+        mask_bg[cy, cx] = True
+        for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+            if 0 <= ny < h and 0 <= nx < w and not visited[ny, nx] and dist[ny, nx] <= tolerance:
+                visited[ny, nx] = True
+                stack.append((ny, nx))
+
+    out = np.asarray(rgba, dtype=np.uint8).copy()
+    out[mask_bg, 3] = 0
+    return Image.fromarray(out, mode="RGBA")
+
+
+def compile_pixel_art(
+    input_path: Path | str,
+    output_dir: Path | str,
+    *,
+    target_size: int = 64,
+    max_colors: int = 32,
+    remove_bg: bool = True,
+    preview_scale: int = 4,
+    explicit_palette: list[str] | None = None,
+) -> dict[str, Any]:
+    """Compile a raw diffusion pixel-art render into a game-ready sprite matching pixel-asset-studio standards."""
+    src_path = Path(input_path)
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    img = Image.open(src_path).convert("RGBA")
+    if remove_bg:
+        img = remove_solid_border_background(img)
+
+    # Alpha-weighted BOX downsample (RGBa premultiplied) for clean edge preservation
+    premult = img.convert("RGBa").resize((target_size, target_size), resample=Image.Resampling.BOX).convert("RGBA")
+    arr = np.asarray(premult, dtype=np.uint8).copy()
+
+    # Hard binary alpha (0 or 255) — no muddy semi-transparent fringe
+    alpha_mask = arr[:, :, 3] >= 128
+    arr[:, :, 3] = np.where(alpha_mask, 255, 0).astype(np.uint8)
+
+    # Quantize foreground pixels only
+    fg_coords = np.argwhere(alpha_mask)
+    palette_hex: list[str] = []
+    if len(fg_coords) > 0:
+        if explicit_palette:
+            pal_rgb = np.array(
+                [[int(h.lstrip("#")[i : i + 2], 16) for i in (0, 2, 4)] for h in explicit_palette],
+                dtype=np.int32,
+            )
+            fg_rgb = arr[alpha_mask, :3].astype(np.int32)
+            dists = ((fg_rgb[:, None, :] - pal_rgb[None, :, :]) ** 2).sum(axis=2)
+            nearest = pal_rgb[np.argmin(dists, axis=1)].astype(np.uint8)
+            arr[alpha_mask, :3] = nearest
+            uniq = np.unique(nearest, axis=0)
+            palette_hex = [f"#{r:02x}{g:02x}{b:02x}" for r, g, b in uniq]
+        else:
+            rgb_img = Image.fromarray(arr[:, :, :3], mode="RGB")
+            q_img = rgb_img.quantize(colors=max(2, min(256, max_colors)), method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGB")
+            q_arr = np.asarray(q_img, dtype=np.uint8)
+            arr[alpha_mask, :3] = q_arr[alpha_mask]
+            arr[~alpha_mask, :3] = 0
+            uniq = np.unique(arr[alpha_mask, :3], axis=0)
+            palette_hex = [f"#{r:02x}{g:02x}{b:02x}" for r, g, b in uniq]
+
+    sprite = Image.fromarray(arr, mode="RGBA")
+    sprite_path = out_dir / f"sprite_{target_size}x{target_size}.png"
+    sprite.save(sprite_path)
+
+    scale = max(1, min(8, int(preview_scale)))
+    preview = sprite.resize((target_size * scale, target_size * scale), resample=Image.Resampling.NEAREST)
+    preview_path = out_dir / f"preview_{target_size * scale}x{target_size * scale}.png"
+    preview.save(preview_path)
+
+    meta = {
+        "schema_version": 1,
+        "compatible_with": ["pixel-asset-studio", "h3-character-studio"],
+        "target_size": [target_size, target_size],
+        "preview_scale": scale,
+        "color_count": len(palette_hex),
+        "max_colors": max_colors,
+        "hard_binary_alpha": True,
+        "palette": palette_hex,
+        "sprite_path": str(sprite_path),
+        "preview_path": str(preview_path),
+    }
+    meta_path = out_dir / "pixel_asset.json"
+    meta_path.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return meta
+
+
+def slice_character_sheet(sheet_path: Path | str, output_dir: Path | str) -> dict[str, Any]:
+    """Slice a 4-panel (portrait + front + side + back) turnaround sheet for h3-character-studio handoff."""
+    src = Path(sheet_path)
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    img = Image.open(src).convert("RGBA")
+    w, h = img.size
+
+    # Standard QuadView layout: 4 vertical panels across width (portrait close-up, front, side, back)
+    panel_w = w // 4
+    names = ["portrait", "front", "side", "back"]
+    panels: dict[str, str] = {}
+    for idx, name in enumerate(names):
+        left = idx * panel_w
+        right = w if idx == 3 else (idx + 1) * panel_w
+        crop = img.crop((left, 0, right, h))
+        p_out = out_dir / f"{name}.png"
+        crop.save(p_out)
+        panels[name] = str(p_out)
+
+    manifest = {
+        "schema_version": 1,
+        "source_sheet": str(src),
+        "sheet_size": [w, h],
+        "panels": panels,
+        "h3_handoff_hint": "Import front.png / side.png / back.png into h3-character-studio masters/ for 4/8-direction animation.",
+    }
+    (out_dir / "sheet_manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return manifest

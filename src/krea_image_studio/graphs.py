@@ -1,0 +1,921 @@
+"""Unified ComfyUI API Graph Compiler fusing all 11 Krea 2 / MOSS-Image / Z-Image workflows.
+
+Design invariants verified on BV1JuyWz8EPo (P1-P6) & official Comfy-Org templates:
+1. Distinct VAEs (flux2-vae vs ae.safetensors vs qwen_image_vae) -> cross-model stages MUST hand off via pixel space.
+2. 12GB VRAM (RTX 4070 SUPER) safety -> multi-stage execution issues ComfyUI `/free` VRAM flush between stages.
+3. High-res (>= 4 MP) safety -> automatically uses VAEEncodeTiled / VAEDecodeTiled (tile_size=512, overlap=64).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from .prompts import StyleCatalog, compile_prompt_spec
+
+ASPECT_PRESETS: dict[str, tuple[int, int]] = {
+    "1:1": (1024, 1024),
+    "2:3": (832, 1248),
+    "3:2": (1248, 832),
+    "3:4": (896, 1152),
+    "4:3": (1152, 896),
+    "9:16": (768, 1376),
+    "16:9": (1376, 768),
+    "sheet": (2000, 1200),
+}
+
+SUPPORTED_MODES = ("concept", "style", "sheet", "edit", "pose", "pixel", "upscale")
+
+SUPPORTED_PIPELINES: dict[str, list[str]] = {
+    "concept": ["moss+krea2", "krea2", "moss", "zimage", "zimage+krea2", "krea2+zimage"],
+    "style": ["krea2_style_ref", "moss+krea2"],
+    "sheet": ["krea2_quadview", "krea2_identity_sheet"],
+    "edit": ["krea2_edit_v2", "moss_edit", "krea2_inpaint"],
+    "pose": ["zimage_pose", "zimage_pose+krea2", "moss_depth"],
+    "pixel": ["krea2_pixel"],
+    "upscale": ["sr4x_krea2_4k", "krea2_dual_15x", "usdu_4k"],
+}
+
+
+def resolve_dimensions(aspect: str | None, width: int | None, height: int | None, megapixels: float = 1.0) -> tuple[int, int]:
+    if width and height:
+        w = max(256, int(round(width / 16) * 16))
+        h = max(256, int(round(height / 16) * 16))
+        return w, h
+    bw, bh = ASPECT_PRESETS.get(aspect or "1:1", (1024, 1024))
+    if abs(megapixels - 1.0) < 0.05:
+        return bw, bh
+    scale = (megapixels * 1_000_000 / (bw * bh)) ** 0.5
+    w = max(256, int(round((bw * scale) / 16) * 16))
+    h = max(256, int(round((bh * scale) / 16) * 16))
+    return w, h
+
+
+class GraphBuilder:
+    def __init__(self) -> None:
+        self.nodes: dict[str, dict[str, Any]] = {}
+        self._seq = 1
+
+    def add(self, class_type: str, inputs: dict[str, Any], title: str | None = None) -> str:
+        nid = str(self._seq)
+        self._seq += 1
+        node: dict[str, Any] = {"class_type": class_type, "inputs": inputs}
+        if title:
+            node["_meta"] = {"title": title}
+        self.nodes[nid] = node
+        return nid
+
+    def add_loras(self, model_ref: list[Any], loras: list[dict[str, Any]]) -> list[Any]:
+        cur = model_ref
+        for idx, lora in enumerate(loras[:5]):
+            fn = lora.get("filename") or lora.get("name")
+            if not fn:
+                continue
+            strength = float(lora.get("strength", 0.8))
+            nid = self.add(
+                "LoraLoaderModelOnly",
+                {"model": cur, "lora_name": fn, "strength_model": strength},
+                title=f"LoRA #{idx + 1}",
+            )
+            cur = [nid, 0]
+        return cur
+
+    def vae_encode(self, pixels_ref: list[Any], vae_ref: list[Any], tiled: bool) -> str:
+        if tiled:
+            return self.add(
+                "VAEEncodeTiled",
+                {"pixels": pixels_ref, "vae": vae_ref, "tile_size": 512, "overlap": 64, "temporal_size": 64, "temporal_overlap": 8},
+                title="Tiled VAE Encode (12GB Safe)",
+            )
+        return self.add("VAEEncode", {"pixels": pixels_ref, "vae": vae_ref}, title="VAE Encode")
+
+    def vae_decode(self, latent_ref: list[Any], vae_ref: list[Any], tiled: bool) -> str:
+        if tiled:
+            return self.add(
+                "VAEDecodeTiled",
+                {"samples": latent_ref, "vae": vae_ref, "tile_size": 512, "overlap": 64, "temporal_size": 64, "temporal_overlap": 8},
+                title="Tiled VAE Decode (12GB Safe)",
+            )
+        return self.add("VAEDecode", {"samples": latent_ref, "vae": vae_ref}, title="VAE Decode")
+
+
+def _krea2_encoder_name(nsfw: bool, override: str | None = None) -> str:
+    if override:
+        return override
+    return "qwen3-vl-4b-heretic_fp8_e4m3fn.safetensors" if nsfw else "qwen3vl_4b_fp8_scaled.safetensors"
+
+
+def _build_moss_t2i_stage(
+    prompt_zh: str,
+    negative_zh: str,
+    width: int,
+    height: int,
+    seed: int,
+    steps: int,
+    cfg: float,
+    loras: list[dict[str, Any]],
+    *,
+    fast_8step: bool = False,
+    nsfw: bool = False,
+    checkpoint: str | None = None,
+    prefix: str = "krea_studio_moss",
+) -> dict[str, Any]:
+    g = GraphBuilder()
+    unet = g.add("UNETLoader", {"unet_name": checkpoint or "moss_image_sft_int8_convrot.safetensors", "weight_dtype": "default"}, "MOSS-Image UNET")
+    model_ref: list[Any] = [unet, 0]
+    effective_loras = list(loras)
+    if fast_8step:
+        effective_loras.insert(0, {"filename": "moss_image_sft_8steps_dmd_lora.safetensors", "strength": 1.0})
+    if nsfw:
+        effective_loras.append({"filename": "moss_image_nsfw_uncensored_lora.safetensors", "strength": 0.9})
+    model_ref = g.add_loras(model_ref, effective_loras)
+    slg = g.add(
+        "SkipLayerGuidanceDiTSimple",
+        {"model": model_ref, "double_layers": "", "single_layers": "22", "start_percent": 0.0, "end_percent": 0.5},
+        "MOSS SLG Layer 22",
+    )
+    clip = g.add("CLIPLoader", {"clip_name": "qwen3.5_9b_w4a8_gptq.safetensors", "type": "moss_image", "device": "default"}, "MOSS Qwen3.5-9B")
+    vae = g.add("VAELoader", {"vae_name": "flux2-vae.safetensors"}, "FLUX.2 VAE")
+    pos = g.add("CLIPTextEncode", {"clip": [clip, 0], "text": prompt_zh}, "Positive Prompt (MOSS)")
+    neg = g.add("CLIPTextEncode", {"clip": [clip, 0], "text": negative_zh}, "Negative Prompt (MOSS)")
+    lat = g.add("EmptyFlux2LatentImage", {"width": width, "height": height, "batch_size": 1}, "Empty FLUX2 Latent")
+    sampler = g.add(
+        "KSampler",
+        {
+            "model": [slg, 0],
+            "positive": [pos, 0],
+            "negative": [neg, 0],
+            "latent_image": [lat, 0],
+            "seed": seed,
+            "steps": 8 if fast_8step else steps,
+            "cfg": 1.5 if fast_8step else cfg,
+            "sampler_name": "er_sde",
+            "scheduler": "simple",
+            "denoise": 1.0,
+        },
+        "MOSS KSampler",
+    )
+    dec = g.vae_decode([sampler, 0], [vae, 0], tiled=(width * height >= 4_000_000))
+    g.add("SaveImage", {"images": [dec, 0], "filename_prefix": prefix}, "Save MOSS Output")
+    return {"name": "moss_t2i", "family": "moss", "vae": "flux2-vae.safetensors", "graph": g.nodes}
+
+
+def _build_krea2_t2i_stage(
+    prompt_en: str,
+    negative_en: str,
+    width: int,
+    height: int,
+    seed: int,
+    steps: int,
+    cfg: float,
+    loras: list[dict[str, Any]],
+    *,
+    nsfw: bool = False,
+    use_conditioning_rebalance: bool = False,
+    checkpoint: str | None = None,
+    prefix: str = "krea_studio_krea2",
+) -> dict[str, Any]:
+    g = GraphBuilder()
+    unet = g.add("UNETLoader", {"unet_name": checkpoint or "krea2_turbo_int8_convrot.safetensors", "weight_dtype": "default"}, "Krea 2 UNET")
+    model_ref: list[Any] = g.add_loras([unet, 0], loras)
+    if use_conditioning_rebalance:
+        aura = g.add("ModelSamplingAuraFlow", {"model": model_ref, "shift": 3.0}, "AuraFlow Shift 3.0")
+        model_ref = [aura, 0]
+    clip = g.add("CLIPLoader", {"clip_name": _krea2_encoder_name(nsfw), "type": "krea2", "device": "default"}, "Krea 2 Qwen3-VL-4B")
+    vae = g.add("VAELoader", {"vae_name": "qwen_image_vae.safetensors"}, "Qwen Image VAE")
+    pos = g.add("CLIPTextEncode", {"clip": [clip, 0], "text": prompt_en}, "Positive Prompt (Krea 2)")
+    pos_ref: list[Any] = [pos, 0]
+    if use_conditioning_rebalance:
+        rebal = g.add(
+            "Krea2ConditioningControl",
+            {"conditioning": pos_ref, "preset": "balanced", "multiplier": 6.0, "renormalize": True},
+            "Krea 2 Conditioning Control",
+        )
+        pos_ref = [rebal, 0]
+    if negative_en and cfg > 1.0:
+        neg = g.add("CLIPTextEncode", {"clip": [clip, 0], "text": negative_en}, "Negative Prompt")
+        neg_ref: list[Any] = [neg, 0]
+    else:
+        neg = g.add("ConditioningZeroOut", {"conditioning": pos_ref}, "ConditioningZeroOut")
+        neg_ref = [neg, 0]
+    lat = g.add("EmptyLatentImage", {"width": width, "height": height, "batch_size": 1}, "Empty Latent")
+    sampler = g.add(
+        "KSampler",
+        {
+            "model": model_ref,
+            "positive": pos_ref,
+            "negative": neg_ref,
+            "latent_image": [lat, 0],
+            "seed": seed,
+            "steps": steps,
+            "cfg": cfg,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0,
+        },
+        "Krea 2 KSampler",
+    )
+    dec = g.vae_decode([sampler, 0], [vae, 0], tiled=(width * height >= 4_000_000))
+    g.add("SaveImage", {"images": [dec, 0], "filename_prefix": prefix}, "Save Krea 2 Output")
+    return {"name": "krea2_t2i", "family": "krea2", "vae": "qwen_image_vae.safetensors", "graph": g.nodes}
+
+
+def _build_krea2_refine_stage(
+    input_image: str,
+    prompt_en: str,
+    negative_en: str,
+    seed: int,
+    loras: list[dict[str, Any]],
+    *,
+    scale_by: float = 2.0,
+    steps: int = 9,
+    start_at_step: int = 6,
+    sampler_name: str = "euler",
+    scheduler: str = "beta",
+    use_sr_4x: bool = False,
+    target_mp: float = 12.0,
+    nsfw: bool = False,
+    checkpoint: str | None = None,
+    prefix: str = "krea_studio_krea2_refine",
+) -> dict[str, Any]:
+    """P1 & P5/P6 Pixel-Space Handoff -> Optional 4x SR or 2x Latent Upscale -> Krea 2 Low-Step Refine."""
+    g = GraphBuilder()
+    unet = g.add("UNETLoader", {"unet_name": checkpoint or "krea2_turbo_int8_convrot.safetensors", "weight_dtype": "default"}, "Krea 2 UNET")
+    model_ref = g.add_loras([unet, 0], loras)
+    clip = g.add("CLIPLoader", {"clip_name": _krea2_encoder_name(nsfw), "type": "krea2", "device": "default"}, "Krea 2 Qwen3-VL-4B")
+    vae = g.add("VAELoader", {"vae_name": "qwen_image_vae.safetensors"}, "Qwen Image VAE")
+    pos = g.add("CLIPTextEncode", {"clip": [clip, 0], "text": prompt_en}, "Positive Prompt (Krea 2)")
+    neg = g.add("CLIPTextEncode", {"clip": [clip, 0], "text": negative_en}, "Negative Prompt")
+    img = g.add("LoadImage", {"image": input_image}, "Stage 1 Pixel Input")
+    img_ref: list[Any] = [img, 0]
+
+    tiled = use_sr_4x or (scale_by >= 1.8)
+    if use_sr_4x:
+        up_loader = g.add("UpscaleModelLoader", {"model_name": "RealESRGAN_x4plus.pth"}, "4x SR Model")
+        up_img = g.add("ImageUpscaleWithModel", {"upscale_model": [up_loader, 0], "image": img_ref}, "4x Pixel Upscale")
+        scaled_img = g.add(
+            "ImageScaleToTotalPixels",
+            {"image": [up_img, 0], "upscale_method": "nearest-exact", "megapixels": target_mp, "resolution_steps": 8},
+            f"Scale to {target_mp} MP",
+        )
+        lat_id = g.vae_encode([scaled_img, 0], [vae, 0], tiled=True)
+        lat_ref: list[Any] = [lat_id, 0]
+    else:
+        lat_id = g.vae_encode(img_ref, [vae, 0], tiled=tiled)
+        up_lat = g.add("LatentUpscaleBy", {"samples": [lat_id, 0], "upscale_method": "bilinear", "scale_by": scale_by}, f"Latent Upscale {scale_by}x")
+        lat_ref = [up_lat, 0]
+
+    sampler = g.add(
+        "KSamplerAdvanced",
+        {
+            "model": model_ref,
+            "add_noise": "enable",
+            "noise_seed": seed,
+            "steps": steps,
+            "cfg": 1.0,
+            "sampler_name": sampler_name,
+            "scheduler": scheduler,
+            "positive": [pos, 0],
+            "negative": [neg, 0],
+            "latent_image": lat_ref,
+            "start_at_step": start_at_step,
+            "end_at_step": steps if use_sr_4x else 99,
+            "return_with_leftover_noise": "disable",
+        },
+        f"Krea 2 Pass 2 Refine ({steps - start_at_step} steps)",
+    )
+    dec = g.vae_decode([sampler, 0], [vae, 0], tiled=tiled)
+    g.add("SaveImage", {"images": [dec, 0], "filename_prefix": prefix}, "Save Krea 2 Refined")
+    return {
+        "name": "krea2_refine",
+        "family": "krea2",
+        "vae": "qwen_image_vae.safetensors",
+        "color_match_ref": input_image,
+        "color_match_strength": 0.65,
+        "tiled_vae": tiled,
+        "graph": g.nodes,
+    }
+
+
+def _build_zimage_t2i_stage(
+    prompt_zh: str,
+    negative_zh: str,
+    width: int,
+    height: int,
+    seed: int,
+    steps: int,
+    cfg: float,
+    loras: list[dict[str, Any]],
+    *,
+    input_image: str | None = None,
+    denoise: float = 1.0,
+    pose_image: str | None = None,
+    control_strength: float = 0.85,
+    checkpoint: str | None = None,
+    prefix: str = "krea_studio_zimage",
+) -> dict[str, Any]:
+    g = GraphBuilder()
+    unet = g.add("UNETLoader", {"unet_name": checkpoint or "z_image_int8_convrot.safetensors", "weight_dtype": "default"}, "Z-Image-Base UNET")
+    model_ref = g.add_loras([unet, 0], loras)
+    aura = g.add("ModelSamplingAuraFlow", {"model": model_ref, "shift": 3.0}, "AuraFlow Shift 3.0")
+    model_ref = [aura, 0]
+    clip = g.add("CLIPLoader", {"clip_name": "qwen_3_4b.safetensors", "type": "lumina2", "device": "default"}, "Qwen3-4B (lumina2)")
+    vae = g.add("VAELoader", {"vae_name": "ae.safetensors"}, "Z-Image AE VAE")
+    pos = g.add("CLIPTextEncode", {"clip": [clip, 0], "text": prompt_zh}, "Positive Prompt (Z-Image)")
+    neg = g.add("CLIPTextEncode", {"clip": [clip, 0], "text": negative_zh}, "Negative Prompt (Z-Image)")
+
+    if pose_image:
+        patch_loader = g.add(
+            "ModelPatchLoader",
+            {"name": "Z-Image-Turbo-Fun-Controlnet-Union-2.1-2601-8steps.safetensors"},
+            "Z-Image Fun ControlNet Union 2.1",
+        )
+        pimg = g.add("LoadImage", {"image": pose_image}, "Pose / Control Reference")
+        applied = g.add(
+            "QwenImageDiffsynthControlnet",
+            {"model": model_ref, "model_patch": [patch_loader, 0], "vae": [vae, 0], "image": [pimg, 0], "strength": control_strength},
+            "Apply Pose ControlNet",
+        )
+        model_ref = [applied, 0]
+
+    if input_image:
+        src = g.add("LoadImage", {"image": input_image}, "Base Image for Face/Detail Refine")
+        lat_id = g.vae_encode([src, 0], [vae, 0], tiled=(width * height >= 4_000_000))
+        lat_ref: list[Any] = [lat_id, 0]
+    else:
+        lat_id = g.add("EmptySD3LatentImage", {"width": width, "height": height, "batch_size": 1}, "Empty SD3 Latent")
+        lat_ref = [lat_id, 0]
+
+    sampler = g.add(
+        "KSampler",
+        {
+            "model": model_ref,
+            "positive": [pos, 0],
+            "negative": [neg, 0],
+            "latent_image": lat_ref,
+            "seed": seed,
+            "steps": steps,
+            "cfg": cfg,
+            "sampler_name": "res_multistep",
+            "scheduler": "simple",
+            "denoise": denoise,
+        },
+        "Z-Image KSampler",
+    )
+    dec = g.vae_decode([sampler, 0], [vae, 0], tiled=(width * height >= 4_000_000))
+    g.add("SaveImage", {"images": [dec, 0], "filename_prefix": prefix}, "Save Z-Image Output")
+    return {"name": "zimage_stage", "family": "zimage", "vae": "ae.safetensors", "graph": g.nodes}
+
+
+def _build_krea2_style_ref_stage(
+    style_image: str,
+    prompt_en: str,
+    width: int,
+    height: int,
+    seed: int,
+    steps: int,
+    loras: list[dict[str, Any]],
+    *,
+    nsfw: bool = False,
+    checkpoint: str | None = None,
+    prefix: str = "krea_studio_style_ref",
+) -> dict[str, Any]:
+    """Official Comfy-Org Krea 2 Style Reference graph."""
+    g = GraphBuilder()
+    unet = g.add("UNETLoader", {"unet_name": checkpoint or "krea2_turbo_int8_convrot.safetensors", "weight_dtype": "default"}, "Krea 2 UNET")
+    eff_loras = [{"filename": "krea2_style_reference.safetensors", "strength": 1.0}] + list(loras)
+    model_ref = g.add_loras([unet, 0], eff_loras)
+    msf = g.add("ModelSamplingFlux", {"model": model_ref, "max_shift": 1.15, "base_shift": 0.5, "width": width, "height": height}, "ModelSamplingFlux")
+    clip = g.add("CLIPLoader", {"clip_name": _krea2_encoder_name(nsfw), "type": "krea2", "device": "default"}, "Krea 2 Qwen3-VL-4B")
+    vae = g.add("VAELoader", {"vae_name": "qwen_image_vae.safetensors"}, "Qwen Image VAE")
+    ref_img = g.add("LoadImage", {"image": style_image}, "Style Reference Image")
+    pos = g.add(
+        "TextEncodeQwenImageEditPlus",
+        {"clip": [clip, 0], "vae": [vae, 0], "image1": [ref_img, 0], "prompt": prompt_en},
+        "Style Reference Encode",
+    )
+    multi_ref = g.add("FluxKontextMultiReferenceLatentMethod", {"conditioning": [pos, 0], "reference_latents_method": "index_timestep_zero"}, "Reference Latent Method")
+    neg = g.add("ConditioningZeroOut", {"conditioning": [multi_ref, 0]}, "ConditioningZeroOut")
+    guider = g.add("CFGGuider", {"model": [msf, 0], "positive": [multi_ref, 0], "negative": [neg, 0], "cfg": 1.0}, "CFGGuider 1.0")
+    noise = g.add("RandomNoise", {"noise_seed": seed}, "RandomNoise")
+    ksel = g.add("KSamplerSelect", {"sampler_name": "euler"}, "Euler Sampler")
+    sched = g.add("BasicScheduler", {"model": [msf, 0], "scheduler": "simple", "steps": steps, "denoise": 1.0}, "Simple Scheduler")
+    lat = g.add("EmptyLatentImage", {"width": width, "height": height, "batch_size": 1}, "Empty Latent")
+    adv = g.add("SamplerCustomAdvanced", {"noise": [noise, 0], "guider": [guider, 0], "sampler": [ksel, 0], "sigmas": [sched, 0], "latent_image": [lat, 0]}, "SamplerCustomAdvanced")
+    dec = g.vae_decode([adv, 0], [vae, 0], tiled=(width * height >= 4_000_000))
+    g.add("SaveImage", {"images": [dec, 0], "filename_prefix": prefix}, "Save Style Transfer")
+    return {"name": "krea2_style_ref", "family": "krea2", "vae": "qwen_image_vae.safetensors", "graph": g.nodes}
+
+
+def _build_krea2_edit_stage(
+    source_image: str,
+    prompt_en: str,
+    width: int,
+    height: int,
+    seed: int,
+    steps: int,
+    loras: list[dict[str, Any]],
+    *,
+    source_image_b: str | None = None,
+    mask_image: str | None = None,
+    ref_boost: float = 4.0,
+    ref_boost_a: float = 1.0,
+    grounding_px: int = 1024,
+    edit_lora: str = "krea2_identity_edit_v2_r64.safetensors",
+    nsfw: bool = False,
+    checkpoint: str | None = None,
+    prefix: str = "krea_studio_krea2_edit",
+) -> dict[str, Any]:
+    """P3 (QuadView Turnaround) & P4 (Single/Dual/Mask Edit) via comfyui-krea2edit."""
+    g = GraphBuilder()
+    unet = g.add("UNETLoader", {"unet_name": checkpoint or "krea2_turbo_int8_convrot.safetensors", "weight_dtype": "default"}, "Krea 2 UNET")
+    eff_loras = [{"filename": edit_lora, "strength": 1.0}] + list(loras)
+    model_ref = g.add_loras([unet, 0], eff_loras)
+    clip = g.add("CLIPLoader", {"clip_name": _krea2_encoder_name(nsfw), "type": "krea2", "device": "default"}, "Krea 2 Qwen3-VL-4B")
+    vae = g.add("VAELoader", {"vae_name": "qwen_image_vae.safetensors"}, "Qwen Image VAE")
+
+    img1 = g.add("LoadImage", {"image": source_image}, "Source Image A")
+    scaled1 = g.add("ImageScaleToTotalPixels", {"image": [img1, 0], "upscale_method": "lanczos", "megapixels": 1.9, "resolution_steps": 16}, "Cap <= 2MP (P3/P4 Rule)")
+    lat1 = g.vae_encode([scaled1, 0], [vae, 0], tiled=False)
+    target_lat = g.add("EmptySD3LatentImage", {"width": width, "height": height, "batch_size": 1}, f"Target Latent {width}x{height}")
+
+    patch_inputs: dict[str, Any] = {
+        "model": model_ref,
+        "source_latent": [lat1, 0],
+        "vae": [vae, 0],
+        "source_image": [scaled1, 0],
+        "target_latent": [target_lat, 0],
+        "ref_boost": ref_boost,
+        "ref_boost_a": ref_boost_a,
+        "fit_mode": "fit",
+    }
+    encode_inputs: dict[str, Any] = {
+        "clip": [clip, 0],
+        "image": [scaled1, 0],
+        "prompt": prompt_en,
+        "grounding_px": grounding_px,
+        "system_prompt": "",
+    }
+    neg_inputs: dict[str, Any] = {
+        "clip": [clip, 0],
+        "image": [scaled1, 0],
+        "prompt": "",
+        "grounding_px": 768,
+        "system_prompt": "",
+    }
+
+    if source_image_b:
+        img2 = g.add("LoadImage", {"image": source_image_b}, "Source Image B")
+        scaled2 = g.add("ImageScaleToTotalPixels", {"image": [img2, 0], "upscale_method": "lanczos", "megapixels": 1.9, "resolution_steps": 16}, "Cap B <= 2MP")
+        lat2 = g.vae_encode([scaled2, 0], [vae, 0], tiled=False)
+        patch_inputs["source_latent_b"] = [lat2, 0]
+        patch_inputs["source_image_b"] = [scaled2, 0]
+        encode_inputs["image_b"] = [scaled2, 0]
+        neg_inputs["image_b"] = [scaled2, 0]
+
+    if mask_image:
+        mask_node = g.add("LoadImage", {"image": mask_image}, "Inpaint Mask")
+        patch_inputs["ref_boost_mask"] = [mask_node, 1]
+
+    patched = g.add("Krea2EditModelPatch", patch_inputs, "Krea2 Edit (source patch)")
+    pos = g.add("Krea2EditGroundedEncode", encode_inputs, "Krea2 Edit (grounded encode)")
+    neg = g.add("Krea2EditGroundedEncode", neg_inputs, "Krea2 Edit Negative (empty)")
+
+    sampler = g.add(
+        "KSampler",
+        {
+            "model": [patched, 0],
+            "positive": [pos, 0],
+            "negative": [neg, 0],
+            "latent_image": [target_lat, 0],
+            "seed": seed,
+            "steps": steps,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0,
+        },
+        "Krea 2 Edit KSampler",
+    )
+    dec = g.vae_decode([sampler, 0], [vae, 0], tiled=(width * height >= 4_000_000))
+    g.add("SaveImage", {"images": [dec, 0], "filename_prefix": prefix}, "Save Krea 2 Edit Output")
+    return {"name": "krea2_edit", "family": "krea2", "vae": "qwen_image_vae.safetensors", "graph": g.nodes}
+
+
+def _build_moss_edit_stage(
+    source_image: str,
+    prompt_zh: str,
+    negative_zh: str,
+    width: int,
+    height: int,
+    seed: int,
+    steps: int,
+    *,
+    mask_image: str | None = None,
+    prefix: str = "krea_studio_moss_edit",
+) -> dict[str, Any]:
+    """Official Apache-2.0 Comfy-Org MOSS-Image-Edit graph (commercial-safe alternative)."""
+    g = GraphBuilder()
+    unet = g.add("UNETLoader", {"unet_name": "moss_image_sft_int8_convrot.safetensors", "weight_dtype": "default"}, "MOSS-SFT UNET")
+    lora = g.add("LoraLoaderModelOnly", {"model": [unet, 0], "lora_name": "moss_image_edit_lora_rank_64_bf16.safetensors", "strength_model": 1.0}, "MOSS Edit LoRA")
+    slg = g.add("SkipLayerGuidanceDiTSimple", {"model": [lora, 0], "double_layers": "", "single_layers": "22", "start_percent": 0.0, "end_percent": 1.0}, "MOSS SLG L22")
+    clip = g.add("CLIPLoader", {"clip_name": "qwen3.5_9b_w4a8_gptq.safetensors", "type": "moss_image", "device": "default"}, "MOSS Qwen3.5-9B")
+    vae = g.add("VAELoader", {"vae_name": "flux2-vae.safetensors"}, "FLUX.2 VAE")
+    img = g.add("LoadImage", {"image": source_image}, "Source Image")
+    scaled = g.add("ImageScaleToTotalPixels", {"image": [img, 0], "upscale_method": "lanczos", "megapixels": 1.0, "resolution_steps": 16}, "Normalize Input")
+    pos = g.add("TextEncodeMOSSImageEdit", {"clip": [clip, 0], "vae": [vae, 0], "image": [scaled, 0], "prompt": prompt_zh, "system_prompt": "Moss-Image-Edit", "image_index": 1}, "MOSS Edit Positive")
+    neg = g.add("TextEncodeMOSSImageEdit", {"clip": [clip, 0], "vae": [vae, 0], "image": [scaled, 0], "prompt": negative_zh, "system_prompt": "Moss-Image-Edit", "image_index": 1}, "MOSS Edit Negative")
+    if mask_image:
+        base_lat = g.vae_encode([scaled, 0], [vae, 0], tiled=False)
+        mask = g.add("LoadImage", {"image": mask_image}, "Inpaint Mask")
+        lat_id = g.add("SetLatentNoiseMask", {"samples": [base_lat, 0], "mask": [mask, 1]}, "Apply Latent Noise Mask")
+        lat_ref: list[Any] = [lat_id, 0]
+    else:
+        lat_id = g.add("EmptyFlux2LatentImage", {"width": width, "height": height, "batch_size": 1}, "Empty FLUX2 Latent")
+        lat_ref = [lat_id, 0]
+    sampler = g.add(
+        "KSampler",
+        {"model": [slg, 0], "positive": [pos, 0], "negative": [neg, 0], "latent_image": lat_ref, "seed": seed, "steps": steps, "cfg": 4.0, "sampler_name": "euler", "scheduler": "normal", "denoise": 1.0},
+        "MOSS Edit KSampler",
+    )
+    dec = g.vae_decode([sampler, 0], [vae, 0], tiled=(width * height >= 4_000_000))
+    g.add("SaveImage", {"images": [dec, 0], "filename_prefix": prefix}, "Save MOSS Edit Output")
+    return {"name": "moss_edit", "family": "moss", "vae": "flux2-vae.safetensors", "graph": g.nodes}
+
+
+def _build_usdu_stage(
+    source_image: str,
+    prompt_en: str,
+    negative_en: str,
+    seed: int,
+    scale_by: float,
+    loras: list[dict[str, Any]],
+    *,
+    nsfw: bool = False,
+    prefix: str = "krea_studio_usdu_4k",
+) -> dict[str, Any]:
+    """P6 Ultimate SD Upscale (low-VRAM tiled 4K/6K)."""
+    g = GraphBuilder()
+    unet = g.add("UNETLoader", {"unet_name": "krea2_turbo_int8_convrot.safetensors", "weight_dtype": "default"}, "Krea 2 UNET")
+    model_ref = g.add_loras([unet, 0], loras)
+    clip = g.add("CLIPLoader", {"clip_name": _krea2_encoder_name(nsfw), "type": "krea2", "device": "default"}, "Krea 2 Qwen3-VL-4B")
+    vae = g.add("VAELoader", {"vae_name": "qwen_image_vae.safetensors"}, "Qwen Image VAE")
+    pos = g.add("CLIPTextEncode", {"clip": [clip, 0], "text": prompt_en}, "Positive")
+    neg = g.add("CLIPTextEncode", {"clip": [clip, 0], "text": negative_en}, "Negative")
+    up_model = g.add("UpscaleModelLoader", {"model_name": "RealESRGAN_x4plus.pth"}, "Upscale Model")
+    img = g.add("LoadImage", {"image": source_image}, "Input Image")
+    usdu = g.add(
+        "UltimateSDUpscale",
+        {
+            "image": [img, 0],
+            "model": model_ref,
+            "positive": [pos, 0],
+            "negative": [neg, 0],
+            "vae": [vae, 0],
+            "upscale_model": [up_model, 0],
+            "upscale_by": scale_by,
+            "seed": seed,
+            "steps": 3,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 0.12,
+            "mode_type": "Linear",
+            "tile_width": 768,
+            "tile_height": 768,
+            "mask_blur": 16,
+            "tile_padding": 64,
+            "seam_fix_mode": "None",
+            "seam_fix_denoise": 1.0,
+            "seam_fix_width": 64,
+            "seam_fix_mask_blur": 8,
+            "seam_fix_padding": 16,
+            "force_uniform_tiles": True,
+            "tiled_decode": True,
+        },
+        "Ultimate SD Upscale (P6 Recipe)",
+    )
+    g.add("SaveImage", {"images": [usdu, 0], "filename_prefix": prefix}, "Save USDU 4K")
+    return {
+        "name": "usdu_4k",
+        "family": "krea2",
+        "vae": "qwen_image_vae.safetensors",
+        "color_match_ref": source_image,
+        "color_match_strength": 0.70,
+        "tiled_vae": True,
+        "graph": g.nodes,
+    }
+
+
+def _build_krea2_dual_pass_stage(
+    prompt_en: str,
+    width: int,
+    height: int,
+    seed: int,
+    loras: list[dict[str, Any]],
+    *,
+    source_image: str | None = None,
+    scale_by: float = 1.5,
+    nsfw: bool = False,
+    prefix: str = "krea_studio_dual_pass",
+) -> dict[str, Any]:
+    """P2 Krea 2 Dual-Pass High-Res (7-step + bislerp 1.5x + 10-step start=4)."""
+    g = GraphBuilder()
+    unet = g.add("UNETLoader", {"unet_name": "krea2_turbo_int8_convrot.safetensors", "weight_dtype": "default"}, "Krea 2 UNET")
+    model_ref = g.add_loras([unet, 0], loras)
+    clip = g.add("CLIPLoader", {"clip_name": _krea2_encoder_name(nsfw), "type": "krea2", "device": "default"}, "Krea 2 Qwen3-VL-4B")
+    vae = g.add("VAELoader", {"vae_name": "qwen_image_vae.safetensors"}, "Qwen Image VAE")
+    pos = g.add("CLIPTextEncode", {"clip": [clip, 0], "text": prompt_en}, "Positive")
+    neg = g.add("ConditioningZeroOut", {"conditioning": [pos, 0]}, "ConditioningZeroOut")
+    if source_image:
+        img = g.add("LoadImage", {"image": source_image}, "Source Image")
+        pass1_lat = g.vae_encode([img, 0], [vae, 0], tiled=True)
+        pass1_ref: list[Any] = [pass1_lat, 0]
+    else:
+        lat = g.add("EmptyLatentImage", {"width": width, "height": height, "batch_size": 1}, "Pass 1 Latent")
+        p1 = g.add(
+            "KSamplerAdvanced",
+            {
+                "model": model_ref,
+                "add_noise": "enable",
+                "noise_seed": seed,
+                "steps": 7,
+                "cfg": 1.0,
+                "sampler_name": "euler",
+                "scheduler": "simple",
+                "positive": [pos, 0],
+                "negative": [neg, 0],
+                "latent_image": [lat, 0],
+                "start_at_step": 0,
+                "end_at_step": 7,
+                "return_with_leftover_noise": "enable",
+            },
+            "Pass 1 Sampler (0..7)",
+        )
+        pass1_ref = [p1, 0]
+
+    up_lat = g.add("LatentUpscaleBy", {"samples": pass1_ref, "upscale_method": "bislerp", "scale_by": scale_by}, f"Latent bislerp {scale_by}x")
+    p2 = g.add(
+        "KSamplerAdvanced",
+        {
+            "model": model_ref,
+            "add_noise": "enable",
+            "noise_seed": seed + 1,
+            "steps": 10,
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "positive": [pos, 0],
+            "negative": [neg, 0],
+            "latent_image": [up_lat, 0],
+            "start_at_step": 4,
+            "end_at_step": 999,
+            "return_with_leftover_noise": "disable",
+        },
+        "Pass 2 Sampler (4..10)",
+    )
+    dec = g.vae_decode([p2, 0], [vae, 0], tiled=True)
+    g.add("SaveImage", {"images": [dec, 0], "filename_prefix": prefix}, "Save Dual-Pass Output")
+    return {
+        "name": "krea2_dual_15x",
+        "family": "krea2",
+        "vae": "qwen_image_vae.safetensors",
+        "color_match_ref": source_image,
+        "color_match_strength": 0.50,
+        "tiled_vae": True,
+        "graph": g.nodes,
+    }
+
+
+def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) -> dict[str, Any]:
+    """Compile a high-level Studio recipe into an executable multi-stage ComfyUI pipeline."""
+    mode = recipe.get("mode", "concept")
+    if mode not in SUPPORTED_MODES:
+        raise ValueError(f"Unsupported mode '{mode}'. Choose from {SUPPORTED_MODES}")
+
+    default_pipe = SUPPORTED_PIPELINES[mode][0]
+    pipeline = recipe.get("pipeline") or default_pipe
+    if pipeline not in SUPPORTED_PIPELINES[mode]:
+        raise ValueError(f"Unsupported pipeline '{pipeline}' for mode '{mode}'. Valid: {SUPPORTED_PIPELINES[mode]}")
+
+    seed = int(recipe.get("seed", 42))
+    nsfw = bool(recipe.get("nsfw", False))
+    loras = list(recipe.get("loras") or [])
+    aspect = recipe.get("aspect") or ("sheet" if mode == "sheet" else "1:1")
+    megapixels = float(recipe.get("megapixels", 1.0))
+    width, height = resolve_dimensions(aspect, recipe.get("width"), recipe.get("height"), megapixels)
+    grounding_px = recipe.get("grounding_px")
+    if grounding_px is None:
+        grounding_px = 0 if mode == "sheet" else 1024
+
+    compiled_prompt = compile_prompt_spec(
+        prompt=str(recipe.get("prompt", "")),
+        prompt_zh=recipe.get("prompt_zh"),
+        negative_prompt=recipe.get("negative_prompt"),
+        style_id=recipe.get("style_id"),
+        loras=loras,
+        mode=mode,
+        pipeline=pipeline,
+        nsfw=nsfw,
+        cfg=recipe.get("cfg"),
+        width=width,
+        height=height,
+        grounding_px=grounding_px,
+        catalog=catalog,
+    )
+
+    p_en = compiled_prompt["prompt_en"]
+    p_zh = compiled_prompt["prompt_zh"]
+    neg_en = compiled_prompt["negative_en"]
+    neg_zh = compiled_prompt["negative_zh"]
+    src_a = recipe.get("source_image") or "input_a.png"
+    src_b = recipe.get("source_image_b")
+    mask_img = recipe.get("mask_image")
+    stages: list[dict[str, Any]] = []
+    postprocess: dict[str, Any] = {"color_match": None, "pixel": None, "sheet_slice": False}
+
+    if mode == "concept":
+        if pipeline == "krea2":
+            stages.append(_build_krea2_t2i_stage(
+                p_en, neg_en, width, height, seed,
+                steps=int(recipe.get("steps", 8)), cfg=float(recipe.get("cfg", 1.0)),
+                loras=loras, nsfw=nsfw,
+                use_conditioning_rebalance=bool(recipe.get("conditioning_rebalance", False)),
+                checkpoint=recipe.get("checkpoint"),
+            ))
+        elif pipeline == "moss":
+            stages.append(_build_moss_t2i_stage(
+                p_zh, neg_zh, width, height, seed,
+                steps=int(recipe.get("steps", 35)), cfg=float(recipe.get("cfg", 3.0)),
+                loras=loras, fast_8step=bool(recipe.get("fast_8step", False)), nsfw=nsfw,
+                checkpoint=recipe.get("checkpoint"),
+            ))
+        elif pipeline == "zimage":
+            stages.append(_build_zimage_t2i_stage(
+                p_zh, neg_zh, width, height, seed,
+                steps=int(recipe.get("steps", 25)), cfg=float(recipe.get("cfg", 4.0)),
+                loras=loras, checkpoint=recipe.get("checkpoint"),
+            ))
+        elif pipeline == "moss+krea2":
+            stages.append(_build_moss_t2i_stage(
+                p_zh, neg_zh, width, height, seed,
+                steps=int(recipe.get("moss_steps", 35)), cfg=float(recipe.get("moss_cfg", 3.0)),
+                loras=[l for l in loras if l.get("family") == "moss"],
+                fast_8step=bool(recipe.get("fast_8step", False)), nsfw=nsfw,
+            ))
+            stages.append(_build_krea2_refine_stage(
+                "__STAGE_0_OUTPUT__", p_en, neg_en, seed + 1,
+                loras=[l for l in loras if l.get("family", "krea2") == "krea2"],
+                scale_by=float(recipe.get("scale_by", 2.0)),
+                steps=9, start_at_step=int(recipe.get("refine_start_step", 6)),
+                sampler_name="euler", scheduler="beta", nsfw=nsfw,
+            ))
+            postprocess["color_match"] = {"method": "mkl", "strength": 0.55}
+        elif pipeline == "zimage+krea2":
+            stages.append(_build_zimage_t2i_stage(
+                p_zh, neg_zh, width, height, seed,
+                steps=int(recipe.get("zimage_steps", 25)), cfg=float(recipe.get("zimage_cfg", 4.0)),
+                loras=[l for l in loras if l.get("family") == "zimage"],
+            ))
+            stages.append(_build_krea2_refine_stage(
+                "__STAGE_0_OUTPUT__", p_en, neg_en, seed + 1,
+                loras=[l for l in loras if l.get("family", "krea2") == "krea2"],
+                use_sr_4x=True, target_mp=float(recipe.get("target_mp", 12.0)),
+                steps=9, start_at_step=6, sampler_name="euler_ancestral", scheduler="simple", nsfw=nsfw,
+            ))
+            postprocess["color_match"] = {"method": "mkl", "strength": 0.65}
+        elif pipeline == "krea2+zimage":
+            stages.append(_build_krea2_t2i_stage(
+                p_en, neg_en, width, height, seed,
+                steps=int(recipe.get("steps", 8)), cfg=1.0,
+                loras=[l for l in loras if l.get("family", "krea2") == "krea2"],
+                nsfw=nsfw, use_conditioning_rebalance=True,
+            ))
+            stages.append(_build_zimage_t2i_stage(
+                p_zh, neg_zh, width, height, seed + 1,
+                steps=12, cfg=2.5,
+                loras=[l for l in loras if l.get("family") == "zimage"],
+                input_image="__STAGE_0_OUTPUT__", denoise=float(recipe.get("face_denoise", 0.35)),
+            ))
+            postprocess["color_match"] = {"method": "mkl", "strength": 0.5}
+
+    elif mode == "style":
+        if pipeline == "krea2_style_ref":
+            stages.append(_build_krea2_style_ref_stage(
+                src_a, p_en, width, height, seed, steps=int(recipe.get("steps", 8)), loras=loras, nsfw=nsfw,
+            ))
+        else:
+            stages.append(_build_moss_t2i_stage(p_zh, neg_zh, width, height, seed, steps=25, cfg=3.0, loras=[], nsfw=nsfw))
+            stages.append(_build_krea2_refine_stage(
+                "__STAGE_0_OUTPUT__", p_en, neg_en, seed + 1, loras=loras,
+                scale_by=float(recipe.get("scale_by", 1.5)), steps=9, start_at_step=5, nsfw=nsfw,
+            ))
+            postprocess["color_match"] = {"method": "mkl", "strength": 0.4}
+
+    elif mode == "sheet":
+        edit_lora = "QuadView_krea2_v1.safetensors" if pipeline == "krea2_quadview" else "krea2_identity_edit_v2_r64.safetensors"
+        stages.append(_build_krea2_edit_stage(
+            src_a, p_en, width=width, height=height, seed=seed,
+            steps=int(recipe.get("steps", 10)), loras=loras,
+            ref_boost=float(recipe.get("ref_boost", 1.0)), grounding_px=int(grounding_px),
+            edit_lora=edit_lora, nsfw=nsfw, prefix="krea_studio_sheet",
+        ))
+        postprocess["sheet_slice"] = bool(recipe.get("auto_slice", True))
+
+    elif mode == "edit":
+        if pipeline == "moss_edit":
+            stages.append(_build_moss_edit_stage(
+                src_a, p_zh, neg_zh, width, height, seed,
+                steps=int(recipe.get("steps", 30)), mask_image=mask_img,
+            ))
+        elif pipeline == "krea2_inpaint":
+            stages.append(_build_krea2_edit_stage(
+                src_a, p_en, width, height, seed, steps=int(recipe.get("steps", 10)), loras=loras,
+                mask_image=mask_img, ref_boost=float(recipe.get("ref_boost", 4.0)),
+                grounding_px=int(grounding_px), edit_lora="krea2_inpaint_edit_v2_17500.safetensors", nsfw=nsfw,
+            ))
+        else:
+            edit_lora = "krea2_general_edit_v2_r64.safetensors" if recipe.get("edit_kind") == "general" else "krea2_identity_edit_v2_r64.safetensors"
+            stages.append(_build_krea2_edit_stage(
+                src_a, p_en, width, height, seed, steps=int(recipe.get("steps", 10)), loras=loras,
+                source_image_b=src_b, mask_image=mask_img,
+                ref_boost=float(recipe.get("ref_boost", 4.0)),
+                ref_boost_a=float(recipe.get("ref_boost_a", 1.0)),
+                grounding_px=int(grounding_px), edit_lora=edit_lora, nsfw=nsfw,
+            ))
+
+    elif mode == "pose":
+        if pipeline == "moss_depth":
+            stages.append(_build_moss_t2i_stage(
+                p_zh, neg_zh, width, height, seed, steps=25, cfg=3.0,
+                loras=[{"filename": "moss_image_color_depth_control.safetensors", "strength": 1.0}] + loras,
+                nsfw=nsfw, prefix="krea_studio_moss_pose",
+            ))
+        else:
+            stages.append(_build_zimage_t2i_stage(
+                p_zh, neg_zh, width, height, seed, steps=int(recipe.get("steps", 12)), cfg=3.0,
+                loras=[l for l in loras if l.get("family") == "zimage"],
+                pose_image=src_a, control_strength=float(recipe.get("control_strength", 0.85)),
+                prefix="krea_studio_pose",
+            ))
+            if pipeline == "zimage_pose+krea2":
+                stages.append(_build_krea2_refine_stage(
+                    "__STAGE_0_OUTPUT__", p_en, neg_en, seed + 1,
+                    loras=[l for l in loras if l.get("family", "krea2") == "krea2"],
+                    scale_by=1.5, steps=9, start_at_step=6, nsfw=nsfw,
+                ))
+                postprocess["color_match"] = {"method": "mkl", "strength": 0.6}
+
+    elif mode == "pixel":
+        grid = int(recipe.get("pixel_grid", 64))
+        pixel_lora = {32: "k2-pixel32.safetensors", 64: "k2-pixel64.safetensors", 128: "k2-pixel128.safetensors"}.get(grid, "k2-pixel64.safetensors")
+        eff_loras = [{"filename": pixel_lora, "strength": float(recipe.get("pixel_lora_strength", 0.95))}] + loras
+        stages.append(_build_krea2_t2i_stage(
+            p_en, neg_en, width=1024, height=1024, seed=seed, steps=int(recipe.get("steps", 8)), cfg=1.0,
+            loras=eff_loras, nsfw=nsfw, prefix=f"krea_studio_pixel{grid}",
+        ))
+        postprocess["pixel"] = {
+            "target_size": grid,
+            "max_colors": int(recipe.get("max_colors", 32)),
+            "remove_bg": bool(recipe.get("remove_bg", True)),
+            "preview_scale": int(recipe.get("preview_scale", 4)),
+            "palette": recipe.get("palette"),
+        }
+
+    elif mode == "upscale":
+        if pipeline == "krea2_dual_15x":
+            stages.append(_build_krea2_dual_pass_stage(
+                p_en, width, height, seed, loras,
+                source_image=recipe.get("source_image"),
+                scale_by=float(recipe.get("scale_by", 1.5)), nsfw=nsfw,
+            ))
+            postprocess["color_match"] = {"method": "mkl", "strength": 0.5}
+        elif pipeline == "usdu_4k":
+            stages.append(_build_usdu_stage(
+                src_a, p_en, neg_en, seed, scale_by=float(recipe.get("scale_by", 2.0)), loras=loras, nsfw=nsfw,
+            ))
+            postprocess["color_match"] = {"method": "mkl", "strength": 0.7}
+        else:
+            stages.append(_build_krea2_refine_stage(
+                src_a, p_en, neg_en, seed, loras,
+                use_sr_4x=True, target_mp=float(recipe.get("target_mp", 12.0)),
+                steps=9, start_at_step=6, sampler_name="euler_ancestral", scheduler="simple", nsfw=nsfw,
+                prefix="krea_studio_4k_refine",
+            ))
+            postprocess["color_match"] = {"method": "mkl", "strength": 0.65}
+
+    vram_flush_barriers = max(0, len(stages) - 1)
+    return {
+        "schema_version": 1,
+        "mode": mode,
+        "pipeline": pipeline,
+        "width": width,
+        "height": height,
+        "seed": seed,
+        "nsfw": nsfw,
+        "compiled_prompt": compiled_prompt,
+        "stages": stages,
+        "vram_flush_barriers": vram_flush_barriers,
+        "cross_vae_handoff": len({s["vae"] for s in stages}) > 1,
+        "postprocess": postprocess,
+    }
