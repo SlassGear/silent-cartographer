@@ -17,6 +17,7 @@ from .store import StudioStore
 CANDIDATE_CATALOG_PATHS = [
     Path(__file__).resolve().parent / "data" / "candidate_loras.json",
     Path(__file__).resolve().parent / "data" / "candidate_loras_batch2.json",
+    Path(__file__).resolve().parent / "data" / "candidate_loras_batch3_hf.json",
 ]
 
 
