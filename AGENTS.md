@@ -1,0 +1,7 @@
+# Krea Image Studio — Agent Instructions
+
+- Run Python tests with `PYTHONPATH=src python3 -m unittest discover -s tests -v`.
+- Build desktop UI with `npm --prefix desktop run build`.
+- Run headless Electron E2E tests with `KREA_STUDIO_TEST_BACKEND=fixture npm --prefix desktop test`.
+- Keep all pinned weights `.safetensors`-only (except pre-existing trusted `~/Models/shared` `.pth` utilities like `RealESRGAN_x4plus.pth` / `toonout.pth`). Never add unverified `.ckpt` or executable netdisk packages.
+- Preserve 12GB VRAM safety invariants on RTX 4070 SUPER: cross-model stages must go through pixel-space handoff (`flux2-vae` / `ae.safetensors` <-> `qwen_image_vae`), flush VRAM between models, and enable tiled VAE when output exceeds 4 MP.
