@@ -14,15 +14,27 @@ import yaml
 from .models import ModelStore, detect_hardware, inspect_safetensors_header, sha256_file
 from .store import StudioStore
 
-CANDIDATE_CATALOG_PATH = Path(__file__).resolve().parent / "data" / "candidate_loras.json"
+CANDIDATE_CATALOG_PATHS = [
+    Path(__file__).resolve().parent / "data" / "candidate_loras.json",
+    Path(__file__).resolve().parent / "data" / "candidate_loras_batch2.json",
+]
 
 
 def load_candidate_catalog() -> list[dict[str, Any]]:
-    """Load the curated candidate LoRA catalog (staged for user review before permanent promotion)."""
-    if not CANDIDATE_CATALOG_PATH.exists():
-        return []
-    data = json.loads(CANDIDATE_CATALOG_PATH.read_text(encoding="utf-8"))
-    return list(data.get("candidates", []))
+    """Load all curated candidate LoRA catalogs (Batch 1 + Batch 2) staged for user review."""
+    items: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for p in CANDIDATE_CATALOG_PATHS:
+        if not p.exists():
+            continue
+        data = json.loads(p.read_text(encoding="utf-8"))
+        batch_num = int(data.get("batch", 1))
+        for c in data.get("candidates", []):
+            cid = c.get("id")
+            if cid and cid not in seen:
+                seen.add(cid)
+                items.append({"batch": batch_num, **c})
+    return items
 
 
 def _known_metadata_with_candidates() -> dict[str, dict[str, Any]]:
@@ -271,15 +283,31 @@ def promote_candidate_loras(
                     except OSError:
                         shutil.copy2(staged_path, prod_path)
                 elif download_missing:
+                    cand_urls = [c["download_url"]]
+                    if c.get("source_platform") == "huggingface" and model_store.allow_hf_fallback:
+                        hf_direct = f"https://huggingface.co/{c['repo']}/resolve/main/{c['file']}"
+                        if hf_direct not in cand_urls:
+                            cand_urls.append(hf_direct)
                     tmp = prod_path.with_suffix(".safetensors.part")
-                    req = urllib.request.Request(c["download_url"], headers={"User-Agent": "Mozilla/5.0 krea-image-studio/0.1.0"})
-                    with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as f:
-                        while True:
-                            chunk = resp.read(1024 * 1024)
-                            if not chunk:
-                                break
-                            f.write(chunk)
-                    tmp.replace(prod_path)
+                    last_err: Exception | None = None
+                    for dl_url in cand_urls:
+                        try:
+                            req = urllib.request.Request(dl_url, headers={"User-Agent": "Mozilla/5.0 krea-image-studio/0.1.0"})
+                            with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as f:
+                                while True:
+                                    chunk = resp.read(1024 * 1024)
+                                    if not chunk:
+                                        break
+                                    f.write(chunk)
+                            tmp.replace(prod_path)
+                            last_err = None
+                            break
+                        except Exception as dl_exc:
+                            last_err = dl_exc
+                            if tmp.exists():
+                                tmp.unlink(missing_ok=True)
+                    if last_err is not None:
+                        raise last_err
                 else:
                     raise FileNotFoundError(f"Staged file not found: {staged_path}")
 

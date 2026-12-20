@@ -121,9 +121,11 @@ class TestGraphCompiler(unittest.TestCase):
             store = ModelStore(primary_dir=t / "m", extra_dirs=[])
             m0 = store.lock["models"][0]
             urls = store.candidate_urls_for(m0)
-            self.assertTrue(any("modelscope.cn" in u for u in urls))
-            self.assertTrue(any("hf-mirror.com" in u for u in urls))
-            self.assertFalse(any("huggingface.co" in u for u in urls))
+            self.assertIn("modelscope.cn", urls[0])
+            self.assertTrue(any("hf-mirror.com" in u for u in urls[:-1]))
+            self.assertTrue("huggingface.co" in urls[-1])
+            strict_store = ModelStore(primary_dir=t / "m", extra_dirs=[], allow_hf_fallback=False)
+            self.assertFalse(any("huggingface.co" in u for u in strict_store.candidate_urls_for(m0)))
 
             base = Image.new("RGB", (256, 256), (40, 40, 40))
             crop = Image.new("RGB", (128, 128), (220, 180, 160))

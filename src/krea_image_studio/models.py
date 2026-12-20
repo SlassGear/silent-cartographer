@@ -180,7 +180,7 @@ class ModelStore:
         self.allow_hf_fallback = (
             allow_hf_fallback
             if allow_hf_fallback is not None
-            else os.environ.get("KREA_STUDIO_ALLOW_HF_FALLBACK", "0").lower() in ("1", "true", "yes")
+            else os.environ.get("KREA_STUDIO_ALLOW_HF_FALLBACK", "1").lower() in ("1", "true", "yes")
         )
 
     def search_dirs(self) -> list[Path]:
@@ -265,7 +265,7 @@ class ModelStore:
         }
 
     def candidate_urls_for(self, entry: dict[str, Any]) -> list[str]:
-        """Build ordered China-mirror-first URLs (modelscope.cn -> hf-mirror.com). Never defaults to huggingface.co."""
+        """Build ordered China-mirror-first URLs (modelscope.cn -> hf-mirror.com) with optional last-resort HF fallback."""
         urls: list[str] = []
         for base in self.mirrors:
             low = base.lower()
@@ -278,6 +278,8 @@ class ModelStore:
                     urls.append(f"{base}/{entry['repo']}/resolve/main/{entry['file']}")
         if self.allow_hf_fallback:
             urls.append(f"https://huggingface.co/{entry['repo']}/resolve/{entry['revision']}/{entry['file']}")
+            if entry["revision"] != "main":
+                urls.append(f"https://huggingface.co/{entry['repo']}/resolve/main/{entry['file']}")
         return list(dict.fromkeys(urls))
 
     def download_url_for(self, entry: dict[str, Any]) -> str:
