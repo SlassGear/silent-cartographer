@@ -1,0 +1,53 @@
+"""Lightweight stdlib local HTTP API server (`krea-studio serve`) for external tooling & web hooks."""
+
+from __future__ import annotations
+
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+from .service import StudioService
+from .worker import dispatch
+
+
+def run_http_server(service: StudioService, host: str = "127.0.0.1", port: int = 18660) -> None:
+    class Handler(BaseHTTPRequestHandler):
+        def _send_json(self, code: int, payload: Any) -> None:
+            raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self) -> None:
+            if self.path == "/health" or self.path == "/api/doctor":
+                self._send_json(200, service.doctor())
+            elif self.path == "/api/state":
+                self._send_json(200, service.get_state())
+            else:
+                self._send_json(404, {"error": f"Unknown GET path {self.path}"})
+
+        def do_POST(self) -> None:
+            if self.path != "/api/rpc":
+                self._send_json(404, {"error": "POST /api/rpc with {method, params}"})
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            try:
+                res = dispatch(service, body["method"], body.get("params") or {})
+                self._send_json(200, {"ok": True, "result": res})
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    srv = ThreadingHTTPServer((host, port), Handler)
+    print(f"Krea Image Studio HTTP server listening on http://{host}:{port}", flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()

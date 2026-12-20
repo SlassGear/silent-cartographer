@@ -1,0 +1,247 @@
+"""Comprehensive unit & integration tests for Krea Image Studio (zero GPU required)."""
+
+from __future__ import annotations
+
+import json
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image
+
+from krea_image_studio.graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
+from krea_image_studio.lora_lab import export_lora_training_kit
+from krea_image_studio.models import ModelStore, inspect_safetensors_header
+from krea_image_studio.postprocess import compile_pixel_art, mkl_color_match, slice_character_sheet
+from krea_image_studio.prompts import StyleCatalog, compile_prompt_spec
+from krea_image_studio.qa import evaluate_artifact
+from krea_image_studio.service import StudioService
+from krea_image_studio.worker import dispatch
+
+
+def _make_dummy_safetensors(path: Path, keys: list[str], metadata: dict[str, str] | None = None) -> Path:
+    header: dict[str, object] = {}
+    if metadata:
+        header["__metadata__"] = metadata
+    offset = 0
+    for k in keys:
+        header[k] = {"dtype": "F16", "shape": [2], "data_offsets": [offset, offset + 4]}
+        offset += 4
+    hb = json.dumps(header).encode("utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as f:
+        f.write(struct.pack("<Q", len(hb)))
+        f.write(hb)
+        f.write(b"\x00" * offset)
+    return path
+
+
+class TestStyleCatalogAndPrompts(unittest.TestCase):
+    def test_397_styles_loaded_and_searchable(self) -> None:
+        cat = StyleCatalog()
+        self.assertEqual(cat.count(), 397)
+        cats = cat.categories()
+        self.assertEqual(len(cats), 12)
+        self.assertEqual(sum(c["count"] for c in cats), 397)
+        hits = cat.search("pixel", limit=20)
+        self.assertGreater(len(hits), 5)
+
+    def test_prompt_conflicts_and_triggers(self) -> None:
+        res = compile_prompt_spec(
+            prompt="armored knightess",
+            mode="edit",
+            pipeline="krea2_edit_v2",
+            loras=[
+                {"filename": "krea2_identity_edit_v2_r64.safetensors", "strength": 1.0},
+                {"filename": "krea2_general_edit_v2_r64.safetensors", "strength": 1.0},
+            ],
+            cfg=3.5,
+        )
+        self.assertTrue(res["has_errors"])
+        codes = {w["code"] for w in res["warnings"]}
+        self.assertIn("mutually_exclusive_edit_loras", codes)
+        self.assertIn("krea2_turbo_high_cfg", codes)
+
+    def test_nsfw_moss_trigger_injection(self) -> None:
+        res = compile_prompt_spec(prompt="studio figure study", pipeline="moss+krea2", nsfw=True)
+        self.assertIn("moss_xvstyle", res["triggers"])
+        self.assertIn("moss_xvstyle", res["prompt_zh"])
+
+
+class TestGraphCompiler(unittest.TestCase):
+    def test_all_modes_and_pipelines_compile(self) -> None:
+        for mode in SUPPORTED_MODES:
+            for pipe in SUPPORTED_PIPELINES[mode]:
+                compiled = compile_recipe({"mode": mode, "pipeline": pipe, "prompt": "silver haired heroine", "seed": 7})
+                self.assertEqual(compiled["mode"], mode)
+                self.assertEqual(compiled["pipeline"], pipe)
+                self.assertGreaterEqual(len(compiled["stages"]), 1)
+
+    def test_moss_krea2_cross_vae_and_vram_flush(self) -> None:
+        c = compile_recipe({"mode": "concept", "pipeline": "moss+krea2", "prompt": "two-handed sword", "prompt_zh": "双手持剑", "nsfw": True})
+        self.assertEqual(len(c["stages"]), 2)
+        self.assertEqual(c["vram_flush_barriers"], 1)
+        self.assertTrue(c["cross_vae_handoff"])
+        self.assertEqual(c["stages"][0]["vae"], "flux2-vae.safetensors")
+        self.assertEqual(c["stages"][1]["vae"], "qwen_image_vae.safetensors")
+        # Verify Heretic encoder selected for NSFW
+        s1_clips = [n for n in c["stages"][1]["graph"].values() if n["class_type"] == "CLIPLoader"]
+        self.assertIn("heretic", s1_clips[0]["inputs"]["clip_name"].lower())
+
+    def test_4k_auto_tiled_vae(self) -> None:
+        c = compile_recipe({"mode": "upscale", "pipeline": "sr4x_krea2_4k", "source_image": "a.png", "target_mp": 12.0})
+        classes = {n["class_type"] for n in c["stages"][0]["graph"].values()}
+        self.assertIn("VAEEncodeTiled", classes)
+        self.assertIn("VAEDecodeTiled", classes)
+
+
+class TestModelsAndSafetensors(unittest.TestCase):
+    def test_deduplicated_reuse_and_no_redownload(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            primary = t / "primary"
+            secondary = t / "secondary"
+            _make_dummy_safetensors(secondary / "vae" / "flux2-vae.safetensors", ["encoder.conv_in.weight"])
+            store = ModelStore(primary_dir=primary, extra_dirs=[secondary])
+            info = store.inspect()
+            moss_grp = next(g for g in info["groups"] if g["id"] == "core-moss")
+            vae = next(m for m in moss_grp["models"] if m["id"] == "flux2_vae")
+            self.assertTrue(vae["present"])
+            self.assertTrue(vae["source"].startswith("reused:"))
+
+            dry = store.download_group("core-moss", dry_run=True)
+            vae_res = next(r for r in dry["results"] if r["id"] == "flux2_vae")
+            self.assertEqual(vae_res["status"], "reused")
+
+    def test_safetensors_header_and_pickle_block(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            sf = _make_dummy_safetensors(t / "krea2_anime_lora.safetensors", ["lora_unet_single_transformer_blocks.weight"], {"trigger_word": "anime_style"})
+            hdr = inspect_safetensors_header(sf)
+            self.assertEqual(hdr["family"], "krea2")
+            self.assertEqual(hdr["kind"], "lora")
+            self.assertIn("anime_style", hdr["trigger_words"])
+
+            bad = t / "evil.ckpt"
+            bad.write_bytes(b"pickle-payload")
+            store = ModelStore(primary_dir=t / "models", extra_dirs=[])
+            with self.assertRaises(ValueError):
+                store.register_local_weight(bad)
+
+    def test_offline_bundle_roundtrip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            primary = t / "primary"
+            _make_dummy_safetensors(primary / "vae" / "flux2-vae.safetensors", ["v.weight"])
+            store = ModelStore(primary_dir=primary, extra_dirs=[])
+            created = store.create_offline_bundle(t / "bundle", groups=["core-moss"])
+            self.assertEqual(created["model_count"], 1)
+            ver = store.verify_offline_bundle(created["manifest"])
+            self.assertTrue(ver["ok"])
+            dst_store = ModelStore(primary_dir=t / "target_models", extra_dirs=[])
+            inst = dst_store.install_offline_bundle(created["manifest"], mode="copy")
+            self.assertEqual(len(inst["installed"]), 1)
+            self.assertTrue((t / "target_models" / "vae" / "flux2-vae.safetensors").exists())
+
+
+class TestPostprocessAndQA(unittest.TestCase):
+    def test_mkl_colormatch_pixel_and_sheet_slicer(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            a = Image.new("RGB", (128, 128), (220, 120, 80))
+            b = Image.new("RGB", (128, 128), (60, 130, 210))
+            matched = mkl_color_match(a, b, strength=0.8)
+            self.assertEqual(matched.size, (128, 128))
+
+            # Pixel sprite compile
+            raw_pix = t / "raw_pix.png"
+            im = Image.new("RGB", (256, 256), (20, 30, 40))
+            for y in range(64, 192):
+                for x in range(80, 176):
+                    im.putpixel((x, y), (200, 90 + (x % 3) * 30, 140))
+            im.save(raw_pix)
+            meta = compile_pixel_art(raw_pix, t / "pix_out", target_size=64, max_colors=16, remove_bg=True)
+            self.assertLessEqual(meta["color_count"], 16)
+            qa = evaluate_artifact(meta["sprite_path"], mode="pixel", max_colors=16)
+            self.assertTrue(qa["passed"], qa)
+
+            # Sheet slicer
+            sheet = Image.new("RGB", (800, 480), (250, 250, 250))
+            sheet_p = t / "sheet.png"
+            sheet.save(sheet_p)
+            sm = slice_character_sheet(sheet_p, t / "panels")
+            self.assertEqual(set(sm["panels"].keys()), {"portrait", "front", "side", "back"})
+            for p in sm["panels"].values():
+                self.assertTrue(Path(p).exists())
+
+
+class TestServiceWorkerAndCLI(unittest.TestCase):
+    def test_full_studio_service_pipeline_chaining_and_lora_trainer(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            svc = StudioService(data_dir=t / "data", models_dir=t / "models", backend="fixture")
+            doc = svc.doctor()
+            self.assertEqual(doc["style_count"], 397)
+            self.assertEqual(doc["backend_effective"], "fixture")
+
+            # Onboarding samples
+            sample = svc.create_sample_project("concept-dual")
+            pid = sample["project"]["id"]
+            art1 = sample["artifact"]
+            self.assertTrue(Path(art1["image_path"]).exists())
+            self.assertTrue(art1["qa"]["passed"])
+
+            # Chain concept -> sheet -> edit -> pixel -> upscale
+            svc.chain_artifact(pid, art1["id"], "sheet")
+            art_sheet = svc.run_recipe(pid, {"mode": "sheet", "pipeline": "krea2_quadview", "prompt": "turnaround"})
+            self.assertEqual(art_sheet["parent_artifact_id"], art1["id"])
+            self.assertIn("sheet", art_sheet["extras"])
+
+            svc.chain_artifact(pid, art1["id"], "pixel")
+            art_pix = svc.run_recipe(pid, {"mode": "pixel", "pipeline": "krea2_pixel", "prompt": "chibi", "pixel_grid": 64, "max_colors": 24})
+            self.assertEqual(art_pix["width"], 64)
+            self.assertTrue(art_pix["qa"]["passed"])
+
+            # RPC dispatch check
+            st = dispatch(svc, "state", {"project_id": pid})
+            self.assertEqual(len(st["artifacts"]), 3)
+
+            # Trainer kit export
+            kit = export_lora_training_kit(
+                name="my_gothic_style",
+                target_family="krea2",
+                trigger_word="gothic_elegy",
+                dataset_images=[art1["image_path"]],
+                output_dir=t / "trainer_out",
+            )
+            self.assertTrue(Path(kit["config_yaml"]).exists())
+            self.assertEqual(kit["image_count"], 1)
+
+    def test_cli_json_end_to_end(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            out_img = t / "out.png"
+            cmd = [
+                sys.executable, "-m", "krea_image_studio",
+                "--data-dir", str(t / "data"),
+                "--models-dir", str(t / "models"),
+                "--backend", "fixture",
+                "pixel",
+                "--prompt", "chibi knight sprite",
+                "--pixel-grid", "64",
+                "--max-colors", "24",
+                "-o", str(out_img),
+                "--json",
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True, check=True)
+            payload = json.loads(res.stdout)
+            self.assertTrue(out_img.exists())
+            self.assertEqual(payload["width"], 64)
+            self.assertTrue(payload["qa"]["passed"])
+
+
+if __name__ == "__main__":
+    unittest.main()

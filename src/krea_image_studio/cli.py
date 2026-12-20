@@ -1,0 +1,278 @@
+"""Unified CLI (`krea-studio`) with structured --json output for humans and AI Agent Skills."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from .graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
+from .qa import evaluate_artifact
+from .server import run_http_server
+from .service import StudioService
+
+
+def _emit(data: Any, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _parse_lora_flags(values: list[str] | None) -> list[dict[str, Any]]:
+    loras: list[dict[str, Any]] = []
+    for raw in values or []:
+        parts = raw.split(":")
+        filename = parts[0].strip()
+        strength = float(parts[1]) if len(parts) > 1 and parts[1].strip() else 0.85
+        trigger = parts[2].strip() if len(parts) > 2 else ""
+        family = parts[3].strip() if len(parts) > 3 else "krea2"
+        loras.append({"filename": filename, "strength": strength, "trigger_word": trigger, "family": family})
+    return loras
+
+
+def _add_common_gen_flags(p: argparse.ArgumentParser, default_mode: str) -> None:
+    p.add_argument("--prompt", default="", help="English or primary prompt")
+    p.add_argument("--prompt-zh", default=None, help="Chinese semantic prompt (for MOSS / Z-Image track)")
+    p.add_argument("--negative", default=None, help="Negative prompt override")
+    p.add_argument("--pipeline", default=None, help=f"Pipeline ({', '.join(SUPPORTED_PIPELINES[default_mode])})")
+    p.add_argument("--style", dest="style_id", default=None, help="Style ID from the 397-style library")
+    p.add_argument("--aspect", default=None, help="Aspect ratio (1:1, 2:3, 3:2, 3:4, 9:16, 16:9, sheet)")
+    p.add_argument("--width", type=int, default=None)
+    p.add_argument("--height", type=int, default=None)
+    p.add_argument("--megapixels", type=float, default=1.0)
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--steps", type=int, default=None)
+    p.add_argument("--cfg", type=float, default=None)
+    p.add_argument("--lora", action="append", dest="loras", help="LoRA spec: filename[:strength[:trigger[:family]]]")
+    p.add_argument("--nsfw", action="store_true", help="Enable opt-in NSFW profile (Heretic encoder / MOSS NSFW)")
+    p.add_argument("--source", dest="source_image", default=None, help="Primary input/reference image path")
+    p.add_argument("--source-b", dest="source_image_b", default=None, help="Secondary reference image path (dual-image edit)")
+    p.add_argument("--mask", dest="mask_image", default=None, help="Mask image path for inpainting")
+    p.add_argument("--ref-boost", type=float, default=None)
+    p.add_argument("--ref-boost-a", type=float, default=None)
+    p.add_argument("--grounding-px", type=int, default=None)
+    p.add_argument("--edit-kind", choices=["identity", "general"], default="identity")
+    p.add_argument("--pixel-grid", type=int, choices=[32, 64, 128], default=64)
+    p.add_argument("--max-colors", type=int, default=32)
+    p.add_argument("--scale-by", type=float, default=None)
+    p.add_argument("--target-mp", type=float, default=None)
+    p.add_argument("--fast-8step", action="store_true", help="Enable MOSS 8-step DMD acceleration LoRA")
+    p.add_argument("--project", default=None, help="Project ID (auto-creates cli-default if omitted)")
+    p.add_argument("-o", "--output", default=None, help="Copy final output image to this path")
+    p.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON output")
+
+
+def _args_to_recipe(args: argparse.Namespace, mode: str) -> dict[str, Any]:
+    r: dict[str, Any] = {
+        "mode": mode,
+        "prompt": args.prompt,
+        "seed": args.seed,
+        "megapixels": args.megapixels,
+        "nsfw": args.nsfw,
+        "loras": _parse_lora_flags(args.loras),
+        "edit_kind": args.edit_kind,
+        "pixel_grid": args.pixel_grid,
+        "max_colors": args.max_colors,
+        "fast_8step": args.fast_8step,
+    }
+    for k in ("prompt_zh", "pipeline", "style_id", "aspect", "width", "height", "steps", "cfg", "source_image", "source_image_b", "mask_image", "ref_boost", "ref_boost_a", "grounding_px", "scale_by", "target_mp"):
+        val = getattr(args, k, None)
+        if val is not None:
+            r[k] = val
+    if args.negative is not None:
+        r["negative_prompt"] = args.negative
+    return r
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="krea-studio", description="Krea Image Studio unified CLI")
+    parser.add_argument("--data-dir", default=None, help="Override Studio state directory")
+    parser.add_argument("--models-dir", default=None, help="Override primary shared models directory")
+    parser.add_argument("--comfy-url", default=None, help="ComfyUI server URL (default http://127.0.0.1:8188)")
+    parser.add_argument("--backend", choices=["auto", "comfyui", "fixture"], default=None)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_doc = sub.add_parser("doctor", help="Inspect GPU, VRAM, shared models, LoRAs, and ComfyUI health")
+    p_doc.add_argument("--json", action="store_true", dest="as_json")
+
+    # models
+    p_mod = sub.add_parser("models", help="Inspect, download (deduplicated), or register local weights")
+    mod_sub = p_mod.add_subparsers(dest="models_cmd", required=True)
+    p_mi = mod_sub.add_parser("inspect")
+    p_mi.add_argument("--json", action="store_true", dest="as_json")
+    p_md = mod_sub.add_parser("download")
+    p_md.add_argument("--group", required=True)
+    p_md.add_argument("--dry-run", action="store_true")
+    p_md.add_argument("--json", action="store_true", dest="as_json")
+    p_mr = mod_sub.add_parser("register")
+    p_mr.add_argument("path")
+    p_mr.add_argument("--subdir", default="diffusion_models")
+    p_mr.add_argument("--mode", choices=["reference", "copy"], default="reference")
+    p_mr.add_argument("--json", action="store_true", dest="as_json")
+
+    # styles
+    p_st = sub.add_parser("styles", help="Browse and search the 397 bilingual art style catalog")
+    st_sub = p_st.add_subparsers(dest="styles_cmd", required=True)
+    p_sc = st_sub.add_parser("categories")
+    p_sc.add_argument("--json", action="store_true", dest="as_json")
+    p_ss = st_sub.add_parser("search")
+    p_ss.add_argument("--query", default="")
+    p_ss.add_argument("--category", default=None)
+    p_ss.add_argument("--limit", type=int, default=30)
+    p_ss.add_argument("--json", action="store_true", dest="as_json")
+    p_sh = st_sub.add_parser("show")
+    p_sh.add_argument("style_id")
+    p_sh.add_argument("--json", action="store_true", dest="as_json")
+
+    # loras
+    p_lo = sub.add_parser("loras", help="Manage local LoRA library and export ai-toolkit training kits")
+    lo_sub = p_lo.add_subparsers(dest="loras_cmd", required=True)
+    p_ll = lo_sub.add_parser("list")
+    p_ll.add_argument("--family", default=None)
+    p_ll.add_argument("--category", default=None)
+    p_ll.add_argument("--json", action="store_true", dest="as_json")
+    p_li = lo_sub.add_parser("import")
+    p_li.add_argument("path")
+    p_li.add_argument("--category", default="style")
+    p_li.add_argument("--trigger", default="")
+    p_li.add_argument("--strength", type=float, default=0.85)
+    p_li.add_argument("--nsfw", action="store_true")
+    p_li.add_argument("--json", action="store_true", dest="as_json")
+    p_lt = lo_sub.add_parser("export-trainer")
+    p_lt.add_argument("--name", required=True)
+    p_lt.add_argument("--family", choices=["krea2", "moss", "zimage"], default="krea2")
+    p_lt.add_argument("--trigger", required=True)
+    p_lt.add_argument("--images", nargs="+", required=True)
+    p_lt.add_argument("--out", required=True)
+    p_lt.add_argument("--resolution", type=int, default=768)
+    p_lt.add_argument("--steps", type=int, default=1500)
+    p_lt.add_argument("--json", action="store_true", dest="as_json")
+
+    # compile (dry-run)
+    p_comp = sub.add_parser("compile", help="Dry-run compile prompt + ComfyUI graph and report conflicts")
+    p_comp.add_argument("--mode", choices=list(SUPPORTED_MODES), default="concept")
+    _add_common_gen_flags(p_comp, "concept")
+
+    # mode commands
+    for cmd_name, mode in [
+        ("gen", "concept"),
+        ("style-transfer", "style"),
+        ("character-sheet", "sheet"),
+        ("edit", "edit"),
+        ("inpaint", "edit"),
+        ("pose", "pose"),
+        ("pixel", "pixel"),
+        ("upscale", "upscale"),
+    ]:
+        pm = sub.add_parser(cmd_name, help=f"Run {mode} workflow ({cmd_name})")
+        _add_common_gen_flags(pm, mode)
+
+    # qa
+    p_qa = sub.add_parser("qa", help="Run 100-point objective QA check on an image artifact")
+    p_qa.add_argument("image_path")
+    p_qa.add_argument("--mode", choices=list(SUPPORTED_MODES), default="concept")
+    p_qa.add_argument("--reference", default=None)
+    p_qa.add_argument("--max-colors", type=int, default=32)
+    p_qa.add_argument("--json", action="store_true", dest="as_json")
+
+    # bundle
+    p_bu = sub.add_parser("bundle", help="Create, verify, or install portable offline model bundles")
+    bu_sub = p_bu.add_subparsers(dest="bundle_cmd", required=True)
+    p_bc = bu_sub.add_parser("create")
+    p_bc.add_argument("--output", required=True)
+    p_bc.add_argument("--groups", nargs="*", default=None)
+    p_bc.add_argument("--json", action="store_true", dest="as_json")
+    p_bv = bu_sub.add_parser("verify")
+    p_bv.add_argument("manifest")
+    p_bv.add_argument("--json", action="store_true", dest="as_json")
+    p_bi = bu_sub.add_parser("install")
+    p_bi.add_argument("manifest")
+    p_bi.add_argument("--mode", choices=["reference", "copy"], default="reference")
+    p_bi.add_argument("--json", action="store_true", dest="as_json")
+
+    # serve
+    p_sv = sub.add_parser("serve", help="Run local HTTP JSON-RPC API server")
+    p_sv.add_argument("--host", default="127.0.0.1")
+    p_sv.add_argument("--port", type=int, default=18660)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    svc = StudioService(data_dir=args.data_dir, models_dir=args.models_dir, comfy_url=args.comfy_url, backend=args.backend)
+
+    if args.cmd == "doctor":
+        _emit(svc.doctor(), args.as_json)
+        return 0
+    if args.cmd == "models":
+        if args.models_cmd == "inspect":
+            _emit(svc.models.inspect(), args.as_json)
+        elif args.models_cmd == "download":
+            _emit(svc.models.download_group(args.group, dry_run=args.dry_run), args.as_json)
+        elif args.models_cmd == "register":
+            _emit(svc.models.register_local_weight(args.path, subdir=args.subdir, mode=args.mode), args.as_json)
+        return 0
+    if args.cmd == "styles":
+        if args.styles_cmd == "categories":
+            _emit(svc.styles.categories(), args.as_json)
+        elif args.styles_cmd == "search":
+            _emit(svc.styles.search(args.query, category=args.category, limit=args.limit), args.as_json)
+        elif args.styles_cmd == "show":
+            st = svc.styles.get(args.style_id)
+            if not st:
+                print(f"Style not found: {args.style_id}", file=sys.stderr)
+                return 2
+            _emit(st, args.as_json)
+        return 0
+    if args.cmd == "loras":
+        if args.loras_cmd == "list":
+            from .lora_lab import scan_local_loras
+            scan_local_loras(svc.models, svc.store)
+            _emit(svc.store.list_loras(family=args.family, category=args.category), args.as_json)
+        elif args.loras_cmd == "import":
+            _emit(svc.import_local_lora(args.path, category=args.category, trigger_word=args.trigger, recommended_strength=args.strength, nsfw=args.nsfw), args.as_json)
+        elif args.loras_cmd == "export-trainer":
+            _emit(svc.export_training_kit(name=args.name, target_family=args.family, trigger_word=args.trigger, dataset_images=args.images, output_dir=args.out, resolution=args.resolution, steps=args.steps), args.as_json)
+        return 0
+    if args.cmd == "compile":
+        recipe = _args_to_recipe(args, args.mode)
+        _emit(compile_recipe(recipe, catalog=svc.styles), args.as_json)
+        return 0
+    if args.cmd in ("gen", "style-transfer", "character-sheet", "edit", "inpaint", "pose", "pixel", "upscale"):
+        mode_map = {"gen": "concept", "style-transfer": "style", "character-sheet": "sheet", "edit": "edit", "inpaint": "edit", "pose": "pose", "pixel": "pixel", "upscale": "upscale"}
+        mode = mode_map[args.cmd]
+        recipe = _args_to_recipe(args, mode)
+        if args.cmd == "inpaint" and "pipeline" not in recipe:
+            recipe["pipeline"] = "krea2_inpaint"
+        pid = args.project
+        if not pid:
+            existing = svc.store.get_project("cli-default")
+            if not existing:
+                svc.store.create_project("CLI Default", svc.projects_root / "cli-default", active_mode=mode, project_id="cli-default")
+            pid = "cli-default"
+        art = svc.run_recipe(pid, recipe, output_path=args.output)
+        _emit(art, args.as_json)
+        return 0
+    if args.cmd == "qa":
+        res = evaluate_artifact(args.image_path, mode=args.mode, reference_path=args.reference, max_colors=args.max_colors)
+        _emit(res, args.as_json)
+        return 0 if res["passed"] else 1
+    if args.cmd == "bundle":
+        if args.bundle_cmd == "create":
+            _emit(svc.models.create_offline_bundle(args.output, groups=args.groups), args.as_json)
+        elif args.bundle_cmd == "verify":
+            res = svc.models.verify_offline_bundle(args.manifest)
+            _emit(res, args.as_json)
+            return 0 if res["ok"] else 1
+        elif args.bundle_cmd == "install":
+            _emit(svc.models.install_offline_bundle(args.manifest, mode=args.mode), args.as_json)
+        return 0
+    if args.cmd == "serve":
+        run_http_server(svc, host=args.host, port=args.port)
+        return 0
+    return 0
