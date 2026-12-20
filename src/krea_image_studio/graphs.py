@@ -222,9 +222,6 @@ def _build_krea2_t2i_stage(
     g = GraphBuilder()
     unet = g.add("UNETLoader", {"unet_name": checkpoint or "krea2_turbo_int8_convrot.safetensors", "weight_dtype": "default"}, "Krea 2 UNET")
     model_ref: list[Any] = g.add_loras([unet, 0], loras)
-    if use_conditioning_rebalance:
-        aura = g.add("ModelSamplingAuraFlow", {"model": model_ref, "shift": 3.0}, "AuraFlow Shift 3.0")
-        model_ref = [aura, 0]
     clip = g.add("CLIPLoader", {"clip_name": _krea2_encoder_name(nsfw), "type": "krea2", "device": "default"}, "Krea 2 Qwen3-VL-4B")
     vae = g.add("VAELoader", {"vae_name": "qwen_image_vae.safetensors"}, "Qwen Image VAE")
     pos = g.add("CLIPTextEncode", {"clip": [clip, 0], "text": prompt_en}, "Positive Prompt (Krea 2)")
@@ -447,6 +444,7 @@ def _build_zimage_t2i_stage(
         lat_id = g.add("EmptySD3LatentImage", {"width": width, "height": height, "batch_size": 1}, "Empty SD3 Latent")
         lat_ref = [lat_id, 0]
 
+    is_turbo_ckpt = bool(checkpoint and "turbo" in checkpoint.lower())
     sampler = g.add(
         "KSampler",
         {
@@ -456,8 +454,8 @@ def _build_zimage_t2i_stage(
             "latent_image": lat_ref,
             "seed": seed,
             "steps": 8 if fast_8step else steps,
-            "cfg": 1.0 if fast_8step else cfg,
-            "sampler_name": "euler" if fast_8step else "res_multistep",
+            "cfg": 1.0 if (fast_8step or is_turbo_ckpt) else cfg,
+            "sampler_name": "euler" if (fast_8step or is_turbo_ckpt) else "res_multistep",
             "scheduler": "simple",
             "denoise": denoise,
         },
@@ -938,10 +936,10 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
             ))
             stages.append(_build_zimage_t2i_stage(
                 p_zh, neg_zh, width, height, seed + 1,
-                steps=12, cfg=2.5,
+                steps=int(recipe.get("face_steps", 18)), cfg=float(recipe.get("face_cfg", 3.0)),
                 loras=[l for l in loras if l.get("family") == "zimage"],
-                input_image="__STAGE_0_OUTPUT__", denoise=float(recipe.get("face_denoise", 0.35)),
-                fast_8step=bool(recipe.get("fast_8step", False)),
+                input_image="__STAGE_0_OUTPUT__", denoise=float(recipe.get("face_denoise", 0.32)),
+                fast_8step=False,
             ))
             stages[-1]["face_roi_only"] = bool(recipe.get("face_roi_only", True))
             postprocess["color_match"] = {"method": "mkl", "strength": 0.5}
@@ -1010,9 +1008,14 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
             ))
         else:
             stages.append(_build_zimage_t2i_stage(
-                p_zh, neg_zh, width, height, seed, steps=int(recipe.get("steps", 12)), cfg=3.0,
+                p_zh, neg_zh, width, height, seed,
+                steps=int(recipe.get("steps", 8)),
+                cfg=float(recipe.get("cfg", 1.0)),
                 loras=[l for l in loras if l.get("family") == "zimage"],
-                pose_image=src_a, control_strength=float(recipe.get("control_strength", 0.85)),
+                fast_8step=False,
+                pose_image=src_a,
+                control_strength=float(recipe.get("control_strength", 0.75)),
+                checkpoint=recipe.get("checkpoint") or "z_image_turbo_int8_convrot.safetensors",
                 prefix="krea_studio_pose",
             ))
             if pipeline == "zimage_pose+krea2":

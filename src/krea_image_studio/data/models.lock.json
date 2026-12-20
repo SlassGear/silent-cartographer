@@ -262,6 +262,20 @@
       "family": "zimage"
     },
     {
+      "id": "z_image_turbo_int8_convrot",
+      "group": "core-zimage",
+      "repo": "Comfy-Org/z_image_turbo",
+      "revision": "main",
+      "file": "split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors",
+      "subdir": "diffusion_models",
+      "filename": "z_image_turbo_int8_convrot.safetensors",
+      "size_bytes": 6206227906,
+      "license": "apache-2.0",
+      "commercial_ok": true,
+      "role": "unet",
+      "family": "zimage"
+    },
+    {
       "id": "qwen_3_4b",
       "group": "core-zimage",
       "repo": "Comfy-Org/Z-Image",

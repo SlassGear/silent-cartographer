@@ -194,38 +194,66 @@ def slice_character_sheet(sheet_path: Path | str, output_dir: Path | str) -> dic
 
 
 def detect_face_roi(image_path: Path | str, pad_ratio: float = 0.55) -> tuple[int, int, int, int] | None:
-    """Detect primary face bounding box (x0, y0, x1, y1) using OpenCV Haar cascade for localized face repaint."""
-    try:
-        import cv2
-    except Exception:
-        return None
+    """Detect primary face bounding box (x0, y0, x1, y1) via OpenCV Haar or deterministic YCbCr portrait fallback."""
     src = Path(image_path)
     if not src.exists():
         return None
-    img = cv2.imread(str(src))
-    if img is None:
+
+    # 1. Try OpenCV 4.x Haar Cascade when available
+    try:
+        import cv2
+        if hasattr(cv2, "CascadeClassifier"):
+            img = cv2.imread(str(src))
+            if img is not None:
+                h, w = img.shape[:2]
+                gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+                cascade_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
+                if cascade_path.exists():
+                    clf = cv2.CascadeClassifier(str(cascade_path))
+                    faces = clf.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=4, minSize=(max(32, w // 20), max(32, h // 20)))
+                    if len(faces) > 0:
+                        x, y, fw, fh = max(faces, key=lambda b: int(b[2]) * int(b[3]))
+                        pad_x, pad_y = int(fw * pad_ratio), int(fh * pad_ratio)
+                        x0, y0 = max(0, int(x) - pad_x), max(0, int(y) - pad_y)
+                        x1, y1 = min(w, int(x + fw) + pad_x), min(h, int(y + fh) + pad_y)
+                        if (x1 - x0) >= 64 and (y1 - y0) >= 64:
+                            return (x0, y0, x1, y1)
+    except Exception:
+        pass
+
+    # 2. Deterministic YCbCr skin-tone cluster detector in upper-central portrait zone (works on OpenCV 5 / pure PIL)
+    try:
+        with Image.open(src) as im:
+            rgb = im.convert("RGB")
+            w, h = rgb.size
+            ycbcr = np.asarray(rgb.convert("YCbCr"), dtype=np.uint8)
+        y_ch, cb, cr = ycbcr[:, :, 0], ycbcr[:, :, 1], ycbcr[:, :, 2]
+        skin = (y_ch >= 60) & (cb >= 77) & (cb <= 127) & (cr >= 133) & (cr <= 173)
+        # Restrict search to upper-center portrait region (top 65%, middle 70%)
+        top_h = int(h * 0.65)
+        left_x, right_x = int(w * 0.15), int(w * 0.85)
+        roi_mask = skin[:top_h, left_x:right_x]
+        ys, xs = np.nonzero(roi_mask)
+        if len(xs) < max(400, int(w * h * 0.008)):
+            return None
+        # Robust bounding box using 10th-90th percentile to reject stray background highlights
+        fx0 = int(np.percentile(xs, 10)) + left_x
+        fx1 = int(np.percentile(xs, 90)) + left_x
+        fy0 = int(np.percentile(ys, 10))
+        fy1 = int(np.percentile(ys, 90))
+        fw, fh = max(32, fx1 - fx0), max(32, fy1 - fy0)
+        # Keep square-ish face aspect (avoid stretching down onto chest/neck)
+        side = int(min(max(fw, fh), fw * 1.45))
+        cx = (fx0 + fx1) // 2
+        cy = fy0 + int(side * 0.5)
+        half = int(side * (0.5 + pad_ratio * 0.65))
+        x0, y0 = max(0, cx - half), max(0, cy - half)
+        x1, y1 = min(w, cx + half), min(h, cy + half)
+        if (x1 - x0) >= 64 and (y1 - y0) >= 64:
+            return (x0, y0, x1, y1)
+    except Exception:
         return None
-    h, w = img.shape[:2]
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    cascade_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
-    if not cascade_path.exists():
-        return None
-    clf = cv2.CascadeClassifier(str(cascade_path))
-    faces = clf.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=4, minSize=(max(32, w // 20), max(32, h // 20)))
-    if len(faces) == 0:
-        return None
-    # Pick largest detected face
-    x, y, fw, fh = max(faces, key=lambda b: int(b[2]) * int(b[3]))
-    pad_x = int(fw * pad_ratio)
-    pad_y = int(fh * pad_ratio)
-    x0 = max(0, int(x) - pad_x)
-    y0 = max(0, int(y) - pad_y)
-    x1 = min(w, int(x + fw) + pad_x)
-    y1 = min(h, int(y + fh) + pad_y)
-    # Snap crop box to at least 64x64
-    if (x1 - x0) < 64 or (y1 - y0) < 64:
-        return None
-    return (x0, y0, x1, y1)
+    return None
 
 
 def composite_face_roi(
