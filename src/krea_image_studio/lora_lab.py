@@ -24,7 +24,8 @@ KNOWN_LORA_METADATA: dict[str, dict[str, Any]] = {
     "moss_image_edit_lora_rank_64_bf16.safetensors": {"family": "moss", "category": "edit", "trigger_word": "", "strength": 1.0, "license": "apache-2.0"},
     "moss_image_color_depth_control.safetensors": {"family": "moss", "category": "control", "trigger_word": "", "strength": 1.0, "license": "apache-2.0"},
     "moss_image_sft_8steps_dmd_lora.safetensors": {"family": "moss", "category": "speed", "trigger_word": "", "strength": 1.0, "license": "apache-2.0"},
-    "moss_image_nsfw_uncensored_lora.safetensors": {"family": "moss", "category": "nsfw", "trigger_word": "moss_xvstyle", "strength": 0.9, "license": "apache-2.0", "nsfw": True},
+    "Z-Image-Fun-Lora-Distill-8-Steps-2602-ComfyUI.safetensors": {"family": "zimage", "category": "speed", "trigger_word": "", "strength": 0.85, "license": "apache-2.0"},
+    "MOSS-Image-NSFW-Uncensored-LoRA-ComfyUI.safetensors": {"family": "moss", "category": "nsfw", "trigger_word": "moss_xvstyle", "strength": 0.9, "license": "apache-2.0", "nsfw": True},
 }
 
 

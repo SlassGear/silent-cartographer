@@ -92,6 +92,8 @@ export const App: React.FC = () => {
   const [sourceBPath, setSourceBPath] = useState<string | null>(null);
   const [maskPath, setMaskPath] = useState<string | null>(null);
   const [selectedLoras, setSelectedLoras] = useState<Array<{ filename: string; strength: number; trigger_word: string; family: string }>>([]);
+  const [batchMode, setBatchMode] = useState(false);
+  const [batchPromptsText, setBatchPromptsText] = useState('');
   const [dryCompile, setDryCompile] = useState<any>(null);
 
   useEffect(() => {
@@ -260,6 +262,27 @@ export const App: React.FC = () => {
         });
         pid = created.project.id;
         setState(created.state);
+      }
+      if (batchMode && tab === 'concept') {
+        const lines = batchPromptsText
+          .split('\n')
+          .map(s => s.trim())
+          .filter(Boolean);
+        if (lines.length === 0) throw new Error('Batch prompt list is empty');
+        const res = await window.studio.call<{ artifacts: ArtifactRecord[]; state: StudioState }>('job.runBatch', {
+          project_id: pid,
+          recipe: buildCurrentRecipe(),
+          prompts: lines,
+        });
+        setState(res.state);
+        const last = res.artifacts[res.artifacts.length - 1];
+        if (last) {
+          setSelectedArtifactId(last.id);
+          setDryCompile(last.compiled);
+        }
+        setViewKind('preview');
+        setStatusMsg(lang === 'zh-CN' ? `批次完成：共生成 ${res.artifacts.length} 張` : `Batch complete: ${res.artifacts.length} images`);
+        return;
       }
       const res = await window.studio.call<{ artifact: ArtifactRecord; state: StudioState }>('job.run', {
         project_id: pid,
@@ -488,8 +511,8 @@ export const App: React.FC = () => {
                 <CardTitle>{lang === 'zh-CN' ? '4 層共享模型倉 & 12GB VRAM 防護' : '4-Layer Shared Model Store & 12GB VRAM Profile'}</CardTitle>
                 <CardDescription>
                   {lang === 'zh-CN'
-                    ? `主目錄：${state?.models.primary_dir ?? '~/Models/shared'} · 自動複用既有權重，絕不重複下載`
-                    : `Primary: ${state?.models.primary_dir ?? '~/Models/shared'} · Auto-reuses existing weights without redownloading`}
+                    ? `主目錄：${state?.models.primary_dir ?? '~/Models/shared'} · 國內鏡像優先：${(state?.models.mirrors ?? []).join(' → ')}`
+                    : `Primary: ${state?.models.primary_dir ?? '~/Models/shared'} · China Mirrors: ${(state?.models.mirrors ?? []).join(' -> ')}`}
                 </CardDescription>
               </div>
               <div className="flex items-center gap-2">
@@ -586,6 +609,31 @@ export const App: React.FC = () => {
               </div>
             </CardContent>
           </Card>
+
+          {(state?.models.not_found_on_hf ?? []).length > 0 && (
+            <Card size="sm">
+              <CardHeader>
+                <CardTitle>{lang === 'zh-CN' ? '影片中未在 HuggingFace 找到的第三方網盤權重（已標記）' : 'Video 3rd-Party Weights Not Found on HuggingFace'}</CardTitle>
+                <CardDescription>
+                  {lang === 'zh-CN'
+                    ? '為確保安全僅信任 HuggingFace / 國內鏡像來源；下列網盤專有檔已明確標記為 not_found_on_hf 並提供可信替代方案'
+                    : 'Marked as not_found_on_hf with trusted open-source alternatives (or import manually as verified .safetensors)'}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-1.5">
+                {state?.models.not_found_on_hf?.map(item => (
+                  <div key={item.name} className="flex flex-wrap items-center justify-between gap-2 text-xs px-2.5 py-1.5 rounded bg-muted/40 border border-border">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline">{item.video_ref}</Badge>
+                      <span className="font-mono">{item.name}</span>
+                      <Badge variant="secondary">not_found_on_hf</Badge>
+                    </div>
+                    <span className="text-[11px] text-muted-foreground">→ {item.alternative}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
         </main>
       ) : (
         <main className="flex-1 flex min-h-0 overflow-hidden">
@@ -692,8 +740,27 @@ export const App: React.FC = () => {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label className="text-xs text-muted-foreground">{t('promptEn', lang)}</Label>
-              <Textarea rows={3} value={promptEn} onChange={e => setPromptEn(e.target.value)} data-testid="prompt-en-input" className="text-xs" />
+              <div className="flex items-center justify-between">
+                <Label className="text-xs text-muted-foreground">{t('promptEn', lang)}</Label>
+                {tab === 'concept' && (
+                  <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer">
+                    <input type="checkbox" checked={batchMode} onChange={e => setBatchMode(e.target.checked)} data-testid="batch-mode-toggle" className="accent-primary" />
+                    <span>{lang === 'zh-CN' ? '批次佇列' : 'Batch List'}</span>
+                  </label>
+                )}
+              </div>
+              {batchMode && tab === 'concept' ? (
+                <Textarea
+                  rows={4}
+                  value={batchPromptsText}
+                  onChange={e => setBatchPromptsText(e.target.value)}
+                  placeholder={lang === 'zh-CN' ? '每行一條提示詞，自動遞增種子逐張生成...' : 'One prompt per line, auto-incrementing seed...'}
+                  data-testid="batch-prompts-input"
+                  className="text-xs font-mono"
+                />
+              ) : (
+                <Textarea rows={3} value={promptEn} onChange={e => setPromptEn(e.target.value)} data-testid="prompt-en-input" className="text-xs" />
+              )}
             </div>
 
             <div className="flex flex-col gap-1.5">

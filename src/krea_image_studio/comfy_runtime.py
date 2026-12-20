@@ -1,9 +1,11 @@
-"""Managed ComfyUI client, Studio/Native mode bridge, and multi-stage VRAM-flushing executor."""
+"""Managed ComfyUI client, runtime installer, live /object_info validator, and multi-stage VRAM-flushing executor."""
 
 from __future__ import annotations
 
 import json
 import mimetypes
+import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -12,7 +14,10 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
+
 from .models import ModelStore
+from .postprocess import composite_face_roi, detect_face_roi
 
 
 class ComfyUIError(RuntimeError):
@@ -39,6 +44,35 @@ class ComfyUIClient:
                 return resp.status == 200
         except Exception:
             return False
+
+    def object_info(self, timeout: float = 15.0) -> dict[str, Any]:
+        req = urllib.request.Request(f"{self.base_url}/object_info", headers=self._headers())
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    def verify_graph_schema(self, graph: dict[str, Any], obj_info: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Verify every class_type and required input key against a live ComfyUI /object_info registry."""
+        info = obj_info if obj_info is not None else self.object_info()
+        errors: list[str] = []
+        checked = 0
+        for nid, node in graph.items():
+            ctype = node.get("class_type", "")
+            checked += 1
+            if ctype not in info:
+                errors.append(f"Node [{nid}] missing class_type '{ctype}' in ComfyUI")
+                continue
+            spec = info[ctype].get("input", {})
+            req_keys = set((spec.get("required") or {}).keys())
+            opt_keys = set((spec.get("optional") or {}).keys())
+            all_keys = req_keys | opt_keys
+            provided = set((node.get("inputs") or {}).keys())
+            missing_req = req_keys - provided
+            if missing_req:
+                errors.append(f"Node [{nid}] {ctype} missing required inputs: {sorted(missing_req)}")
+            unknown_keys = provided - all_keys
+            if unknown_keys:
+                errors.append(f"Node [{nid}] {ctype} has unknown inputs: {sorted(unknown_keys)}")
+        return {"ok": len(errors) == 0, "checked_nodes": checked, "errors": errors}
 
     def free_vram(self, unload_models: bool = True, free_memory: bool = True) -> None:
         """Issue ComfyUI /free between cross-model stages (critical for 12GB RTX 4070 SUPER)."""
@@ -94,7 +128,7 @@ class ComfyUIClient:
                 queued = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")
-            raise ComfyUIError(f"ComfyUI rejected graph ({exc.code}): {detail[:400]}") from exc
+            raise ComfyUIError(f"ComfyUI rejected graph ({exc.code}): {detail[:600]}") from exc
 
         prompt_id = queued["prompt_id"]
         deadline = time.monotonic() + timeout_s
@@ -136,24 +170,40 @@ class ComfyUIClient:
         *,
         local_inputs: dict[str, Path | str] | None = None,
     ) -> dict[str, Any]:
-        """Run all compiled stages sequentially, uploading inputs and flushing VRAM between models."""
+        """Run all compiled stages sequentially, uploading inputs, flushing VRAM, and handling Face ROI repaint."""
         output_dir.mkdir(parents=True, exist_ok=True)
         uploaded_map: dict[str, str] = {}
-        for key, local_p in (local_inputs or {}).items():
+        for _, local_p in (local_inputs or {}).items():
             if local_p and Path(local_p).exists():
                 uploaded_map[str(local_p)] = self.upload_image(local_p)
 
         stage_outputs: list[Path] = []
+        face_roi_used: list[int] | None = None
         for idx, stage in enumerate(compiled["stages"]):
             if idx > 0:
                 self.free_vram(unload_models=True, free_memory=True)
+
             graph = json.loads(json.dumps(stage["graph"]))
-            # Rewrite local paths & __STAGE_0_OUTPUT__ placeholders to ComfyUI uploaded filenames
+            roi_box: tuple[int, int, int, int] | None = None
+            base_for_roi: Path | None = None
+            stage_input_file: Path | None = stage_outputs[-1] if stage_outputs else None
+
+            if stage.get("face_roi_only") and stage_input_file and stage_input_file.exists():
+                roi_box = detect_face_roi(stage_input_file)
+                if roi_box is not None:
+                    base_for_roi = stage_input_file
+                    face_roi_used = list(roi_box)
+                    crop_path = output_dir / f"stage_{idx}_face_crop.png"
+                    with Image.open(stage_input_file) as base_im:
+                        crop = base_im.crop(roi_box).resize((768, 768), Image.Resampling.LANCZOS)
+                        crop.save(crop_path)
+                    stage_input_file = crop_path
+
             for node in graph.values():
                 if node.get("class_type") == "LoadImage":
                     val = str(node["inputs"].get("image", ""))
-                    if val == "__STAGE_0_OUTPUT__" and stage_outputs:
-                        node["inputs"]["image"] = self.upload_image(stage_outputs[-1])
+                    if val == "__STAGE_0_OUTPUT__" and stage_input_file:
+                        node["inputs"]["image"] = self.upload_image(stage_input_file)
                     elif val in uploaded_map:
                         node["inputs"]["image"] = uploaded_map[val]
                     elif Path(val).exists():
@@ -162,11 +212,20 @@ class ComfyUIClient:
             imgs = self.submit_graph(graph)
             out_file = output_dir / f"stage_{idx}_{stage['name']}.png"
             self.download_output(imgs[0], out_file)
+
+            if roi_box is not None and base_for_roi is not None:
+                comp_path = output_dir / f"stage_{idx}_face_composited.png"
+                with Image.open(base_for_roi) as base_im, Image.open(out_file) as ref_im:
+                    composited = composite_face_roi(base_im, ref_im, roi_box)
+                    composited.save(comp_path)
+                out_file = comp_path
+
             stage_outputs.append(out_file)
 
         return {
             "final_image": stage_outputs[-1],
             "stage_outputs": [str(p) for p in stage_outputs],
+            "face_roi": face_roi_used,
         }
 
 
@@ -186,3 +245,55 @@ def write_extra_model_paths(runtime_dir: Path, model_store: ModelStore) -> Path:
     out = runtime_dir / "extra_model_paths.yaml"
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return out
+
+
+def prepare_runtime(
+    runtime_dir: Path | str,
+    model_store: ModelStore,
+    *,
+    python_exe: str | None = None,
+    install_requirements: bool = True,
+    pip_mirror: str = "https://pypi.tuna.tsinghua.edu.cn/simple",
+) -> dict[str, Any]:
+    """Clone Comfy-Org/ComfyUI and the 3 audited custom node packs, reusing system PyTorch CUDA."""
+    rt = Path(runtime_dir).expanduser().resolve()
+    rt.mkdir(parents=True, exist_ok=True)
+    comfy_dir = rt / "ComfyUI"
+    if not comfy_dir.exists():
+        subprocess.run(
+            ["git", "clone", "--depth", "1", "https://github.com/Comfy-Org/ComfyUI.git", str(comfy_dir)],
+            check=True,
+        )
+
+    cn_dir = comfy_dir / "custom_nodes"
+    cn_dir.mkdir(parents=True, exist_ok=True)
+    installed_nodes = []
+    for node in model_store.lock.get("custom_nodes", []):
+        dst = cn_dir / node["id"]
+        if not dst.exists():
+            subprocess.run(["git", "clone", "--depth", "1", node["repo"], str(dst)], check=True)
+        installed_nodes.append({"id": node["id"], "path": str(dst)})
+
+    extra_yaml = write_extra_model_paths(rt, model_store)
+    py = python_exe or sys.executable
+    if install_requirements:
+        req_file = comfy_dir / "requirements.txt"
+        # Filter out torch/torchvision/torchaudio so we NEVER overwrite/redownload existing CUDA torch
+        filtered = rt / "comfy_requirements_notorch.txt"
+        lines = [
+            l for l in req_file.read_text(encoding="utf-8").splitlines()
+            if not l.strip().lower().startswith(("torch", "torchvision", "torchaudio", "torchsde"))
+        ]
+        filtered.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        subprocess.run(
+            [py, "-m", "pip", "install", "-i", pip_mirror, "-r", str(filtered)],
+            check=True,
+        )
+
+    return {
+        "runtime_dir": str(rt),
+        "comfy_dir": str(comfy_dir),
+        "extra_model_paths": str(extra_yaml),
+        "custom_nodes": installed_nodes,
+        "python": py,
+    }

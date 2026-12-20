@@ -17,10 +17,23 @@ DATA_DIR = Path(__file__).resolve().parent / "data"
 LOCK_FILE = DATA_DIR / "models.lock.json"
 
 DEFAULT_PRIMARY_MODEL_DIR = Path.home() / "Models" / "shared"
-SECONDARY_MODEL_DIRS = [
-    Path.home() / ".asset-workbench" / "models",
-    Path.home() / "Models" / "jibijibi-comfyui",
+DEFAULT_CHINA_MIRRORS = [
+    "https://modelscope.cn/models",
+    "https://hf-mirror.com",
 ]
+
+
+def _default_secondary_dirs() -> list[Path]:
+    dirs: list[Path] = []
+    aw_home = os.environ.get("ASSET_WORKBENCH_HOME")
+    if aw_home:
+        dirs.append(Path(aw_home).expanduser() / "models")
+    dirs.append(Path.home() / ".asset-workbench" / "models")
+    dirs.append(Path.home() / "Models" / "jibijibi-comfyui")
+    return dirs
+
+
+SECONDARY_MODEL_DIRS = _default_secondary_dirs()
 
 SAFE_WEIGHT_EXTENSIONS = {".safetensors", ".gguf"}
 TRUSTED_LEGACY_FILES = {"RealESRGAN_x4plus.pth", "RealESRNet_x4plus.pth", "toonout.pth"}
@@ -146,11 +159,29 @@ class ModelStore:
         primary_dir: Path | str | None = None,
         extra_dirs: list[Path | str] | None = None,
         hf_mirror: str | None = None,
+        mirrors: list[str] | None = None,
+        allow_hf_fallback: bool | None = None,
     ) -> None:
         self.primary_dir = Path(primary_dir or os.environ.get("KREA_STUDIO_MODELS_DIR") or DEFAULT_PRIMARY_MODEL_DIR).expanduser()
-        self.extra_dirs = [Path(d).expanduser() for d in (extra_dirs if extra_dirs is not None else SECONDARY_MODEL_DIRS)]
-        self.hf_mirror = (hf_mirror or os.environ.get("HF_ENDPOINT") or "https://huggingface.co").rstrip("/")
+        self.extra_dirs = [Path(d).expanduser() for d in (extra_dirs if extra_dirs is not None else _default_secondary_dirs())]
         self.lock = load_lockfile()
+        if mirrors is not None:
+            self.mirrors = [m.rstrip("/") for m in mirrors if m.strip()]
+        elif hf_mirror:
+            self.mirrors = [hf_mirror.rstrip("/")]
+        elif os.environ.get("KREA_STUDIO_MIRRORS"):
+            self.mirrors = [m.strip().rstrip("/") for m in os.environ["KREA_STUDIO_MIRRORS"].split(",") if m.strip()]
+        elif os.environ.get("HF_ENDPOINT"):
+            env_ep = os.environ["HF_ENDPOINT"].rstrip("/")
+            self.mirrors = [env_ep] + [m for m in DEFAULT_CHINA_MIRRORS if m != env_ep]
+        else:
+            self.mirrors = list(self.lock.get("china_mirrors") or DEFAULT_CHINA_MIRRORS)
+        self.hf_mirror = self.mirrors[0]
+        self.allow_hf_fallback = (
+            allow_hf_fallback
+            if allow_hf_fallback is not None
+            else os.environ.get("KREA_STUDIO_ALLOW_HF_FALLBACK", "0").lower() in ("1", "true", "yes")
+        )
 
     def search_dirs(self) -> list[Path]:
         dirs = [self.primary_dir]
@@ -226,13 +257,31 @@ class ModelStore:
             "primary_dir": str(self.primary_dir),
             "search_dirs": [str(d) for d in self.search_dirs()],
             "hf_mirror": self.hf_mirror,
+            "mirrors": list(self.mirrors),
             "groups": list(group_status.values()),
             "custom_nodes": self.lock.get("custom_nodes", []),
+            "not_found_on_hf": self.lock.get("not_found_on_hf", []),
             "hardware": detect_hardware(),
         }
 
+    def candidate_urls_for(self, entry: dict[str, Any]) -> list[str]:
+        """Build ordered China-mirror-first URLs (modelscope.cn -> hf-mirror.com). Never defaults to huggingface.co."""
+        urls: list[str] = []
+        for base in self.mirrors:
+            low = base.lower()
+            if "modelscope.cn" in low:
+                # ModelScope mirrors HuggingFace repos under 'master'
+                urls.append(f"{base}/{entry['repo']}/resolve/master/{entry['file']}")
+            else:
+                urls.append(f"{base}/{entry['repo']}/resolve/{entry['revision']}/{entry['file']}")
+                if entry["revision"] != "main":
+                    urls.append(f"{base}/{entry['repo']}/resolve/main/{entry['file']}")
+        if self.allow_hf_fallback:
+            urls.append(f"https://huggingface.co/{entry['repo']}/resolve/{entry['revision']}/{entry['file']}")
+        return list(dict.fromkeys(urls))
+
     def download_url_for(self, entry: dict[str, Any]) -> str:
-        return f"{self.hf_mirror}/{entry['repo']}/resolve/{entry['revision']}/{entry['file']}"
+        return self.candidate_urls_for(entry)[0]
 
     def download_group(
         self,
@@ -249,7 +298,6 @@ class ModelStore:
             loc, source = self.locate_model(m)
             dest = self.primary_dir / m["subdir"] / m["filename"]
             if loc is not None:
-                # Never re-download! If found in secondary shared dir, symlink into primary_dir cleanly.
                 if source.startswith("reused:") and not dest.exists() and not dry_run:
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     try:
@@ -261,35 +309,54 @@ class ModelStore:
                     progress_cb({"id": m["id"], "status": "skipped_existing", "path": str(loc)})
                 continue
 
-            url = self.download_url_for(m)
+            urls = self.candidate_urls_for(m)
             if dry_run:
-                results.append({"id": m["id"], "status": "would_download", "url": url, "dest": str(dest)})
+                results.append({"id": m["id"], "status": "would_download", "url": urls[0], "candidate_urls": urls, "dest": str(dest)})
                 continue
 
             dest.parent.mkdir(parents=True, exist_ok=True)
             part = dest.with_suffix(dest.suffix + ".part")
-            existing = part.stat().st_size if part.exists() else 0
-            headers = {"User-Agent": "krea-image-studio/0.1.0"}
-            if existing > 0:
-                headers["Range"] = f"bytes={existing}-"
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                mode = "ab" if existing > 0 and resp.status == 206 else "wb"
-                total = int(resp.headers.get("Content-Length") or 0) + (existing if mode == "ab" else 0)
-                written = existing if mode == "ab" else 0
-                with part.open(mode) as out:
-                    while True:
-                        buf = resp.read(1024 * 1024)
-                        if not buf:
-                            break
-                        out.write(buf)
-                        written += len(buf)
-                        if progress_cb:
-                            progress_cb({"id": m["id"], "status": "downloading", "downloaded": written, "total": total})
+            downloaded_from = None
+            last_err: Exception | None = None
+            for url in urls:
+                try:
+                    existing = part.stat().st_size if part.exists() else 0
+                    headers = {"User-Agent": "Mozilla/5.0 krea-image-studio/0.1.0"}
+                    if existing > 0:
+                        headers["Range"] = f"bytes={existing}-"
+                    req = urllib.request.Request(url, headers=headers)
+                    with urllib.request.urlopen(req, timeout=120) as resp:
+                        mode = "ab" if existing > 0 and resp.status == 206 else "wb"
+                        total = int(resp.headers.get("Content-Length") or 0) + (existing if mode == "ab" else 0)
+                        written = existing if mode == "ab" else 0
+                        with part.open(mode) as out:
+                            while True:
+                                buf = resp.read(2 * 1024 * 1024)
+                                if not buf:
+                                    break
+                                out.write(buf)
+                                written += len(buf)
+                                if progress_cb:
+                                    progress_cb({"id": m["id"], "status": "downloading", "mirror": url, "downloaded": written, "total": total})
+                    downloaded_from = url
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    continue
+
+            if not downloaded_from:
+                results.append({
+                    "id": m["id"],
+                    "status": "mirror_unavailable",
+                    "error": str(last_err),
+                    "tried_urls": urls,
+                })
+                continue
+
             part.rename(dest)
             digest = sha256_file(dest)
-            results.append({"id": m["id"], "status": "downloaded", "path": str(dest), "sha256": digest})
-        return {"group": group_id, "dry_run": dry_run, "results": results}
+            results.append({"id": m["id"], "status": "downloaded", "mirror": downloaded_from, "path": str(dest), "sha256": digest})
+        return {"group": group_id, "dry_run": dry_run, "mirrors": list(self.mirrors), "results": results}
 
     def register_local_weight(
         self,

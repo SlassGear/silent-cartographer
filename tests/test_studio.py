@@ -15,7 +15,7 @@ from PIL import Image
 from krea_image_studio.graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
 from krea_image_studio.lora_lab import export_lora_training_kit
 from krea_image_studio.models import ModelStore, inspect_safetensors_header
-from krea_image_studio.postprocess import compile_pixel_art, mkl_color_match, slice_character_sheet
+from krea_image_studio.postprocess import compile_pixel_art, composite_face_roi, mkl_color_match, slice_character_sheet
 from krea_image_studio.prompts import StyleCatalog, compile_prompt_spec
 from krea_image_studio.qa import evaluate_artifact
 from krea_image_studio.service import StudioService
@@ -96,6 +96,42 @@ class TestGraphCompiler(unittest.TestCase):
         classes = {n["class_type"] for n in c["stages"][0]["graph"].values()}
         self.assertIn("VAEEncodeTiled", classes)
         self.assertIn("VAEDecodeTiled", classes)
+
+    def test_krea2_rebalance_exact_node_schema_and_edit_autosize(self) -> None:
+        c = compile_recipe({"mode": "concept", "pipeline": "krea2+zimage", "prompt": "portrait", "prompt_zh": "人像"})
+        rebal = [n for n in c["stages"][0]["graph"].values() if n["class_type"] == "ConditioningKrea2Rebalance"]
+        self.assertEqual(len(rebal), 1)
+        self.assertIn("per_layer_weights", rebal[0]["inputs"])
+        self.assertTrue(c["stages"][1].get("face_roi_only"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "tall.png"
+            Image.new("RGB", (750, 1130), (100, 120, 140)).save(src)
+            ec = compile_recipe({"mode": "edit", "pipeline": "krea2_edit_v2", "source_image": str(src), "prompt": "red hair"})
+            self.assertEqual((ec["width"], ec["height"]), (752, 1136))
+
+    def test_china_mirrors_default_and_batch_and_face_roi(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            store = ModelStore(primary_dir=t / "m", extra_dirs=[])
+            m0 = store.lock["models"][0]
+            urls = store.candidate_urls_for(m0)
+            self.assertTrue(any("modelscope.cn" in u for u in urls))
+            self.assertTrue(any("hf-mirror.com" in u for u in urls))
+            self.assertFalse(any("huggingface.co" in u for u in urls))
+
+            base = Image.new("RGB", (256, 256), (40, 40, 40))
+            crop = Image.new("RGB", (128, 128), (220, 180, 160))
+            comp = composite_face_roi(base, crop, (64, 64, 192, 192))
+            self.assertEqual(comp.size, (256, 256))
+            self.assertGreater(comp.getpixel((128, 128))[0], 180)
+            self.assertLess(comp.getpixel((10, 10))[0], 60)
+
+            svc = StudioService(data_dir=t / "d", models_dir=t / "m", backend="fixture")
+            proj = svc.create_project("Batch Test")
+            arts = svc.run_batch(proj["id"], {"mode": "concept", "pipeline": "krea2"}, ["hero one", "hero two"])
+            self.assertEqual(len(arts), 2)
+            self.assertNotEqual(arts[0]["recipe"]["seed"], arts[1]["recipe"]["seed"])
 
 
 class TestModelsAndSafetensors(unittest.TestCase):

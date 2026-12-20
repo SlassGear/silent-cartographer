@@ -49,6 +49,16 @@ def dispatch(service: StudioService, method: str, params: dict[str, Any]) -> Any
     if method == "job.run":
         art = service.run_recipe(params["project_id"], params["recipe"], parent_artifact_id=params.get("parent_artifact_id"))
         return {"artifact": art, "state": service.get_state(params["project_id"])}
+    if method == "job.runBatch":
+        arts = service.run_batch(
+            params["project_id"],
+            params["recipe"],
+            params.get("prompts") or [],
+            prompts_zh=params.get("prompts_zh"),
+        )
+        return {"artifacts": arts, "state": service.get_state(params["project_id"])}
+    if method == "runtime.verifyNodes":
+        return service.verify_all_graphs_live()
     if method == "pipeline.chain":
         service.chain_artifact(params["project_id"], params["artifact_id"], params["target_mode"])
         return service.get_state(project_id=params["project_id"])

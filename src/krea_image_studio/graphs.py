@@ -9,7 +9,10 @@ Design invariants verified on BV1JuyWz8EPo (P1-P6) & official Comfy-Org template
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
+
+from PIL import Image
 
 from .prompts import StyleCatalog, compile_prompt_spec
 
@@ -29,7 +32,7 @@ SUPPORTED_MODES = ("concept", "style", "sheet", "edit", "pose", "pixel", "upscal
 SUPPORTED_PIPELINES: dict[str, list[str]] = {
     "concept": ["moss+krea2", "krea2", "moss", "zimage", "zimage+krea2", "krea2+zimage"],
     "style": ["krea2_style_ref", "moss+krea2"],
-    "sheet": ["krea2_quadview", "krea2_identity_sheet"],
+    "sheet": ["krea2_identity_sheet", "krea2_quadview"],
     "edit": ["krea2_edit_v2", "moss_edit", "krea2_inpaint"],
     "pose": ["zimage_pose", "zimage_pose+krea2", "moss_depth"],
     "pixel": ["krea2_pixel"],
@@ -37,11 +40,29 @@ SUPPORTED_PIPELINES: dict[str, list[str]] = {
 }
 
 
-def resolve_dimensions(aspect: str | None, width: int | None, height: int | None, megapixels: float = 1.0) -> tuple[int, int]:
+def resolve_dimensions(
+    aspect: str | None,
+    width: int | None,
+    height: int | None,
+    megapixels: float = 1.0,
+    *,
+    auto_source_image: str | None = None,
+) -> tuple[int, int]:
     if width and height:
         w = max(256, int(round(width / 16) * 16))
         h = max(256, int(round(height / 16) * 16))
         return w, h
+    if auto_source_image and Path(auto_source_image).is_file():
+        try:
+            with Image.open(auto_source_image) as im:
+                sw, sh = im.size
+            longest = max(sw, sh)
+            if longest > 1600:
+                scale = 1600.0 / longest
+                sw, sh = int(sw * scale), int(sh * scale)
+            return max(256, int(round(sw / 16) * 16)), max(256, int(round(sh / 16) * 16))
+        except Exception:
+            pass
     bw, bh = ASPECT_PRESETS.get(aspect or "1:1", (1024, 1024))
     if abs(megapixels - 1.0) < 0.05:
         return bw, bh
@@ -127,7 +148,7 @@ def _build_moss_t2i_stage(
     if fast_8step:
         effective_loras.insert(0, {"filename": "moss_image_sft_8steps_dmd_lora.safetensors", "strength": 1.0})
     if nsfw:
-        effective_loras.append({"filename": "moss_image_nsfw_uncensored_lora.safetensors", "strength": 0.9})
+        effective_loras.append({"filename": "MOSS-Image-NSFW-Uncensored-LoRA-ComfyUI.safetensors", "strength": 0.9})
     model_ref = g.add_loras(model_ref, effective_loras)
     slg = g.add(
         "SkipLayerGuidanceDiTSimple",
@@ -187,8 +208,14 @@ def _build_krea2_t2i_stage(
     pos_ref: list[Any] = [pos, 0]
     if use_conditioning_rebalance:
         rebal = g.add(
-            "Krea2ConditioningControl",
-            {"conditioning": pos_ref, "preset": "balanced", "multiplier": 6.0, "renormalize": True},
+            "ConditioningKrea2Rebalance",
+            {
+                "conditioning": pos_ref,
+                "preset": "balanced",
+                "per_layer_weights": "1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0",
+                "multiplier": 1.0,
+                "renormalize": True,
+            },
             "Krea 2 Conditioning Control",
         )
         pos_ref = [rebal, 0]
@@ -309,6 +336,7 @@ def _build_zimage_t2i_stage(
     *,
     input_image: str | None = None,
     denoise: float = 1.0,
+    fast_8step: bool = False,
     pose_image: str | None = None,
     control_strength: float = 0.85,
     checkpoint: str | None = None,
@@ -316,7 +344,10 @@ def _build_zimage_t2i_stage(
 ) -> dict[str, Any]:
     g = GraphBuilder()
     unet = g.add("UNETLoader", {"unet_name": checkpoint or "z_image_int8_convrot.safetensors", "weight_dtype": "default"}, "Z-Image-Base UNET")
-    model_ref = g.add_loras([unet, 0], loras)
+    eff_loras = list(loras)
+    if fast_8step:
+        eff_loras.insert(0, {"filename": "Z-Image-Fun-Lora-Distill-8-Steps-2602-ComfyUI.safetensors", "strength": 0.85})
+    model_ref = g.add_loras([unet, 0], eff_loras)
     aura = g.add("ModelSamplingAuraFlow", {"model": model_ref, "shift": 3.0}, "AuraFlow Shift 3.0")
     model_ref = [aura, 0]
     clip = g.add("CLIPLoader", {"clip_name": "qwen_3_4b.safetensors", "type": "lumina2", "device": "default"}, "Qwen3-4B (lumina2)")
@@ -354,9 +385,9 @@ def _build_zimage_t2i_stage(
             "negative": [neg, 0],
             "latent_image": lat_ref,
             "seed": seed,
-            "steps": steps,
-            "cfg": cfg,
-            "sampler_name": "res_multistep",
+            "steps": 8 if fast_8step else steps,
+            "cfg": 1.0 if fast_8step else cfg,
+            "sampler_name": "euler" if fast_8step else "res_multistep",
             "scheduler": "simple",
             "denoise": denoise,
         },
@@ -703,7 +734,8 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
     loras = list(recipe.get("loras") or [])
     aspect = recipe.get("aspect") or ("sheet" if mode == "sheet" else "1:1")
     megapixels = float(recipe.get("megapixels", 1.0))
-    width, height = resolve_dimensions(aspect, recipe.get("width"), recipe.get("height"), megapixels)
+    auto_src = recipe.get("source_image") if (mode == "edit" and not recipe.get("source_image_b") and not recipe.get("width") and not recipe.get("height")) else None
+    width, height = resolve_dimensions(aspect, recipe.get("width"), recipe.get("height"), megapixels, auto_source_image=auto_src)
     grounding_px = recipe.get("grounding_px")
     if grounding_px is None:
         grounding_px = 0 if mode == "sheet" else 1024
@@ -754,7 +786,7 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
             stages.append(_build_zimage_t2i_stage(
                 p_zh, neg_zh, width, height, seed,
                 steps=int(recipe.get("steps", 25)), cfg=float(recipe.get("cfg", 4.0)),
-                loras=loras, checkpoint=recipe.get("checkpoint"),
+                loras=loras, fast_8step=bool(recipe.get("fast_8step", False)), checkpoint=recipe.get("checkpoint"),
             ))
         elif pipeline == "moss+krea2":
             stages.append(_build_moss_t2i_stage(
@@ -776,6 +808,7 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
                 p_zh, neg_zh, width, height, seed,
                 steps=int(recipe.get("zimage_steps", 25)), cfg=float(recipe.get("zimage_cfg", 4.0)),
                 loras=[l for l in loras if l.get("family") == "zimage"],
+                fast_8step=bool(recipe.get("fast_8step", False)),
             ))
             stages.append(_build_krea2_refine_stage(
                 "__STAGE_0_OUTPUT__", p_en, neg_en, seed + 1,
@@ -796,7 +829,9 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
                 steps=12, cfg=2.5,
                 loras=[l for l in loras if l.get("family") == "zimage"],
                 input_image="__STAGE_0_OUTPUT__", denoise=float(recipe.get("face_denoise", 0.35)),
+                fast_8step=bool(recipe.get("fast_8step", False)),
             ))
+            stages[-1]["face_roi_only"] = bool(recipe.get("face_roi_only", True))
             postprocess["color_match"] = {"method": "mkl", "strength": 0.5}
 
     elif mode == "style":

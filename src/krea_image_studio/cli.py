@@ -198,6 +198,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_sv.add_argument("--host", default="127.0.0.1")
     p_sv.add_argument("--port", type=int, default=18660)
 
+    # runtime
+    p_rt = sub.add_parser("runtime", help="Prepare managed ComfyUI runtime and verify live node schemas")
+    rt_sub = p_rt.add_subparsers(dest="runtime_cmd", required=True)
+    p_rtp = rt_sub.add_parser("prepare")
+    p_rtp.add_argument("--runtime-dir", default=None)
+    p_rtp.add_argument("--no-install-reqs", action="store_true")
+    p_rtp.add_argument("--json", action="store_true", dest="as_json")
+    p_rtv = rt_sub.add_parser("verify-nodes")
+    p_rtv.add_argument("--json", action="store_true", dest="as_json")
+
+    # batch
+    p_ba = sub.add_parser("batch", help="Run P5/P6 style multi-line batch prompt queue")
+    p_ba.add_argument("--prompts-file", required=True, help="Text file with one prompt per line")
+    p_ba.add_argument("--prompts-zh-file", default=None, help="Optional Chinese prompts file (one per line)")
+    p_ba.add_argument("--mode", choices=list(SUPPORTED_MODES), default="concept")
+    _add_common_gen_flags(p_ba, "concept")
+
     return parser
 
 
@@ -274,5 +291,23 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "serve":
         run_http_server(svc, host=args.host, port=args.port)
+        return 0
+    if args.cmd == "runtime":
+        if args.runtime_cmd == "prepare":
+            _emit(svc.prepare_runtime(runtime_dir=args.runtime_dir, install_requirements=not args.no_install_reqs), args.as_json)
+        elif args.runtime_cmd == "verify-nodes":
+            res = svc.verify_all_graphs_live()
+            _emit(res, args.as_json)
+            return 0 if res["ok"] else 1
+        return 0
+    if args.cmd == "batch":
+        prompts = [l.strip() for l in Path(args.prompts_file).read_text(encoding="utf-8").splitlines() if l.strip()]
+        prompts_zh = [l.strip() for l in Path(args.prompts_zh_file).read_text(encoding="utf-8").splitlines() if l.strip()] if args.prompts_zh_file else None
+        recipe = _args_to_recipe(args, args.mode)
+        pid = args.project or "cli-default"
+        if not svc.store.get_project(pid):
+            svc.store.create_project("CLI Default", svc.projects_root / pid, active_mode=args.mode, project_id=pid)
+        arts = svc.run_batch(pid, recipe, prompts, prompts_zh=prompts_zh)
+        _emit({"count": len(arts), "artifacts": arts}, args.as_json)
         return 0
     return 0

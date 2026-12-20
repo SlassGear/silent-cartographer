@@ -12,7 +12,7 @@ from typing import Any
 
 from PIL import Image
 
-from .comfy_runtime import ComfyUIClient, write_extra_model_paths
+from .comfy_runtime import ComfyUIClient, prepare_runtime, write_extra_model_paths
 from .fixture import render_fixture_image
 from .graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
 from .lora_lab import export_lora_training_kit, import_lora, scan_local_loras
@@ -41,7 +41,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
         "mode": "sheet",
         "recipe": {
             "mode": "sheet",
-            "pipeline": "krea2_quadview",
+            "pipeline": "krea2_identity_sheet",
             "prompt": "Convert the character in the image to a Character Sheet showing a face close-up, front full body, side full body and back full body views.",
             "aspect": "sheet",
             "seed": 202602,
@@ -251,6 +251,8 @@ class StudioService:
             )
             raw_out = Path(exec_res["final_image"])
             stage0_ref = Path(exec_res["stage_outputs"][0]) if len(exec_res["stage_outputs"]) > 1 else None
+            if exec_res.get("face_roi"):
+                extras["face_roi"] = exec_res["face_roi"]
         else:
             render_fixture_image(
                 compiled,
@@ -324,6 +326,52 @@ class StudioService:
         )
         self.store.update_project(project_id, active_mode=compiled["mode"], config={"last_recipe": eff_recipe})
         return art
+
+    def run_batch(
+        self,
+        project_id: str,
+        base_recipe: dict[str, Any],
+        prompts: list[str],
+        *,
+        prompts_zh: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Execute a P5/P6 style multi-line batch prompt queue sequentially with incrementing seeds."""
+        base_seed = int(base_recipe.get("seed", 42))
+        results: list[dict[str, Any]] = []
+        for idx, p_en in enumerate(prompts):
+            p_clean = p_en.strip()
+            if not p_clean:
+                continue
+            r = dict(base_recipe)
+            r["prompt"] = p_clean
+            if prompts_zh and idx < len(prompts_zh) and prompts_zh[idx].strip():
+                r["prompt_zh"] = prompts_zh[idx].strip()
+            r["seed"] = base_seed + idx
+            results.append(self.run_recipe(project_id, r))
+        return results
+
+    def prepare_runtime(self, runtime_dir: Path | str | None = None, install_requirements: bool = True) -> dict[str, Any]:
+        rt = Path(runtime_dir) if runtime_dir else self.runtime_dir
+        return prepare_runtime(rt, self.models, install_requirements=install_requirements)
+
+    def verify_all_graphs_live(self) -> dict[str, Any]:
+        """Verify every single mode/pipeline compiled graph against a live ComfyUI /object_info."""
+        if not self.client.is_alive():
+            raise RuntimeError(f"ComfyUI is not running at {self.comfy_url}")
+        obj_info = self.client.object_info()
+        report = []
+        all_ok = True
+        for mode in SUPPORTED_MODES:
+            for pipe in SUPPORTED_PIPELINES[mode]:
+                compiled = compile_recipe({"mode": mode, "pipeline": pipe, "prompt": "schema verify", "seed": 1}, catalog=self.styles)
+                stage_checks = []
+                for st in compiled["stages"]:
+                    chk = self.client.verify_graph_schema(st["graph"], obj_info=obj_info)
+                    stage_checks.append({"stage": st["name"], **chk})
+                    if not chk["ok"]:
+                        all_ok = False
+                report.append({"mode": mode, "pipeline": pipe, "ok": all(s["ok"] for s in stage_checks), "stages": stage_checks})
+        return {"ok": all_ok, "comfy_url": self.comfy_url, "checked_pipelines": len(report), "pipelines": report}
 
     def export_artifact(self, artifact_id: str, dest_path: Path | str) -> dict[str, Any]:
         art = self.store.get_artifact(artifact_id)

@@ -17,6 +17,8 @@ const ALLOWED_OPS = new Set([
   'styles.search',
   'recipe.compile',
   'job.run',
+  'job.runBatch',
+  'runtime.verifyNodes',
   'pipeline.chain',
   'pipeline.clearSource',
   'artifact.export',

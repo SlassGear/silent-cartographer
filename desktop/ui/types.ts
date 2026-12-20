@@ -108,6 +108,8 @@ export interface StudioState {
   models: {
     primary_dir: string;
     search_dirs: string[];
+    mirrors?: string[];
+    not_found_on_hf?: Array<{ name: string; video_ref: string; status: string; alternative: string }>;
     groups: ModelGroupInfo[];
     hardware: { gpu_name: string; vram_mib: number; ram_gib: number; recommended_profile: string };
   };

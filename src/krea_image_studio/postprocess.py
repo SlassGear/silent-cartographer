@@ -191,3 +191,65 @@ def slice_character_sheet(sheet_path: Path | str, output_dir: Path | str) -> dic
     }
     (out_dir / "sheet_manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return manifest
+
+
+def detect_face_roi(image_path: Path | str, pad_ratio: float = 0.55) -> tuple[int, int, int, int] | None:
+    """Detect primary face bounding box (x0, y0, x1, y1) using OpenCV Haar cascade for localized face repaint."""
+    try:
+        import cv2
+    except Exception:
+        return None
+    src = Path(image_path)
+    if not src.exists():
+        return None
+    img = cv2.imread(str(src))
+    if img is None:
+        return None
+    h, w = img.shape[:2]
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    cascade_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
+    if not cascade_path.exists():
+        return None
+    clf = cv2.CascadeClassifier(str(cascade_path))
+    faces = clf.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=4, minSize=(max(32, w // 20), max(32, h // 20)))
+    if len(faces) == 0:
+        return None
+    # Pick largest detected face
+    x, y, fw, fh = max(faces, key=lambda b: int(b[2]) * int(b[3]))
+    pad_x = int(fw * pad_ratio)
+    pad_y = int(fh * pad_ratio)
+    x0 = max(0, int(x) - pad_x)
+    y0 = max(0, int(y) - pad_y)
+    x1 = min(w, int(x + fw) + pad_x)
+    y1 = min(h, int(y + fh) + pad_y)
+    # Snap crop box to at least 64x64
+    if (x1 - x0) < 64 or (y1 - y0) < 64:
+        return None
+    return (x0, y0, x1, y1)
+
+
+def composite_face_roi(
+    base_image: Image.Image,
+    refined_crop: Image.Image,
+    roi: tuple[int, int, int, int],
+    feather: float = 0.18,
+) -> Image.Image:
+    """Seamlessly blend a refined face crop back onto the base image with elliptical feathering."""
+    x0, y0, x1, y1 = roi
+    cw, ch = x1 - x0, y1 - y0
+    base = base_image.convert("RGB").copy()
+    patch = refined_crop.convert("RGB").resize((cw, ch), Image.Resampling.LANCZOS)
+
+    yy, xx = np.mgrid[0:ch, 0:cw]
+    nx = (xx - (cw - 1) / 2.0) / max(1.0, cw / 2.0)
+    ny = (yy - (ch - 1) / 2.0) / max(1.0, ch / 2.0)
+    r = np.sqrt(nx * nx + ny * ny)
+    inner = max(0.2, 1.0 - feather * 2.0)
+    alpha = np.clip((1.0 - r) / max(1e-4, 1.0 - inner), 0.0, 1.0)
+    alpha = (alpha * alpha * (3.0 - 2.0 * alpha))[:, :, None]  # smoothstep
+
+    b_arr = np.asarray(base, dtype=np.float32)
+    p_arr = np.asarray(patch, dtype=np.float32)
+    b_arr[y0:y1, x0:x1] = b_arr[y0:y1, x0:x1] * (1.0 - alpha) + p_arr * alpha
+    return Image.fromarray(np.clip(b_arr, 0, 255).astype(np.uint8), mode="RGB")
+

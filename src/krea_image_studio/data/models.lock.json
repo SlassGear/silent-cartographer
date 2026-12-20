@@ -1,6 +1,10 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "platform_baseline": "rtx4070s-12gb",
+  "china_mirrors": [
+    "https://modelscope.cn/models",
+    "https://hf-mirror.com"
+  ],
   "custom_nodes": [
     {
       "id": "comfyui-krea2edit",
@@ -13,15 +17,41 @@
       "id": "comfyui-krea2-conditioning",
       "repo": "https://github.com/huwhitememes/comfyui-krea2-conditioning.git",
       "ref": "main",
-      "purpose": "Per-layer Qwen3-VL conditioning rebalance with RMS renormalization for Krea 2",
+      "purpose": "Per-layer Qwen3-VL conditioning rebalance with RMS renormalization (ConditioningKrea2Rebalance)",
       "extra_python_deps": false
     },
     {
       "id": "ComfyUI_UltimateSDUpscale",
       "repo": "https://github.com/ssitu/ComfyUI_UltimateSDUpscale.git",
-      "ref": "master",
-      "purpose": "Low-VRAM tiled 4K/6K diffusion upscaling (USDU)",
+      "ref": "main",
+      "purpose": "Low-VRAM tiled 4K/6K diffusion upscaling (UltimateSDUpscale)",
       "extra_python_deps": false
+    }
+  ],
+  "not_found_on_hf": [
+    {
+      "name": "QuadView_krea2_v1.safetensors",
+      "video_ref": "P3",
+      "status": "not_found_on_hf",
+      "alternative": "krea2_identity_edit_v2_r64.safetensors (krea2_identity_sheet)"
+    },
+    {
+      "name": "OmniSR_X4_DIV2K.safetensors",
+      "video_ref": "P6",
+      "status": "not_found_on_hf",
+      "alternative": "RealESRGAN_x4plus.pth (already in ~/Models/shared/upscale_models)"
+    },
+    {
+      "name": "4xPurePhoto-RealPLSKR.pth",
+      "video_ref": "P5",
+      "status": "not_found_on_hf",
+      "alternative": "RealESRGAN_x4plus.pth (already in ~/Models/shared/upscale_models)"
+    },
+    {
+      "name": "Krea2-gpt anime render / MuseByStable / moodyKrea2Mix",
+      "video_ref": "P6",
+      "status": "not_found_on_hf",
+      "alternative": "Comfy-Org/Krea-2 official INT8 + 397-style library (or manual safe .safetensors import)"
     }
   ],
   "groups": {
@@ -33,15 +63,15 @@
       "nsfw": false
     },
     "core-moss": {
-      "label": "MOSS-Image SFT Core (Apache-2.0, Edit + Control)",
-      "label_zh": "MOSS-Image SFT 核心組（Apache-2.0，含原生編輯與深度控制）",
+      "label": "MOSS-Image SFT Core (Apache-2.0, Edit + Control + 8-Step DMD)",
+      "label_zh": "MOSS-Image SFT 核心組（Apache-2.0，含編輯、深度控制與 8 步加速）",
       "required_for": ["concept", "style", "edit", "pose"],
       "optional": false,
       "nsfw": false
     },
     "core-zimage": {
-      "label": "Z-Image Base Core + Fun ControlNet Union 2.1 (Apache-2.0)",
-      "label_zh": "Z-Image-Base 核心組 + 動作控制網（Apache-2.0）",
+      "label": "Z-Image Base Core + 8-Step Distill + ControlNet Union 2.1 (Apache-2.0)",
+      "label_zh": "Z-Image-Base 核心組 + 8 步加速 + 動作控制網（Apache-2.0）",
       "required_for": ["concept", "pose", "upscale"],
       "optional": true,
       "nsfw": false
@@ -261,6 +291,20 @@
       "family": "zimage"
     },
     {
+      "id": "z_image_fun_8steps_lora",
+      "group": "core-zimage",
+      "repo": "alibaba-pai/Z-Image-Fun-Lora-Distill",
+      "revision": "main",
+      "file": "Z-Image-Fun-Lora-Distill-8-Steps-2602-ComfyUI.safetensors",
+      "subdir": "loras",
+      "filename": "Z-Image-Fun-Lora-Distill-8-Steps-2602-ComfyUI.safetensors",
+      "size_bytes": 460000000,
+      "license": "apache-2.0",
+      "commercial_ok": true,
+      "role": "lora",
+      "family": "zimage"
+    },
+    {
       "id": "z_image_fun_controlnet_union_21",
       "group": "core-zimage",
       "repo": "alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1",
@@ -378,16 +422,17 @@
       "group": "pack-nsfw-uncensored",
       "repo": "axiomofmind/Moss-image-nsfw-uncensored-lora",
       "revision": "main",
-      "file": "moss_image_nsfw_uncensored_lora.safetensors",
+      "file": "MOSS-Image-NSFW-Uncensored-LoRA-ComfyUI.safetensors",
       "subdir": "loras",
-      "filename": "moss_image_nsfw_uncensored_lora.safetensors",
+      "filename": "MOSS-Image-NSFW-Uncensored-LoRA-ComfyUI.safetensors",
       "size_bytes": 300000000,
       "license": "apache-2.0",
       "commercial_ok": true,
       "role": "lora",
       "family": "moss",
       "nsfw": true,
-      "trigger_word": "moss_xvstyle"
+      "trigger_word": "moss_xvstyle",
+      "mirror_note": "blocked_on_hf_mirror_403_requires_manual_or_explicit_fallback"
     },
     {
       "id": "realesrgan_x4plus",
