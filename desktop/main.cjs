@@ -123,7 +123,7 @@ function createWindow() {
     height: 940,
     minWidth: 1120,
     minHeight: 720,
-    backgroundColor: '#0b0e14',
+    backgroundColor: '#fafafa',
     title: 'Krea Image Studio',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

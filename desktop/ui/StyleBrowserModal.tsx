@@ -1,5 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import { Search } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import type { Lang } from './i18n';
 import type { StyleItem } from './types';
 
@@ -39,50 +43,40 @@ export const StyleBrowserModal: React.FC<StyleBrowserModalProps> = ({
     };
   }, [open, query, category]);
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-6" data-testid="style-modal">
-      <div className="bg-[#111622] border border-slate-700 rounded-2xl w-full max-w-5xl max-h-[84vh] flex flex-col overflow-hidden shadow-2xl">
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-800">
-          <div>
-            <h2 className="text-base font-semibold text-slate-100">
-              {lang === 'zh-CN' ? `397 種雙語美術風格擴展庫（共 ${total} 種）` : `397 Bilingual Art Style Library (${total} Presets)`}
-            </h2>
-          </div>
-          <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+    <Dialog open={open} onOpenChange={v => !v && onClose()}>
+      <DialogContent className="sm:max-w-5xl max-h-[84vh] flex flex-col p-0 overflow-hidden" data-testid="style-modal">
+        <DialogHeader className="px-5 py-4 border-b border-border">
+          <DialogTitle>
+            {lang === 'zh-CN' ? `397 種雙語美術風格擴展庫（共 ${total} 種）` : `397 Bilingual Art Style Library (${total} Presets)`}
+          </DialogTitle>
+        </DialogHeader>
 
-        <div className="px-5 py-3 border-b border-slate-800 flex flex-col gap-2.5">
+        <div className="px-5 py-3 border-b border-border flex flex-col gap-2.5 bg-muted/40">
           <div className="relative">
-            <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
-            <input
+            <Search className="w-4 h-4 absolute left-2.5 top-2 text-muted-foreground" />
+            <Input
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder={lang === 'zh-CN' ? '搜尋風格（例如：像素、哥特、GPT、水墨、UE5、電影...）' : 'Search styles (pixel, gothic, GPT, ink, UE5, cinema...)'}
               data-testid="style-search-input"
-              className="w-full bg-[#0b0e14] border border-slate-700 rounded-lg pl-9 pr-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
+              className="pl-8 bg-background"
             />
           </div>
           <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => setCategory('')}
-              className={`px-2.5 py-1 rounded-full text-xs ${!category ? 'bg-amber-500 text-slate-950 font-semibold' : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'}`}
-            >
+            <Button type="button" size="xs" variant={!category ? 'default' : 'outline'} onClick={() => setCategory('')}>
               {lang === 'zh-CN' ? '全部 (397)' : 'All (397)'}
-            </button>
+            </Button>
             {categories.map(c => (
-              <button
+              <Button
                 key={c.id}
                 type="button"
+                size="xs"
+                variant={category === c.id ? 'default' : 'outline'}
                 onClick={() => setCategory(c.id)}
-                className={`px-2.5 py-1 rounded-full text-xs ${category === c.id ? 'bg-amber-500 text-slate-950 font-semibold' : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'}`}
               >
                 {lang === 'zh-CN' ? c.label_zh : c.label_en} ({c.count})
-              </button>
+              </Button>
             ))}
           </div>
         </div>
@@ -97,18 +91,20 @@ export const StyleBrowserModal: React.FC<StyleBrowserModalProps> = ({
                 onClose();
               }}
               data-testid={`style-item-${s.id}`}
-              className="text-left p-3 rounded-xl bg-[#161c2b] hover:bg-[#1e263b] border border-slate-800 hover:border-amber-500/60 transition flex flex-col gap-1"
+              className="text-left p-3 rounded-lg bg-card hover:bg-muted border border-border transition flex flex-col gap-1"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-amber-300 truncate">{s.label_zh}</span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">{s.recommended_pipeline}</span>
+                <span className="text-xs font-semibold text-foreground truncate">{s.label_zh}</span>
+                <Badge variant="secondary" className="text-[10px] shrink-0">
+                  {s.recommended_pipeline}
+                </Badge>
               </div>
-              <span className="text-[11px] text-slate-300 font-medium">{s.label_en}</span>
-              <p className="text-[11px] text-slate-400 line-clamp-2">{s.prompt_en}</p>
+              <span className="text-[11px] text-muted-foreground font-medium">{s.label_en}</span>
+              <p className="text-[11px] text-muted-foreground line-clamp-2">{s.prompt_en}</p>
             </button>
           ))}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };

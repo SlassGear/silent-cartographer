@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Brush, Eraser, Trash2, Check } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { assetUrl } from './types';
 
 interface MaskCanvasProps {
@@ -40,7 +41,7 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
     if (!ctx) return;
     ctx.save();
     ctx.globalCompositeOperation = erasing ? 'destination-out' : 'source-over';
-    ctx.fillStyle = 'rgba(255, 85, 85, 0.72)';
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.65)';
     ctx.beginPath();
     ctx.arc(x, y, brushSize / 2, 0, Math.PI * 2);
     ctx.fill();
@@ -56,7 +57,6 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
   const handleExport = () => {
     const srcCanvas = canvasRef.current;
     if (!srcCanvas) return;
-    // Export pure binary white-on-black mask PNG for ComfyUI LoadImage/ref_boost_mask
     const out = document.createElement('canvas');
     out.width = srcCanvas.width;
     out.height = srcCanvas.height;
@@ -78,22 +78,14 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
 
   return (
     <div className="flex flex-col items-center gap-3 w-full">
-      <div className="flex items-center gap-2 bg-[#141925] border border-slate-800 rounded-lg px-3 py-1.5 text-xs">
-        <button
-          type="button"
-          onClick={() => setErasing(false)}
-          className={`flex items-center gap-1 px-2 py-1 rounded ${!erasing ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-300 hover:bg-slate-800'}`}
-        >
+      <div className="flex items-center gap-2 bg-card border border-border rounded-lg px-3 py-1.5 text-xs">
+        <Button type="button" size="xs" variant={!erasing ? 'default' : 'ghost'} onClick={() => setErasing(false)}>
           <Brush className="w-3.5 h-3.5" /> Brush
-        </button>
-        <button
-          type="button"
-          onClick={() => setErasing(true)}
-          className={`flex items-center gap-1 px-2 py-1 rounded ${erasing ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-300 hover:bg-slate-800'}`}
-        >
+        </Button>
+        <Button type="button" size="xs" variant={erasing ? 'default' : 'ghost'} onClick={() => setErasing(true)}>
           <Eraser className="w-3.5 h-3.5" /> Erase
-        </button>
-        <label className="flex items-center gap-1.5 text-slate-300 ml-2">
+        </Button>
+        <label className="flex items-center gap-1.5 text-muted-foreground ml-2">
           Size {brushSize}px
           <input
             type="range"
@@ -101,31 +93,18 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
             max={96}
             value={brushSize}
             onChange={e => setBrushSize(Number(e.target.value))}
-            className="w-24 accent-amber-500"
+            className="w-24 accent-primary"
           />
         </label>
-        <button
-          type="button"
-          onClick={handleClear}
-          className="flex items-center gap-1 px-2 py-1 rounded text-slate-300 hover:bg-slate-800 ml-2"
-        >
+        <Button type="button" size="xs" variant="outline" onClick={handleClear} className="ml-2">
           <Trash2 className="w-3.5 h-3.5" /> {clearLabel}
-        </button>
-        <button
-          type="button"
-          onClick={handleExport}
-          data-testid="apply-mask-btn"
-          className="flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400"
-        >
+        </Button>
+        <Button type="button" size="xs" variant="default" onClick={handleExport} data-testid="apply-mask-btn">
           <Check className="w-3.5 h-3.5" /> {saveLabel}
-        </button>
+        </Button>
       </div>
-      <div className="relative rounded-lg overflow-hidden border border-slate-700 shadow-lg" style={{ width: dims.w, height: dims.h }}>
-        <img
-          src={assetUrl(sourceImagePath)}
-          alt="Mask Base"
-          className="w-full h-full object-contain pointer-events-none select-none"
-        />
+      <div className="relative rounded-lg overflow-hidden border border-border checker-bg" style={{ width: dims.w, height: dims.h }}>
+        <img src={assetUrl(sourceImagePath)} alt="Mask Base" className="w-full h-full object-contain pointer-events-none select-none" />
         <canvas
           ref={canvasRef}
           width={dims.w}

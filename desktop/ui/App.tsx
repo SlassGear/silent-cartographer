@@ -22,7 +22,17 @@ import {
   Trash2,
   ExternalLink,
   SlidersHorizontal,
+  Moon,
+  Sun,
 } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { CompareSlider } from './CompareSlider';
 import { MaskCanvas } from './MaskCanvas';
 import { StyleBrowserModal } from './StyleBrowserModal';
@@ -50,6 +60,7 @@ type ViewKind = 'preview' | 'compare' | 'mask' | 'panels' | 'graph';
 
 export const App: React.FC = () => {
   const [lang, setLang] = useState<Lang>('zh-CN');
+  const [dark, setDark] = useState(false);
   const [state, setState] = useState<StudioState | null>(null);
   const [tab, setTab] = useState<StudioTab>('concept');
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null);
@@ -82,6 +93,10 @@ export const App: React.FC = () => {
   const [maskPath, setMaskPath] = useState<string | null>(null);
   const [selectedLoras, setSelectedLoras] = useState<Array<{ filename: string; strength: number; trigger_word: string; family: string }>>([]);
   const [dryCompile, setDryCompile] = useState<any>(null);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark);
+  }, [dark]);
 
   const loadState = async (projectId?: string) => {
     try {
@@ -223,7 +238,11 @@ export const App: React.FC = () => {
       const res = await window.studio.call('recipe.compile', { recipe: buildCurrentRecipe() });
       setDryCompile(res);
       setViewKind('graph');
-      setStatusMsg(lang === 'zh-CN' ? `編譯完成：${res.stages.length} 階段 / ${res.vram_flush_barriers} 次顯存清理屏障` : `Compiled: ${res.stages.length} stage(s)`);
+      setStatusMsg(
+        lang === 'zh-CN'
+          ? `編譯完成：${res.stages.length} 階段 / ${res.vram_flush_barriers} 次顯存清理屏障`
+          : `Compiled: ${res.stages.length} stage(s)`
+      );
     } catch (e: any) {
       setErrorMsg(String(e?.message || e));
     }
@@ -381,28 +400,28 @@ export const App: React.FC = () => {
   const availablePipelines = tab === 'loras' ? [] : state?.pipelines[tab] ?? [];
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#0b0e14] text-slate-100 overflow-hidden">
-      {/* Top Bar */}
-      <header className="h-13 shrink-0 border-b border-slate-800/90 bg-[#0f131d] px-4 flex items-center justify-between gap-3">
+    <div className="h-screen w-screen flex flex-col bg-background text-foreground overflow-hidden">
+      {/* Top Header (ShadcnUI Zinc Default) */}
+      <header className="h-12 shrink-0 border-b border-border bg-card px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex items-center gap-2 shrink-0">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-slate-950 font-black text-xs shadow">
+            <div className="w-7 h-7 rounded-md bg-primary text-primary-foreground flex items-center justify-center font-bold text-xs">
               K2
             </div>
             <div className="leading-tight">
-              <div className="text-sm font-bold tracking-tight">Krea Image Studio</div>
-              <div className="text-[10px] text-slate-400">Krea 2 + MOSS + Z-Image</div>
+              <div className="text-sm font-semibold tracking-tight">Krea Image Studio</div>
+              <div className="text-[11px] text-muted-foreground">Krea 2 + MOSS + Z-Image</div>
             </div>
           </div>
 
-          <div className="h-5 w-px bg-slate-800 mx-1" />
+          <div className="h-5 w-px bg-border mx-1" />
 
-          {/* Project selector */}
-          <select
+          <NativeSelect
+            size="sm"
             value={activeProject?.id ?? ''}
             onChange={e => e.target.value && loadState(e.target.value)}
             data-testid="project-select"
-            className="bg-[#161c2b] border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200 max-w-[200px]"
+            className="max-w-[200px]"
           >
             <option value="">{lang === 'zh-CN' ? '— 選擇專案 —' : '— Select Project —'}</option>
             {state?.projects.map(p => (
@@ -410,458 +429,397 @@ export const App: React.FC = () => {
                 {p.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
 
-          <button
-            type="button"
-            onClick={handleNewProject}
-            data-testid="new-project-btn"
-            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700"
-          >
-            <FolderPlus className="w-3.5 h-3.5 text-amber-400" /> {t('newProject', lang)}
-          </button>
+          <Button type="button" size="sm" variant="outline" onClick={handleNewProject} data-testid="new-project-btn">
+            <FolderPlus className="w-3.5 h-3.5" /> {t('newProject', lang)}
+          </Button>
         </div>
 
-        {/* Right engine & language controls */}
         <div className="flex items-center gap-2 text-xs shrink-0">
-          <span
-            data-testid="backend-badge"
-            className={`px-2 py-1 rounded-md border flex items-center gap-1.5 ${
-              state?.backend_effective === 'comfyui'
-                ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
-                : 'bg-cyan-500/10 border-cyan-500/40 text-cyan-300'
-            }`}
-          >
-            <Cpu className="w-3.5 h-3.5" />
+          <Badge variant={state?.backend_effective === 'comfyui' ? 'default' : 'secondary'} data-testid="backend-badge" className="gap-1">
+            <Cpu className="w-3 h-3" />
             {state?.backend_effective === 'comfyui' ? 'ComfyUI GPU' : 'Fixture (Zero-GPU)'}
-          </span>
+          </Badge>
 
-          <button
-            type="button"
-            onClick={handleToggleComfyMode}
-            data-testid="comfy-mode-toggle"
-            className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-1"
-          >
+          <Button type="button" size="sm" variant="outline" onClick={handleToggleComfyMode} data-testid="comfy-mode-toggle">
             {state?.comfy_mode === 'native' ? t('comfyNative', lang) : t('comfyStudio', lang)}
-            <ExternalLink className="w-3 h-3 text-slate-400" />
-          </button>
+            <ExternalLink className="w-3 h-3" />
+          </Button>
 
-          <button
-            type="button"
-            onClick={() => setLang(l => (l === 'zh-CN' ? 'en' : 'zh-CN'))}
-            data-testid="lang-toggle"
-            className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-1"
-          >
-            <Languages className="w-3.5 h-3.5 text-amber-400" />
+          <Button type="button" size="icon-sm" variant="outline" onClick={() => setDark(d => !d)} data-testid="theme-toggle" title="Toggle Theme">
+            {dark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          </Button>
+
+          <Button type="button" size="sm" variant="outline" onClick={() => setLang(l => (l === 'zh-CN' ? 'en' : 'zh-CN'))} data-testid="lang-toggle">
+            <Languages className="w-3.5 h-3.5" />
             {lang === 'zh-CN' ? 'EN' : '中文'}
-          </button>
+          </Button>
         </div>
       </header>
 
       {/* Option A: 8 Modular Top Workbench Mode Tabs */}
-      <nav className="h-11 shrink-0 border-b border-slate-800 bg-[#0d111a] px-4 flex items-center gap-1 overflow-x-auto">
+      <nav className="h-11 shrink-0 border-b border-border bg-muted/40 px-4 flex items-center gap-1 overflow-x-auto">
         {TABS.map(({ id, icon: Icon }) => {
           const active = tab === id;
           return (
-            <button
+            <Button
               key={id}
               type="button"
+              size="sm"
+              variant={active ? 'default' : 'ghost'}
               onClick={() => handleTabChange(id)}
               data-testid={`tab-${id}`}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition ${
-                active
-                  ? 'bg-amber-500 text-slate-950 font-semibold shadow-sm'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-              }`}
+              className="whitespace-nowrap"
             >
               <Icon className="w-3.5 h-3.5" />
               {TAB_LABELS[id][lang]}
-            </button>
+            </Button>
           );
         })}
       </nav>
 
       {/* Main Content */}
       {tab === 'loras' ? (
-        <main className="flex-1 overflow-y-auto p-6 max-w-6xl mx-auto w-full flex flex-col gap-6" data-testid="lora-model-lab">
-          {/* Hardware & Shared Model Store Header */}
-          <section className="rounded-2xl bg-[#111622] border border-slate-800 p-5 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="text-base font-bold text-slate-100">
-                {lang === 'zh-CN' ? '4 層共享模型倉 & 12GB VRAM 防護' : '4-Layer Shared Model Store & 12GB VRAM Profile'}
-              </h2>
-              <p className="text-xs text-slate-400 mt-1">
-                {lang === 'zh-CN'
-                  ? `主目錄：${state?.models.primary_dir ?? '~/Models/shared'} · 自動複用既有權重，絕不重複下載`
-                  : `Primary: ${state?.models.primary_dir ?? '~/Models/shared'} · Auto-reuses existing weights without redownloading`}
-              </p>
-            </div>
-            <div className="flex items-center gap-3 text-xs">
-              <div className="px-3 py-1.5 rounded-lg bg-[#0b0e14] border border-slate-700">
-                GPU: <span className="text-amber-300 font-semibold">{state?.models.hardware.gpu_name || 'N/A'}</span>
-                {state?.models.hardware.vram_mib ? ` (${state.models.hardware.vram_mib} MiB)` : ''}
+        <main className="flex-1 overflow-y-auto p-6 max-w-6xl mx-auto w-full flex flex-col gap-5" data-testid="lora-model-lab">
+          <Card size="sm">
+            <CardHeader className="flex-row items-center justify-between gap-4">
+              <div>
+                <CardTitle>{lang === 'zh-CN' ? '4 層共享模型倉 & 12GB VRAM 防護' : '4-Layer Shared Model Store & 12GB VRAM Profile'}</CardTitle>
+                <CardDescription>
+                  {lang === 'zh-CN'
+                    ? `主目錄：${state?.models.primary_dir ?? '~/Models/shared'} · 自動複用既有權重，絕不重複下載`
+                    : `Primary: ${state?.models.primary_dir ?? '~/Models/shared'} · Auto-reuses existing weights without redownloading`}
+                </CardDescription>
               </div>
-              <div className="px-3 py-1.5 rounded-lg bg-[#0b0e14] border border-slate-700">
-                RAM: <span className="text-cyan-300 font-semibold">{state?.models.hardware.ram_gib ?? 0} GiB</span>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline">
+                  GPU: {state?.models.hardware.gpu_name || 'N/A'}
+                  {state?.models.hardware.vram_mib ? ` (${state.models.hardware.vram_mib} MiB)` : ''}
+                </Badge>
+                <Badge variant="outline">RAM: {state?.models.hardware.ram_gib ?? 0} GiB</Badge>
               </div>
-            </div>
-          </section>
+            </CardHeader>
+          </Card>
 
-          {/* 7 Modular Model Groups */}
           <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {state?.models.groups.map(grp => (
-              <div key={grp.id} className="rounded-xl bg-[#111622] border border-slate-800 p-4 flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-2">
+              <Card key={grp.id} size="sm">
+                <CardHeader className="flex-row items-start justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-semibold text-slate-100">
-                        {lang === 'zh-CN' ? grp.label_zh : grp.label}
-                      </span>
-                      {grp.nsfw && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">
-                          NSFW Opt-In
-                        </span>
-                      )}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <CardTitle className="text-sm">{lang === 'zh-CN' ? grp.label_zh : grp.label}</CardTitle>
+                      {grp.nsfw && <Badge variant="destructive">NSFW Opt-In</Badge>}
                       {grp.reused_count > 0 && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        <Badge variant="secondary">
                           {lang === 'zh-CN' ? `已複用 ${grp.reused_count} 檔` : `Reused ${grp.reused_count}`}
-                        </span>
+                        </Badge>
                       )}
                     </div>
-                    <div className="text-xs text-slate-400 mt-0.5">
+                    <CardDescription>
                       {grp.installed_count}/{grp.total_count} · {(grp.total_bytes / 1e9).toFixed(1)} GB
-                    </div>
+                    </CardDescription>
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    size="xs"
+                    variant={grp.ready ? 'secondary' : 'default'}
                     disabled={busy}
                     onClick={() => handleDownloadGroup(grp.id)}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-xs font-medium transition shrink-0"
                   >
                     {grp.ready ? (lang === 'zh-CN' ? '已就緒' : 'Ready') : lang === 'zh-CN' ? '補齊缺項' : 'Sync Group'}
-                  </button>
-                </div>
-                <div className="space-y-1">
+                  </Button>
+                </CardHeader>
+                <CardContent className="space-y-1">
                   {grp.models.map(m => (
-                    <div key={m.id} className="flex items-center justify-between text-[11px] px-2 py-1 rounded bg-[#0b0e14]/70">
-                      <span className="truncate text-slate-300">{m.filename}</span>
+                    <div key={m.id} className="flex items-center justify-between text-xs px-2 py-1 rounded bg-muted/60">
+                      <span className="truncate font-mono text-[11px]">{m.filename}</span>
                       <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] ${
-                            m.commercial_ok ? 'bg-slate-800 text-slate-300' : 'bg-amber-500/20 text-amber-300'
-                          }`}
-                        >
+                        <Badge variant={m.commercial_ok ? 'outline' : 'secondary'} className="text-[10px]">
                           {m.license}
-                        </span>
-                        <span className={m.present ? 'text-emerald-400' : 'text-slate-500'}>
+                        </Badge>
+                        <span className={m.present ? 'text-foreground font-bold' : 'text-muted-foreground'}>
                           {m.present ? '✓' : '○'}
                         </span>
                       </div>
                     </div>
                   ))}
-                </div>
-              </div>
+                </CardContent>
+              </Card>
             ))}
           </section>
 
-          {/* Local LoRA Library Manager */}
-          <section className="rounded-2xl bg-[#111622] border border-slate-800 p-5 flex flex-col gap-3">
-            <div className="flex items-center justify-between">
+          <Card size="sm">
+            <CardHeader className="flex-row items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-slate-100">
-                  {lang === 'zh-CN' ? '本地 LoRA 資產庫（僅允許安全 .safetensors）' : 'Local LoRA Library (.safetensors verified)'}
-                </h3>
-                <p className="text-xs text-slate-400">
+                <CardTitle>{lang === 'zh-CN' ? '本地 LoRA 資產庫（僅允許安全 .safetensors）' : 'Local LoRA Library (.safetensors verified)'}</CardTitle>
+                <CardDescription>
                   {lang === 'zh-CN'
                     ? '自動解析 safetensors 檔頭識別 Krea 2 / MOSS / Z-Image 基底與觸發詞'
                     : 'Inspects safetensors headers safely to auto-detect Krea 2 / MOSS / Z-Image target family & triggers'}
-                </p>
+                </CardDescription>
               </div>
-              <button
-                type="button"
-                onClick={handleImportLora}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold text-xs hover:bg-amber-400"
-              >
+              <Button type="button" size="sm" onClick={handleImportLora}>
                 <Upload className="w-3.5 h-3.5" /> {lang === 'zh-CN' ? '匯入本地 LoRA' : 'Import Local LoRA'}
-              </button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-              {(state?.loras ?? []).length === 0 ? (
-                <div className="text-xs text-slate-500 col-span-3 py-4 text-center border border-dashed border-slate-800 rounded-xl">
-                  {lang === 'zh-CN' ? '目前尚未掃描到本機 LoRA，點擊右上角匯入或先補齊模型群組。' : 'No local LoRAs detected yet. Import a .safetensors file or sync a pack.'}
-                </div>
-              ) : (
-                state?.loras.map(l => (
-                  <div key={l.id} className="p-3 rounded-xl bg-[#0b0e14] border border-slate-800 flex flex-col gap-1 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-200 truncate">{l.filename}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300">{l.family}</span>
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      {l.category} · str={l.recommended_strength} · {l.license}
-                    </div>
-                    {l.trigger_word && <div className="text-[11px] text-cyan-300 truncate">trigger: {l.trigger_word}</div>}
+              </Button>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                {(state?.loras ?? []).length === 0 ? (
+                  <div className="text-xs text-muted-foreground col-span-3 py-6 text-center border border-dashed border-border rounded-lg">
+                    {lang === 'zh-CN' ? '目前尚未掃描到本機 LoRA，點擊右上角匯入或先補齊模型群組。' : 'No local LoRAs detected yet. Import a .safetensors file or sync a pack.'}
                   </div>
-                ))
-              )}
-            </div>
-          </section>
+                ) : (
+                  state?.loras.map(l => (
+                    <div key={l.id} className="p-3 rounded-lg bg-muted/40 border border-border flex flex-col gap-1 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold truncate">{l.filename}</span>
+                        <Badge variant="secondary">{l.family}</Badge>
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {l.category} · str={l.recommended_strength} · {l.license}
+                      </div>
+                      {l.trigger_word && <div className="text-[11px] font-mono truncate">trigger: {l.trigger_word}</div>}
+                    </div>
+                  ))
+                )}
+              </div>
+            </CardContent>
+          </Card>
         </main>
       ) : (
         <main className="flex-1 flex min-h-0 overflow-hidden">
           {/* Left Parameter Inspector */}
-          <aside className="w-88 shrink-0 border-r border-slate-800 bg-[#0f131d] overflow-y-auto p-4 flex flex-col gap-4">
-            {/* Zero-GPU Onboarding Samples when no project is open */}
+          <aside className="w-88 shrink-0 border-r border-border bg-card overflow-y-auto p-4 flex flex-col gap-4">
             {!activeProject && (
-              <div className="rounded-xl bg-[#151b2b] border border-amber-500/30 p-3.5 flex flex-col gap-2">
-                <div className="text-xs font-semibold text-amber-300">{t('trySamples', lang)}</div>
-                <p className="text-[11px] text-slate-400">{t('noProjectHint', lang)}</p>
-                <div className="flex flex-col gap-1.5 mt-1">
+              <Card size="sm" className="bg-muted/40">
+                <CardHeader>
+                  <CardTitle className="text-xs">{t('trySamples', lang)}</CardTitle>
+                  <CardDescription className="text-[11px]">{t('noProjectHint', lang)}</CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-1.5">
                   {state?.samples.map(s => (
-                    <button
+                    <Button
                       key={s.id}
                       type="button"
+                      variant="outline"
+                      size="sm"
                       disabled={busy}
                       onClick={() => handleSample(s.id)}
                       data-testid={`sample-${s.id}`}
-                      className="text-left px-3 py-2 rounded-lg bg-[#0b0e14] hover:bg-slate-800 border border-slate-700 text-xs flex items-center justify-between"
+                      className="justify-between bg-card"
                     >
-                      <span className="font-medium text-slate-200 truncate">{s.name}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">{s.mode}</span>
-                    </button>
+                      <span className="truncate">{s.name}</span>
+                      <Badge variant="secondary" className="text-[10px]">
+                        {s.mode}
+                      </Badge>
+                    </Button>
                   ))}
-                </div>
-              </div>
+                </CardContent>
+              </Card>
             )}
 
-            {/* Pipeline Selector */}
             <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">{t('pipeline', lang)}</label>
-              <select
-                value={pipeline}
-                onChange={e => setPipeline(e.target.value)}
-                data-testid="pipeline-select"
-                className="bg-[#161c2b] border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-100"
-              >
+              <Label className="text-xs text-muted-foreground">{t('pipeline', lang)}</Label>
+              <NativeSelect value={pipeline} onChange={e => setPipeline(e.target.value)} data-testid="pipeline-select" className="w-full">
                 {availablePipelines.map(p => (
                   <option key={p} value={p}>
                     {PIPELINE_LABELS[p]?.[lang] ?? p}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
 
-            {/* Reference Image Slot for reference-driven modes */}
             {['style', 'sheet', 'edit', 'pose', 'upscale'].includes(tab) && (
-              <div className="rounded-xl bg-[#141a28] border border-slate-800 p-3 flex flex-col gap-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-300">
-                    {lang === 'zh-CN' ? '參考圖 / 串接輸入' : 'Reference / Chained Input'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleImportImage('source')}
-                    className="text-[11px] text-amber-300 hover:underline flex items-center gap-1"
-                  >
-                    <Upload className="w-3 h-3" /> {t('importImage', lang)}
-                  </button>
-                </div>
-                {sourceArtifact ? (
-                  <div className="flex items-center gap-2 bg-[#0b0e14] p-1.5 rounded-lg border border-slate-700">
-                    <img src={assetUrl(sourceArtifact.image_path)} alt="Source" className="w-12 h-12 rounded object-cover" />
-                    <div className="min-w-0 flex-1 text-[11px]">
-                      <div className="text-slate-200 font-medium truncate">{sourceArtifact.id}</div>
-                      <div className="text-slate-400">
-                        {sourceArtifact.width}×{sourceArtifact.height}
+              <Card size="sm" className="bg-muted/30">
+                <CardContent className="flex flex-col gap-2 pt-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium">{lang === 'zh-CN' ? '參考圖 / 串接輸入' : 'Reference / Chained Input'}</span>
+                    <Button type="button" size="xs" variant="link" onClick={() => handleImportImage('source')}>
+                      <Upload className="w-3 h-3" /> {t('importImage', lang)}
+                    </Button>
+                  </div>
+                  {sourceArtifact ? (
+                    <div className="flex items-center gap-2 bg-card p-1.5 rounded-md border border-border">
+                      <img src={assetUrl(sourceArtifact.image_path)} alt="Source" className="w-11 h-11 rounded object-cover" />
+                      <div className="min-w-0 flex-1 text-[11px]">
+                        <div className="font-medium truncate">{sourceArtifact.id}</div>
+                        <div className="text-muted-foreground">
+                          {sourceArtifact.width}×{sourceArtifact.height}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ) : (
-                  <div className="text-[11px] text-slate-500">
-                    {lang === 'zh-CN' ? '未指定來源圖（可由其他分頁一鍵串接或手動匯入）' : 'No source bound (chain from another tab or import)'}
-                  </div>
-                )}
+                  ) : (
+                    <div className="text-[11px] text-muted-foreground">
+                      {lang === 'zh-CN' ? '未指定來源圖（可由其他分頁一鍵串接或手動匯入）' : 'No source bound (chain from another tab or import)'}
+                    </div>
+                  )}
 
-                {tab === 'edit' && (
-                  <div className="flex items-center justify-between pt-1 border-t border-slate-800 text-[11px]">
-                    <span className="text-slate-400 truncate">{sourceBPath ? `B: ${sourceBPath.split('/').pop()}` : 'Image B (Optional)'}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleImportImage('source_b')}
-                      className="text-cyan-300 hover:underline shrink-0"
-                    >
-                      {t('importImageB', lang)}
-                    </button>
-                  </div>
-                )}
-              </div>
+                  {tab === 'edit' && (
+                    <div className="flex items-center justify-between pt-1.5 border-t border-border text-[11px]">
+                      <span className="text-muted-foreground truncate">{sourceBPath ? `B: ${sourceBPath.split('/').pop()}` : 'Image B (Optional)'}</span>
+                      <Button type="button" size="xs" variant="link" onClick={() => handleImportImage('source_b')}>
+                        {t('importImageB', lang)}
+                      </Button>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
             )}
 
-            {/* 397 Style Picker */}
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                  {lang === 'zh-CN' ? '397 美術風格預設' : '397 Style Preset'}
-                </span>
+                <Label className="text-xs text-muted-foreground">{lang === 'zh-CN' ? '397 美術風格預設' : '397 Style Preset'}</Label>
                 {selectedStyle && (
-                  <button type="button" onClick={() => setSelectedStyle(null)} className="text-[11px] text-slate-400 hover:text-rose-300">
+                  <Button type="button" size="xs" variant="ghost" onClick={() => setSelectedStyle(null)}>
                     {t('clearStyle', lang)}
-                  </button>
+                  </Button>
                 )}
               </div>
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => setStyleModalOpen(true)}
                 data-testid="open-style-modal-btn"
-                className="w-full px-3 py-2 rounded-lg bg-[#161c2b] hover:bg-[#1d2538] border border-slate-700 text-xs text-left flex items-center justify-between"
+                className="w-full justify-between"
               >
-                <span className="truncate text-amber-300 font-medium">
+                <span className="truncate">
                   {selectedStyle ? `${selectedStyle.label_zh} · ${selectedStyle.label_en}` : t('stylePicker', lang)}
                 </span>
-                <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              </button>
-            </div>
-
-            {/* Bilingual Prompts */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-semibold text-slate-400">{t('promptEn', lang)}</label>
-              <textarea
-                rows={3}
-                value={promptEn}
-                onChange={e => setPromptEn(e.target.value)}
-                data-testid="prompt-en-input"
-                className="bg-[#0b0e14] border border-slate-700 rounded-lg p-2 text-xs text-slate-100 resize-y focus:outline-none focus:border-amber-500"
-              />
+                <SlidersHorizontal className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+              </Button>
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-semibold text-slate-400">{t('promptZh', lang)}</label>
-              <textarea
-                rows={2}
-                value={promptZh}
-                onChange={e => setPromptZh(e.target.value)}
-                data-testid="prompt-zh-input"
-                className="bg-[#0b0e14] border border-slate-700 rounded-lg p-2 text-xs text-slate-100 resize-y focus:outline-none focus:border-amber-500"
-              />
+              <Label className="text-xs text-muted-foreground">{t('promptEn', lang)}</Label>
+              <Textarea rows={3} value={promptEn} onChange={e => setPromptEn(e.target.value)} data-testid="prompt-en-input" className="text-xs" />
             </div>
 
-            {/* Mode-Specific Controls */}
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-xs text-muted-foreground">{t('promptZh', lang)}</Label>
+              <Textarea rows={2} value={promptZh} onChange={e => setPromptZh(e.target.value)} data-testid="prompt-zh-input" className="text-xs" />
+            </div>
+
             <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="text-[11px] text-slate-400 block mb-1">{t('aspect', lang)}</label>
-                <select
-                  value={aspect}
-                  onChange={e => setAspect(e.target.value)}
-                  className="w-full bg-[#161c2b] border border-slate-700 rounded-lg px-2 py-1.5 text-xs"
-                >
+              <div className="flex flex-col gap-1">
+                <Label className="text-xs text-muted-foreground">{t('aspect', lang)}</Label>
+                <NativeSelect size="sm" value={aspect} onChange={e => setAspect(e.target.value)} className="w-full">
                   {['1:1', '2:3', '3:2', '3:4', '4:3', '9:16', '16:9', 'sheet'].map(a => (
                     <option key={a} value={a}>
                       {a}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
-              <div>
-                <label className="text-[11px] text-slate-400 block mb-1">{t('seed', lang)}</label>
-                <input
-                  type="number"
-                  value={seed}
-                  onChange={e => setSeed(Number(e.target.value))}
-                  className="w-full bg-[#161c2b] border border-slate-700 rounded-lg px-2 py-1.5 text-xs"
-                />
+              <div className="flex flex-col gap-1">
+                <Label className="text-xs text-muted-foreground">{t('seed', lang)}</Label>
+                <Input type="number" value={seed} onChange={e => setSeed(Number(e.target.value))} className="h-7 text-xs" />
               </div>
             </div>
 
             {tab === 'pixel' && (
-              <div className="rounded-xl bg-[#141a28] border border-slate-800 p-3 flex flex-col gap-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-300">Pixel Grid</span>
-                  <div className="flex gap-1">
-                    {([32, 64, 128] as const).map(g => (
-                      <button
-                        key={g}
-                        type="button"
-                        onClick={() => setPixelGrid(g)}
-                        data-testid={`pixel-grid-${g}`}
-                        className={`px-2 py-0.5 rounded ${pixelGrid === g ? 'bg-amber-500 text-slate-950 font-semibold' : 'bg-slate-800 text-slate-300'}`}
-                      >
-                        {g}×{g}
-                      </button>
-                    ))}
+              <Card size="sm" className="bg-muted/30">
+                <CardContent className="flex flex-col gap-2 pt-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium">Pixel Grid</span>
+                    <div className="flex gap-1">
+                      {([32, 64, 128] as const).map(g => (
+                        <Button
+                          key={g}
+                          type="button"
+                          size="xs"
+                          variant={pixelGrid === g ? 'default' : 'outline'}
+                          onClick={() => setPixelGrid(g)}
+                          data-testid={`pixel-grid-${g}`}
+                        >
+                          {g}×{g}
+                        </Button>
+                      ))}
+                    </div>
                   </div>
-                </div>
-                <label className="flex items-center justify-between text-slate-300">
-                  <span>Max Palette Colors ({maxColors})</span>
-                  <input type="range" min={8} max={64} value={maxColors} onChange={e => setMaxColors(Number(e.target.value))} className="w-28 accent-amber-500" />
-                </label>
-                <label className="flex items-center gap-2 text-slate-300">
-                  <input type="checkbox" checked={removeBg} onChange={e => setRemoveBg(e.target.checked)} className="accent-amber-500" />
-                  <span>{lang === 'zh-CN' ? '自動去背 + 硬二值透明通道' : 'Auto Cutout + Hard Binary Alpha'}</span>
-                </label>
-              </div>
+                  <label className="flex items-center justify-between text-muted-foreground">
+                    <span>Max Colors ({maxColors})</span>
+                    <input type="range" min={8} max={64} value={maxColors} onChange={e => setMaxColors(Number(e.target.value))} className="w-28 accent-primary" />
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={removeBg} onChange={e => setRemoveBg(e.target.checked)} className="accent-primary" />
+                    <span>{lang === 'zh-CN' ? '自動去背 + 硬二值透明通道' : 'Auto Cutout + Hard Binary Alpha'}</span>
+                  </label>
+                </CardContent>
+              </Card>
             )}
 
             {tab === 'edit' && (
-              <div className="rounded-xl bg-[#141a28] border border-slate-800 p-3 flex flex-col gap-2 text-xs">
-                {pipeline === 'krea2_edit_v2' && (
-                  <div className="flex gap-1">
-                    {(['identity', 'general'] as const).map(k => (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => setEditKind(k)}
-                        className={`flex-1 py-1 rounded ${editKind === k ? 'bg-amber-500 text-slate-950 font-semibold' : 'bg-slate-800 text-slate-300'}`}
-                      >
-                        {k === 'identity' ? 'Identity V2' : 'General V2'}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <label className="flex items-center justify-between text-slate-300">
-                  <span>ref_boost ({refBoost.toFixed(1)})</span>
-                  <input type="range" min={0.5} max={6} step={0.5} value={refBoost} onChange={e => setRefBoost(Number(e.target.value))} className="w-28 accent-amber-500" />
-                </label>
-                <label className="flex items-center justify-between text-slate-300">
-                  <span>ref_boost_a ({refBoostA.toFixed(1)})</span>
-                  <input type="range" min={0.5} max={4} step={0.5} value={refBoostA} onChange={e => setRefBoostA(Number(e.target.value))} className="w-28 accent-amber-500" />
-                </label>
-                <label className="flex items-center justify-between text-slate-300">
-                  <span>grounding_px ({groundingPx})</span>
-                  <input type="range" min={0} max={1024} step={128} value={groundingPx} onChange={e => setGroundingPx(Number(e.target.value))} className="w-28 accent-amber-500" />
-                </label>
-                {maskPath && <div className="text-[11px] text-emerald-400">✓ Mask ready for inpainting</div>}
-              </div>
+              <Card size="sm" className="bg-muted/30">
+                <CardContent className="flex flex-col gap-2 pt-3 text-xs">
+                  {pipeline === 'krea2_edit_v2' && (
+                    <div className="flex gap-1">
+                      {(['identity', 'general'] as const).map(k => (
+                        <Button
+                          key={k}
+                          type="button"
+                          size="xs"
+                          variant={editKind === k ? 'default' : 'outline'}
+                          onClick={() => setEditKind(k)}
+                          className="flex-1"
+                        >
+                          {k === 'identity' ? 'Identity V2' : 'General V2'}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                  <label className="flex items-center justify-between text-muted-foreground">
+                    <span>ref_boost ({refBoost.toFixed(1)})</span>
+                    <input type="range" min={0.5} max={6} step={0.5} value={refBoost} onChange={e => setRefBoost(Number(e.target.value))} className="w-28 accent-primary" />
+                  </label>
+                  <label className="flex items-center justify-between text-muted-foreground">
+                    <span>ref_boost_a ({refBoostA.toFixed(1)})</span>
+                    <input type="range" min={0.5} max={4} step={0.5} value={refBoostA} onChange={e => setRefBoostA(Number(e.target.value))} className="w-28 accent-primary" />
+                  </label>
+                  <label className="flex items-center justify-between text-muted-foreground">
+                    <span>grounding_px ({groundingPx})</span>
+                    <input type="range" min={0} max={1024} step={128} value={groundingPx} onChange={e => setGroundingPx(Number(e.target.value))} className="w-28 accent-primary" />
+                  </label>
+                  {maskPath && <Badge variant="secondary">✓ Mask ready for inpainting</Badge>}
+                </CardContent>
+              </Card>
             )}
 
             {tab === 'upscale' && (
-              <div className="rounded-xl bg-[#141a28] border border-slate-800 p-3 flex flex-col gap-2 text-xs">
-                <label className="flex items-center justify-between text-slate-300">
-                  <span>Scale ({scaleBy}x)</span>
-                  <input type="range" min={1.25} max={2.5} step={0.25} value={scaleBy} onChange={e => setScaleBy(Number(e.target.value))} className="w-28 accent-amber-500" />
-                </label>
-                <label className="flex items-center justify-between text-slate-300">
-                  <span>Target MP ({targetMp} MP)</span>
-                  <input type="range" min={4} max={16} step={2} value={targetMp} onChange={e => setTargetMp(Number(e.target.value))} className="w-28 accent-amber-500" />
-                </label>
-              </div>
+              <Card size="sm" className="bg-muted/30">
+                <CardContent className="flex flex-col gap-2 pt-3 text-xs">
+                  <label className="flex items-center justify-between text-muted-foreground">
+                    <span>Scale ({scaleBy}x)</span>
+                    <input type="range" min={1.25} max={2.5} step={0.25} value={scaleBy} onChange={e => setScaleBy(Number(e.target.value))} className="w-28 accent-primary" />
+                  </label>
+                  <label className="flex items-center justify-between text-muted-foreground">
+                    <span>Target MP ({targetMp} MP)</span>
+                    <input type="range" min={4} max={16} step={2} value={targetMp} onChange={e => setTargetMp(Number(e.target.value))} className="w-28 accent-primary" />
+                  </label>
+                </CardContent>
+              </Card>
             )}
 
             {tab === 'pose' && (
-              <div className="rounded-xl bg-[#141a28] border border-slate-800 p-3 text-xs">
-                <label className="flex items-center justify-between text-slate-300">
-                  <span>Control Strength ({controlStrength.toFixed(2)})</span>
-                  <input type="range" min={0.2} max={1.0} step={0.05} value={controlStrength} onChange={e => setControlStrength(Number(e.target.value))} className="w-28 accent-amber-500" />
-                </label>
-              </div>
+              <Card size="sm" className="bg-muted/30">
+                <CardContent className="pt-3 text-xs">
+                  <label className="flex items-center justify-between text-muted-foreground">
+                    <span>Control Strength ({controlStrength.toFixed(2)})</span>
+                    <input type="range" min={0.2} max={1.0} step={0.05} value={controlStrength} onChange={e => setControlStrength(Number(e.target.value))} className="w-28 accent-primary" />
+                  </label>
+                </CardContent>
+              </Card>
             )}
 
-            {/* Multi-LoRA Stacker (up to 5 slots) */}
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-semibold text-slate-400 uppercase tracking-wider">LoRA Stack ({selectedLoras.length}/5)</span>
+              <div className="flex items-center justify-between text-xs">
+                <Label className="text-xs text-muted-foreground">LoRA Stack ({selectedLoras.length}/5)</Label>
                 {selectedLoras.length < 5 && (state?.loras.length ?? 0) > 0 && (
-                  <button
+                  <Button
                     type="button"
+                    size="xs"
+                    variant="ghost"
                     onClick={() => {
                       const first = state!.loras[0];
                       setSelectedLoras(prev => [
@@ -869,15 +827,15 @@ export const App: React.FC = () => {
                         { filename: first.filename, strength: first.recommended_strength, trigger_word: first.trigger_word, family: first.family },
                       ]);
                     }}
-                    className="text-amber-300 flex items-center gap-0.5 hover:underline"
                   >
                     <Plus className="w-3 h-3" /> Add
-                  </button>
+                  </Button>
                 )}
               </div>
               {selectedLoras.map((item, idx) => (
-                <div key={idx} className="flex items-center gap-1.5 bg-[#141a28] p-1.5 rounded-lg border border-slate-800 text-[11px]">
-                  <select
+                <div key={idx} className="flex items-center gap-1.5 bg-muted/40 p-1.5 rounded-md border border-border text-xs">
+                  <NativeSelect
+                    size="sm"
                     value={item.filename}
                     onChange={e => {
                       const found = state?.loras.find(l => l.filename === e.target.value);
@@ -894,79 +852,58 @@ export const App: React.FC = () => {
                         )
                       );
                     }}
-                    className="flex-1 bg-[#0b0e14] border border-slate-700 rounded px-1.5 py-1 truncate"
+                    className="flex-1"
                   >
                     {state?.loras.map(l => (
                       <option key={l.filename} value={l.filename}>
                         {l.filename}
                       </option>
                     ))}
-                  </select>
-                  <input
+                  </NativeSelect>
+                  <Input
                     type="number"
                     step={0.05}
                     min={0}
                     max={2}
                     value={item.strength}
                     onChange={e => setSelectedLoras(prev => prev.map((x, i) => (i === idx ? { ...x, strength: Number(e.target.value) } : x)))}
-                    className="w-14 bg-[#0b0e14] border border-slate-700 rounded px-1 py-1 text-center"
+                    className="w-14 h-7 text-xs text-center"
                   />
-                  <button type="button" onClick={() => setSelectedLoras(prev => prev.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-rose-400">
+                  <Button type="button" size="icon-xs" variant="ghost" onClick={() => setSelectedLoras(prev => prev.filter((_, i) => i !== idx))}>
                     <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
 
-            {/* Opt-In Switches */}
-            <div className="flex flex-col gap-1.5 text-xs border-t border-slate-800 pt-3">
+            <div className="flex flex-col gap-1.5 text-xs border-t border-border pt-3">
               {pipeline.includes('moss') && (
-                <label className="flex items-center gap-2 text-slate-300">
-                  <input type="checkbox" checked={fast8Step} onChange={e => setFast8Step(e.target.checked)} className="accent-amber-500" />
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={fast8Step} onChange={e => setFast8Step(e.target.checked)} className="accent-primary" />
                   <span>{lang === 'zh-CN' ? 'MOSS 8 步 DMD 加速 LoRA' : 'MOSS 8-Step DMD Speed LoRA'}</span>
                 </label>
               )}
-              <label className="flex items-center gap-2 text-rose-300">
-                <input
-                  type="checkbox"
-                  checked={nsfw}
-                  onChange={e => setNsfw(e.target.checked)}
-                  data-testid="nsfw-toggle"
-                  className="accent-rose-500"
-                />
+              <label className="flex items-center gap-2 text-destructive">
+                <input type="checkbox" checked={nsfw} onChange={e => setNsfw(e.target.checked)} data-testid="nsfw-toggle" className="accent-destructive" />
                 <ShieldAlert className="w-3.5 h-3.5" />
                 <span>{t('nsfwToggle', lang)}</span>
               </label>
             </div>
 
-            {/* Action Buttons */}
             <div className="flex flex-col gap-2 mt-auto pt-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleGenerate}
-                data-testid="generate-btn"
-                className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
-              >
-                <Play className="w-4 h-4 fill-current" />
+              <Button type="button" disabled={busy} onClick={handleGenerate} data-testid="generate-btn" className="w-full">
+                <Play className="w-3.5 h-3.5 fill-current" />
                 {busy ? t('running', lang) : t('generate', lang)}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleDryCompile}
-                data-testid="dry-compile-btn"
-                className="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs flex items-center justify-center gap-1.5"
-              >
-                <Code2 className="w-3.5 h-3.5 text-cyan-400" /> {t('dryCompile', lang)}
-              </button>
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={handleDryCompile} data-testid="dry-compile-btn" className="w-full">
+                <Code2 className="w-3.5 h-3.5" /> {t('dryCompile', lang)}
+              </Button>
             </div>
           </aside>
 
           {/* Center Stage Viewer */}
-          <section className="flex-1 flex flex-col min-w-0 bg-[#0b0e14]">
-            {/* View Toolbar */}
-            <div className="h-11 shrink-0 border-b border-slate-800/80 px-4 flex items-center justify-between gap-2 text-xs">
+          <section className="flex-1 flex flex-col min-w-0 bg-background">
+            <div className="h-11 shrink-0 border-b border-border bg-card px-4 flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-1">
                 {(['preview', 'compare', 'mask', 'panels', 'graph'] as ViewKind[]).map(vk => {
                   if (vk === 'mask' && tab !== 'edit') return null;
@@ -983,61 +920,45 @@ export const App: React.FC = () => {
                             ? 'viewPanels'
                             : 'viewGraph';
                   return (
-                    <button
+                    <Button
                       key={vk}
                       type="button"
+                      size="xs"
+                      variant={viewKind === vk ? 'secondary' : 'ghost'}
                       onClick={() => setViewKind(vk)}
                       data-testid={`view-${vk}`}
-                      className={`px-2.5 py-1 rounded-md ${viewKind === vk ? 'bg-slate-800 text-amber-300 font-semibold' : 'text-slate-400 hover:text-slate-200'}`}
                     >
                       {t(labelKey, lang)}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
 
               {activeArtifact && (
                 <div className="flex items-center gap-2">
-                  <span
-                    data-testid="qa-badge"
-                    className={`px-2 py-0.5 rounded-full text-[11px] flex items-center gap-1 ${
-                      activeArtifact.qa.passed
-                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                        : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                    }`}
-                  >
+                  <Badge variant={activeArtifact.qa.passed ? 'secondary' : 'destructive'} data-testid="qa-badge" className="gap-1">
                     <CheckCircle2 className="w-3 h-3" /> QA {activeArtifact.qa.total_score ?? 100}/100
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleExportPng}
-                    className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1"
-                  >
+                  </Badge>
+                  <Button type="button" size="xs" variant="outline" onClick={handleExportPng}>
                     <Download className="w-3.5 h-3.5" /> {t('exportPng', lang)}
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
 
-            {/* Error / Status Banner */}
             {(errorMsg || statusMsg) && (
-              <div
-                className={`px-4 py-1.5 text-xs border-b ${
-                  errorMsg
-                    ? 'bg-rose-950/60 border-rose-800 text-rose-200'
-                    : 'bg-slate-900/80 border-slate-800 text-slate-300'
-                }`}
-              >
-                {errorMsg || statusMsg}
+              <div className="px-4 pt-2">
+                <Alert variant={errorMsg ? 'destructive' : 'default'} className="py-2">
+                  <AlertDescription className="text-xs">{errorMsg || statusMsg}</AlertDescription>
+                </Alert>
               </div>
             )}
 
-            {/* Main Canvas Stage */}
             <div className="flex-1 overflow-auto p-5 flex items-center justify-center">
               {viewKind === 'graph' && (dryCompile || activeArtifact?.compiled) ? (
                 <pre
                   data-testid="compiled-graph-json"
-                  className="w-full h-full max-w-4xl bg-[#111622] border border-slate-800 rounded-xl p-4 text-[11px] text-cyan-200 overflow-auto"
+                  className="w-full h-full max-w-4xl bg-card border border-border rounded-lg p-4 text-[11px] font-mono overflow-auto"
                 >
                   {JSON.stringify(dryCompile || activeArtifact?.compiled, null, 2)}
                 </pre>
@@ -1058,64 +979,64 @@ export const App: React.FC = () => {
               ) : viewKind === 'panels' && activeArtifact?.extras?.sheet?.panels ? (
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 w-full max-w-5xl" data-testid="sheet-panels-grid">
                   {Object.entries(activeArtifact.extras.sheet.panels as Record<string, string>).map(([name, p]) => (
-                    <div key={name} className="rounded-xl bg-[#111622] border border-slate-800 p-2 flex flex-col gap-1.5">
-                      <img src={assetUrl(p)} alt={name} className="w-full h-64 object-contain checker-bg rounded-lg" />
-                      <div className="text-xs text-center font-semibold uppercase text-amber-300">{name}</div>
-                    </div>
+                    <Card key={name} size="sm">
+                      <CardContent className="p-2 flex flex-col gap-1.5">
+                        <img src={assetUrl(p)} alt={name} className="w-full h-64 object-contain checker-bg rounded-md" />
+                        <div className="text-xs text-center font-semibold uppercase">{name}</div>
+                      </CardContent>
+                    </Card>
                   ))}
                 </div>
               ) : activeArtifact ? (
                 <div className="flex flex-col items-center gap-3 max-w-full">
-                  <div className="rounded-2xl overflow-hidden border border-slate-800 checker-bg shadow-2xl p-2">
+                  <div className="rounded-xl overflow-hidden border border-border checker-bg p-2 bg-card">
                     <img
                       src={assetUrl(activeArtifact.extras?.pixel?.preview_path || activeArtifact.image_path)}
                       alt={activeArtifact.id}
                       data-testid="stage-preview-img"
-                      className={`max-h-[540px] max-w-full object-contain rounded-lg ${activeArtifact.mode === 'pixel' ? 'pixelated' : ''}`}
+                      className={`max-h-[540px] max-w-full object-contain rounded-md ${activeArtifact.mode === 'pixel' ? 'pixelated' : ''}`}
                     />
                   </div>
-                  <div className="text-xs text-slate-400 flex flex-wrap items-center gap-3">
-                    <span>
-                      {activeArtifact.mode} / <strong className="text-slate-200">{activeArtifact.pipeline}</strong>
-                    </span>
-                    <span>
+                  <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-2">
+                    <Badge variant="outline">
+                      {activeArtifact.mode} / {activeArtifact.pipeline}
+                    </Badge>
+                    <Badge variant="outline">
                       {activeArtifact.width}×{activeArtifact.height}
-                    </span>
+                    </Badge>
                     {activeArtifact.extras?.pixel && (
-                      <span className="text-amber-300">
-                        {activeArtifact.extras.pixel.color_count} colors · Hard Binary Alpha
-                      </span>
+                      <Badge variant="secondary">{activeArtifact.extras.pixel.color_count} colors · Hard Binary Alpha</Badge>
                     )}
-                    {activeArtifact.extras?.color_matched && <span className="text-emerald-300">MKL ColorMatched</span>}
+                    {activeArtifact.extras?.color_matched && <Badge variant="secondary">MKL ColorMatched</Badge>}
                   </div>
                 </div>
               ) : (
                 <div className="text-center max-w-md flex flex-col items-center gap-3">
-                  <Sparkles className="w-10 h-10 text-amber-400/80" />
-                  <h2 className="text-lg font-bold text-slate-100">Krea 2 + MOSS-Image + Z-Image</h2>
-                  <p className="text-xs text-slate-400 leading-relaxed">{t('noProjectHint', lang)}</p>
+                  <Sparkles className="w-9 h-9 text-muted-foreground" />
+                  <h2 className="text-base font-semibold">Krea 2 + MOSS-Image + Z-Image</h2>
+                  <p className="text-xs text-muted-foreground leading-relaxed">{t('noProjectHint', lang)}</p>
                 </div>
               )}
             </div>
 
-            {/* One-Click Cross-Mode Pipeline Chaining Bar */}
             {activeArtifact && (
-              <div className="shrink-0 border-t border-slate-800 bg-[#0f131d] px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1">
-                  <ArrowRight className="w-3.5 h-3.5 text-amber-400" /> {t('chainTitle', lang)}:
+              <div className="shrink-0 border-t border-border bg-card px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-medium text-muted-foreground flex items-center gap-1">
+                  <ArrowRight className="w-3.5 h-3.5" /> {t('chainTitle', lang)}:
                 </span>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {(['style', 'sheet', 'edit', 'pose', 'pixel', 'upscale'] as StudioTab[]).map(target => (
-                    <button
+                    <Button
                       key={target}
                       type="button"
+                      size="xs"
+                      variant="outline"
                       disabled={busy}
                       onClick={() => handleChain(target)}
                       data-testid={`chain-to-${target}`}
-                      className="px-2.5 py-1 rounded-lg bg-[#182032] hover:bg-amber-500 hover:text-slate-950 border border-slate-700 text-xs transition"
                     >
                       → {TAB_LABELS[target][lang]}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
@@ -1123,8 +1044,8 @@ export const App: React.FC = () => {
           </section>
 
           {/* Right Lineage & History Strip */}
-          <aside className="w-60 shrink-0 border-l border-slate-800 bg-[#0f131d] p-3 flex flex-col gap-2.5 overflow-y-auto">
-            <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+          <aside className="w-60 shrink-0 border-l border-border bg-card p-3 flex flex-col gap-2.5 overflow-y-auto">
+            <div className="text-xs font-semibold text-muted-foreground">
               {t('history', lang)} ({artifacts.length})
             </div>
             {artifacts.map(art => {
@@ -1138,24 +1059,22 @@ export const App: React.FC = () => {
                     setViewKind('preview');
                   }}
                   data-testid={`artifact-card-${art.id}`}
-                  className={`text-left rounded-xl p-2 border transition flex flex-col gap-1.5 ${
-                    selected
-                      ? 'bg-[#1a2235] border-amber-500/80'
-                      : 'bg-[#121724] border-slate-800 hover:border-slate-700'
+                  className={`text-left rounded-lg p-2 border transition flex flex-col gap-1.5 ${
+                    selected ? 'bg-muted border-primary' : 'bg-card border-border hover:bg-muted/50'
                   }`}
                 >
                   <img
                     src={assetUrl(art.extras?.pixel?.preview_path || art.image_path)}
                     alt={art.id}
-                    className={`w-full h-28 object-cover rounded-lg checker-bg ${art.mode === 'pixel' ? 'pixelated' : ''}`}
+                    className={`w-full h-28 object-cover rounded-md checker-bg ${art.mode === 'pixel' ? 'pixelated' : ''}`}
                   />
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-amber-300">{art.mode}</span>
-                    <span className="text-slate-400">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold">{art.mode}</span>
+                    <span className="text-muted-foreground">
                       {art.width}×{art.height}
                     </span>
                   </div>
-                  <div className="text-[10px] text-slate-400 truncate">
+                  <div className="text-[11px] text-muted-foreground truncate">
                     {art.pipeline}
                     {art.parent_artifact_id ? ` ← ${art.parent_artifact_id.slice(-6)}` : ''}
                   </div>
