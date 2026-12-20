@@ -62,8 +62,25 @@ class ComfyUIClient:
                 errors.append(f"Node [{nid}] missing class_type '{ctype}' in ComfyUI")
                 continue
             spec = info[ctype].get("input", {})
-            req_keys = set((spec.get("required") or {}).keys())
-            opt_keys = set((spec.get("optional") or {}).keys())
+            req_dict = spec.get("required") or {}
+            opt_dict = spec.get("optional") or {}
+            req_keys: set[str] = set()
+            opt_keys: set[str] = set()
+            for bucket, target_set in ((req_dict, req_keys), (opt_dict, opt_keys)):
+                for key, val in bucket.items():
+                    if isinstance(val, list) and len(val) >= 2 and val[0] == "COMFY_AUTOGROW_V3":
+                        tmpl = (val[1] or {}).get("template", {})
+                        prefix = tmpl.get("prefix", "")
+                        names = tmpl.get("names") or [f"{prefix}{i}" for i in range(int(tmpl.get("max", 10)))]
+                        min_cnt = int(tmpl.get("min", 1))
+                        for idx_n, name in enumerate(names):
+                            full = f"{key}.{name}"
+                            if bucket is req_dict and idx_n < min_cnt:
+                                req_keys.add(full)
+                            else:
+                                opt_keys.add(full)
+                    else:
+                        target_set.add(key)
             all_keys = req_keys | opt_keys
             provided = set((node.get("inputs") or {}).keys())
             missing_req = req_keys - provided
@@ -282,7 +299,10 @@ def prepare_runtime(
         filtered = rt / "comfy_requirements_notorch.txt"
         lines = [
             l for l in req_file.read_text(encoding="utf-8").splitlines()
-            if not l.strip().lower().startswith(("torch", "torchvision", "torchaudio", "torchsde"))
+            if l.strip()
+            and not l.strip().startswith("#")
+            and l.strip().lower().split("=")[0].split(">")[0].split("<")[0].split("~")[0].split("!")[0].split("[")[0].strip()
+            not in {"torch", "torchvision", "torchaudio", "comfyui-workflow-templates"}
         ]
         filtered.write_text("\n".join(lines) + "\n", encoding="utf-8")
         subprocess.run(

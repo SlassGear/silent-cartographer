@@ -138,6 +138,8 @@ def _build_moss_t2i_stage(
     *,
     fast_8step: bool = False,
     nsfw: bool = False,
+    depth_image: str | None = None,
+    control_strength: float = 0.85,
     checkpoint: str | None = None,
     prefix: str = "krea_studio_moss",
 ) -> dict[str, Any]:
@@ -159,13 +161,33 @@ def _build_moss_t2i_stage(
     vae = g.add("VAELoader", {"vae_name": "flux2-vae.safetensors"}, "FLUX.2 VAE")
     pos = g.add("CLIPTextEncode", {"clip": [clip, 0], "text": prompt_zh}, "Positive Prompt (MOSS)")
     neg = g.add("CLIPTextEncode", {"clip": [clip, 0], "text": negative_zh}, "Negative Prompt (MOSS)")
+    pos_ref: list[Any] = [pos, 0]
+    neg_ref: list[Any] = [neg, 0]
+    if depth_image:
+        d_img = g.add("LoadImage", {"image": depth_image}, "Depth / Pose Reference")
+        d_scaled = g.add("ImageScale", {"image": [d_img, 0], "upscale_method": "lanczos", "width": width, "height": height, "crop": "center"}, "Match Depth Size")
+        ctrl = g.add(
+            "MOSSImageControl",
+            {
+                "positive": pos_ref,
+                "negative": neg_ref,
+                "vae": [vae, 0],
+                "depth_map": [d_scaled, 0],
+                "strength": control_strength,
+                "start_percent": 0.0,
+                "end_percent": 1.0,
+            },
+            "MOSS Depth Control",
+        )
+        pos_ref = [ctrl, 0]
+        neg_ref = [ctrl, 1]
     lat = g.add("EmptyFlux2LatentImage", {"width": width, "height": height, "batch_size": 1}, "Empty FLUX2 Latent")
     sampler = g.add(
         "KSampler",
         {
             "model": [slg, 0],
-            "positive": [pos, 0],
-            "negative": [neg, 0],
+            "positive": pos_ref,
+            "negative": neg_ref,
             "latent_image": [lat, 0],
             "seed": seed,
             "steps": 8 if fast_8step else steps,
@@ -451,6 +473,8 @@ def _build_krea2_edit_stage(
     mask_image: str | None = None,
     ref_boost: float = 4.0,
     ref_boost_a: float = 1.0,
+    ref_position: str = "aligned (trained)",
+    ref_position_a: str = "aligned (trained)",
     grounding_px: int = 1024,
     edit_lora: str = "krea2_identity_edit_v2_r64.safetensors",
     nsfw: bool = False,
@@ -479,6 +503,8 @@ def _build_krea2_edit_stage(
         "ref_boost": ref_boost,
         "ref_boost_a": ref_boost_a,
         "fit_mode": "fit",
+        "ref_position": ref_position,
+        "ref_position_a": ref_position_a,
     }
     encode_inputs: dict[str, Any] = {
         "clip": [clip, 0],
@@ -504,9 +530,15 @@ def _build_krea2_edit_stage(
         encode_inputs["image_b"] = [scaled2, 0]
         neg_inputs["image_b"] = [scaled2, 0]
 
+    sampler_lat_ref: list[Any] = [target_lat, 0]
     if mask_image:
-        mask_node = g.add("LoadImage", {"image": mask_image}, "Inpaint Mask")
-        patch_inputs["ref_boost_mask"] = [mask_node, 1]
+        mask_img_node = g.add("LoadImage", {"image": mask_image}, "Inpaint Mask")
+        mask_scaled = g.add("ImageScale", {"image": [mask_img_node, 0], "upscale_method": "nearest-exact", "width": width, "height": height, "crop": "center"}, "Resize Mask")
+        mask_tensor = g.add("ImageToMask", {"image": [mask_scaled, 0], "channel": "red"}, "Mask From White")
+        src_matched = g.add("ImageScale", {"image": [img1, 0], "upscale_method": "lanczos", "width": width, "height": height, "crop": "center"}, "Match Source Size")
+        src_lat_matched = g.vae_encode([src_matched, 0], [vae, 0], tiled=False)
+        masked_lat = g.add("SetLatentNoiseMask", {"samples": [src_lat_matched, 0], "mask": [mask_tensor, 0]}, "Apply Inpaint Noise Mask")
+        sampler_lat_ref = [masked_lat, 0]
 
     patched = g.add("Krea2EditModelPatch", patch_inputs, "Krea2 Edit (source patch)")
     pos = g.add("Krea2EditGroundedEncode", encode_inputs, "Krea2 Edit (grounded encode)")
@@ -518,7 +550,7 @@ def _build_krea2_edit_stage(
             "model": [patched, 0],
             "positive": [pos, 0],
             "negative": [neg, 0],
-            "latent_image": [target_lat, 0],
+            "latent_image": sampler_lat_ref,
             "seed": seed,
             "steps": steps,
             "cfg": 1.0,
@@ -542,31 +574,60 @@ def _build_moss_edit_stage(
     seed: int,
     steps: int,
     *,
+    source_image_b: str | None = None,
     mask_image: str | None = None,
+    fast_8step: bool = False,
     prefix: str = "krea_studio_moss_edit",
 ) -> dict[str, Any]:
     """Official Apache-2.0 Comfy-Org MOSS-Image-Edit graph (commercial-safe alternative)."""
     g = GraphBuilder()
     unet = g.add("UNETLoader", {"unet_name": "moss_image_sft_int8_convrot.safetensors", "weight_dtype": "default"}, "MOSS-SFT UNET")
-    lora = g.add("LoraLoaderModelOnly", {"model": [unet, 0], "lora_name": "moss_image_edit_lora_rank_64_bf16.safetensors", "strength_model": 1.0}, "MOSS Edit LoRA")
-    slg = g.add("SkipLayerGuidanceDiTSimple", {"model": [lora, 0], "double_layers": "", "single_layers": "22", "start_percent": 0.0, "end_percent": 1.0}, "MOSS SLG L22")
+    eff_loras = [{"filename": "moss_image_edit_lora_rank_64_bf16.safetensors", "strength": 1.0}]
+    if fast_8step:
+        eff_loras.append({"filename": "moss_image_sft_8steps_dmd_lora.safetensors", "strength": 0.9})
+    model_ref = g.add_loras([unet, 0], eff_loras)
+    slg = g.add("SkipLayerGuidanceDiTSimple", {"model": model_ref, "double_layers": "", "single_layers": "22", "start_percent": 0.0, "end_percent": 1.0}, "MOSS SLG L22")
     clip = g.add("CLIPLoader", {"clip_name": "qwen3.5_9b_w4a8_gptq.safetensors", "type": "moss_image", "device": "default"}, "MOSS Qwen3.5-9B")
     vae = g.add("VAELoader", {"vae_name": "flux2-vae.safetensors"}, "FLUX.2 VAE")
     img = g.add("LoadImage", {"image": source_image}, "Source Image")
     scaled = g.add("ImageScaleToTotalPixels", {"image": [img, 0], "upscale_method": "lanczos", "megapixels": 1.0, "resolution_steps": 16}, "Normalize Input")
-    pos = g.add("TextEncodeMOSSImageEdit", {"clip": [clip, 0], "vae": [vae, 0], "image": [scaled, 0], "prompt": prompt_zh, "system_prompt": "Moss-Image-Edit", "image_index": 1}, "MOSS Edit Positive")
-    neg = g.add("TextEncodeMOSSImageEdit", {"clip": [clip, 0], "vae": [vae, 0], "image": [scaled, 0], "prompt": negative_zh, "system_prompt": "Moss-Image-Edit", "image_index": 1}, "MOSS Edit Negative")
+    pos_inputs: dict[str, Any] = {
+        "clip": [clip, 0],
+        "vae": [vae, 0],
+        "prompt": prompt_zh,
+        "edit_format": "Moss-Image-Edit",
+        "images.image_0": [scaled, 0],
+        "image_strength": 1.0,
+    }
+    neg_inputs: dict[str, Any] = {
+        "clip": [clip, 0],
+        "vae": [vae, 0],
+        "prompt": negative_zh,
+        "edit_format": "Moss-Image-Edit",
+        "images.image_0": [scaled, 0],
+        "image_strength": 1.0,
+    }
+    if source_image_b:
+        img_b = g.add("LoadImage", {"image": source_image_b}, "Source Image B")
+        scaled_b = g.add("ImageScaleToTotalPixels", {"image": [img_b, 0], "upscale_method": "lanczos", "megapixels": 1.0, "resolution_steps": 16}, "Normalize Input B")
+        pos_inputs["images.image_1"] = [scaled_b, 0]
+        neg_inputs["images.image_1"] = [scaled_b, 0]
+    pos = g.add("TextEncodeMOSSImageEdit", pos_inputs, "MOSS Edit Positive")
+    neg = g.add("TextEncodeMOSSImageEdit", neg_inputs, "MOSS Edit Negative")
     if mask_image:
-        base_lat = g.vae_encode([scaled, 0], [vae, 0], tiled=False)
-        mask = g.add("LoadImage", {"image": mask_image}, "Inpaint Mask")
-        lat_id = g.add("SetLatentNoiseMask", {"samples": [base_lat, 0], "mask": [mask, 1]}, "Apply Latent Noise Mask")
+        src_matched = g.add("ImageScale", {"image": [img, 0], "upscale_method": "lanczos", "width": width, "height": height, "crop": "center"}, "Match Source Size")
+        base_lat = g.vae_encode([src_matched, 0], [vae, 0], tiled=False)
+        mask_img_node = g.add("LoadImage", {"image": mask_image}, "Inpaint Mask")
+        mask_scaled = g.add("ImageScale", {"image": [mask_img_node, 0], "upscale_method": "nearest-exact", "width": width, "height": height, "crop": "center"}, "Resize Mask")
+        mask_tensor = g.add("ImageToMask", {"image": [mask_scaled, 0], "channel": "red"}, "Mask From White")
+        lat_id = g.add("SetLatentNoiseMask", {"samples": [base_lat, 0], "mask": [mask_tensor, 0]}, "Apply Latent Noise Mask")
         lat_ref: list[Any] = [lat_id, 0]
     else:
         lat_id = g.add("EmptyFlux2LatentImage", {"width": width, "height": height, "batch_size": 1}, "Empty FLUX2 Latent")
         lat_ref = [lat_id, 0]
     sampler = g.add(
         "KSampler",
-        {"model": [slg, 0], "positive": [pos, 0], "negative": [neg, 0], "latent_image": lat_ref, "seed": seed, "steps": steps, "cfg": 4.0, "sampler_name": "euler", "scheduler": "normal", "denoise": 1.0},
+        {"model": [slg, 0], "positive": [pos, 0], "negative": [neg, 0], "latent_image": lat_ref, "seed": seed, "steps": 8 if fast_8step else steps, "cfg": 1.5 if fast_8step else 4.0, "sampler_name": "euler", "scheduler": "normal", "denoise": 1.0},
         "MOSS Edit KSampler",
     )
     dec = g.vae_decode([sampler, 0], [vae, 0], tiled=(width * height >= 4_000_000))
@@ -623,6 +684,7 @@ def _build_usdu_stage(
             "seam_fix_padding": 16,
             "force_uniform_tiles": True,
             "tiled_decode": True,
+            "batch_size": 1,
         },
         "Ultimate SD Upscale (P6 Recipe)",
     )
@@ -852,7 +914,9 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
         stages.append(_build_krea2_edit_stage(
             src_a, p_en, width=width, height=height, seed=seed,
             steps=int(recipe.get("steps", 10)), loras=loras,
-            ref_boost=float(recipe.get("ref_boost", 1.0)), grounding_px=int(grounding_px),
+            ref_boost=float(recipe.get("ref_boost", 1.2)),
+            ref_position="beside (right of target)",
+            grounding_px=int(grounding_px),
             edit_lora=edit_lora, nsfw=nsfw, prefix="krea_studio_sheet",
         ))
         postprocess["sheet_slice"] = bool(recipe.get("auto_slice", True))
@@ -861,7 +925,10 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
         if pipeline == "moss_edit":
             stages.append(_build_moss_edit_stage(
                 src_a, p_zh, neg_zh, width, height, seed,
-                steps=int(recipe.get("steps", 30)), mask_image=mask_img,
+                steps=int(recipe.get("steps", 30)),
+                source_image_b=src_b,
+                mask_image=mask_img,
+                fast_8step=bool(recipe.get("fast_8step", False)),
             ))
         elif pipeline == "krea2_inpaint":
             stages.append(_build_krea2_edit_stage(
@@ -876,14 +943,19 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
                 source_image_b=src_b, mask_image=mask_img,
                 ref_boost=float(recipe.get("ref_boost", 4.0)),
                 ref_boost_a=float(recipe.get("ref_boost_a", 1.0)),
+                ref_position="beside (right of target)" if src_b else "aligned (trained)",
+                ref_position_a="aligned (trained)",
                 grounding_px=int(grounding_px), edit_lora=edit_lora, nsfw=nsfw,
             ))
 
     elif mode == "pose":
         if pipeline == "moss_depth":
             stages.append(_build_moss_t2i_stage(
-                p_zh, neg_zh, width, height, seed, steps=25, cfg=3.0,
+                p_zh, neg_zh, width, height, seed, steps=int(recipe.get("steps", 25)), cfg=float(recipe.get("cfg", 3.0)),
                 loras=[{"filename": "moss_image_color_depth_control.safetensors", "strength": 1.0}] + loras,
+                fast_8step=bool(recipe.get("fast_8step", False)),
+                depth_image=src_a,
+                control_strength=float(recipe.get("control_strength", 0.85)),
                 nsfw=nsfw, prefix="krea_studio_moss_pose",
             ))
         else:
