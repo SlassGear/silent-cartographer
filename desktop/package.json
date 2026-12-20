@@ -1,0 +1,58 @@
+{
+  "name": "krea-image-studio-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Unified local AI Image Studio fusing Krea 2, MOSS-Image, and Z-Image workflows",
+  "desktopName": "io.github.winkidney.krea-image-studio.desktop",
+  "author": "Krea Image Studio contributors",
+  "license": "MIT",
+  "main": "main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "start": "electron .",
+    "pack": "electron-builder --publish never",
+    "test": "node tests/headless.mjs"
+  },
+  "dependencies": {
+    "clsx": "2.1.1",
+    "lucide-react": "1.84.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "tailwind-merge": "3.7.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "24.10.1",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vite": "8.4.0"
+  },
+  "build": {
+    "appId": "io.github.winkidney.krea-image-studio",
+    "productName": "Krea Image Studio",
+    "artifactName": "Krea-Image-Studio-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "main.cjs",
+      "preload.cjs",
+      "package.json",
+      "!node_modules/**"
+    ],
+    "linux": {
+      "target": [
+        { "target": "AppImage", "arch": ["x64"] },
+        { "target": "tar.gz", "arch": ["x64"] }
+      ],
+      "category": "Graphics"
+    }
+  }
+}
