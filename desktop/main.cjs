@@ -26,6 +26,8 @@ const ALLOWED_OPS = new Set([
   'models.select',
   'models.downloadGroup',
   'loras.list',
+  'loras.candidates',
+  'loras.promote',
   'loras.import',
   'loras.exportTrainingKit',
   'comfy.setMode',

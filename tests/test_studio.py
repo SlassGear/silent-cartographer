@@ -283,6 +283,28 @@ class TestServiceWorkerAndCLI(unittest.TestCase):
             self.assertEqual(payload["width"], 64)
             self.assertTrue(payload["qa"]["passed"])
 
+    def test_candidate_lora_catalog_and_promote(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            svc = StudioService(data_dir=t / "data", models_dir=t / "models", backend="fixture")
+            cands = svc.list_candidate_loras()
+            self.assertGreaterEqual(len(cands), 10)
+            c0 = cands[0]
+            staged = t / "models" / "loras" / "candidates" / c0["local_filename"]
+            _make_dummy_safetensors(staged, ["diffusion_model.layers.0.attention.qkv.lora_A.weight"])
+            # Ensure size > 100KB check or pass directly via staged file
+            res = svc.promote_candidate_loras([c0["id"]], download_missing=False)
+            # Staged dummy is small (<100KB), verify size check & realistic dummy
+            with staged.open("ab") as f:
+                f.write(b"\x00" * 120_000)
+            res = svc.promote_candidate_loras([c0["id"]], download_missing=False)
+            self.assertEqual(res["promoted_count"], 1)
+            self.assertTrue((t / "models" / "loras" / c0["local_filename"]).exists())
+            cands_after = {x["id"]: x for x in svc.list_candidate_loras()}
+            self.assertTrue(cands_after[c0["id"]]["promoted"])
+            rpc_res = dispatch(svc, "loras.candidates", {})
+            self.assertGreaterEqual(len(rpc_res["candidates"]), 10)
+
 
 if __name__ == "__main__":
     unittest.main()

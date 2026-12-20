@@ -76,6 +76,14 @@ def dispatch(service: StudioService, method: str, params: dict[str, Any]) -> Any
         return service.models.download_group(params["group_id"], dry_run=bool(params.get("dry_run", False)))
     if method == "loras.list":
         return {"loras": service.store.list_loras(family=params.get("family"), category=params.get("category"))}
+    if method == "loras.candidates":
+        return {"candidates": service.list_candidate_loras()}
+    if method == "loras.promote":
+        res = service.promote_candidate_loras(
+            list(params.get("candidate_ids") or []),
+            download_missing=bool(params.get("download_missing", True)),
+        )
+        return {**res, "loras": service.store.list_loras(), "candidates": service.list_candidate_loras()}
     if method == "loras.import":
         rec = service.import_local_lora(
             params["path"],

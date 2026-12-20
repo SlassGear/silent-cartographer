@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +13,31 @@ import yaml
 
 from .models import ModelStore, detect_hardware, inspect_safetensors_header, sha256_file
 from .store import StudioStore
+
+CANDIDATE_CATALOG_PATH = Path(__file__).resolve().parent / "data" / "candidate_loras.json"
+
+
+def load_candidate_catalog() -> list[dict[str, Any]]:
+    """Load the curated candidate LoRA catalog (staged for user review before permanent promotion)."""
+    if not CANDIDATE_CATALOG_PATH.exists():
+        return []
+    data = json.loads(CANDIDATE_CATALOG_PATH.read_text(encoding="utf-8"))
+    return list(data.get("candidates", []))
+
+
+def _known_metadata_with_candidates() -> dict[str, dict[str, Any]]:
+    merged = dict(KNOWN_LORA_METADATA)
+    for c in load_candidate_catalog():
+        fam = "zimage" if str(c.get("family", "")).startswith("zimage") else str(c.get("family", "krea2"))
+        merged[c["local_filename"]] = {
+            "family": fam,
+            "category": c.get("category", "style"),
+            "trigger_word": c.get("trigger_word", ""),
+            "strength": float(c.get("recommended_strength", 0.85)),
+            "license": c.get("license", "community"),
+            "nsfw": bool(c.get("nsfw_capable", False)),
+        }
+    return merged
 
 KNOWN_LORA_METADATA: dict[str, dict[str, Any]] = {
     "krea2_style_reference.safetensors": {"family": "krea2", "category": "style", "trigger_word": "", "strength": 1.0, "license": "krea-2-community"},
@@ -33,6 +60,7 @@ def scan_local_loras(model_store: ModelStore, studio_store: StudioStore) -> list
     """Scan ~/Models/shared/loras (and secondary dirs) for .safetensors LoRAs without copying."""
     discovered: list[dict[str, Any]] = []
     seen: set[str] = set()
+    known_map = _known_metadata_with_candidates()
     for base in model_store.search_dirs():
         lora_dir = base / "loras"
         if not lora_dir.exists():
@@ -41,7 +69,7 @@ def scan_local_loras(model_store: ModelStore, studio_store: StudioStore) -> list
             if fp.name in seen:
                 continue
             seen.add(fp.name)
-            known = KNOWN_LORA_METADATA.get(fp.name, {})
+            known = known_map.get(fp.name, {})
             try:
                 hdr = inspect_safetensors_header(fp)
             except Exception:
@@ -190,3 +218,87 @@ def export_lora_training_kit(
     }
     (out / "training_manifest.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return summary
+
+
+def list_candidate_loras(model_store: ModelStore, studio_store: StudioStore) -> list[dict[str, Any]]:
+    """Return all curated candidate LoRAs with staging/promotion status."""
+    cand_dir = model_store.primary_dir / "loras" / "candidates"
+    prod_dir = model_store.primary_dir / "loras"
+    active_names = {item["filename"] for item in studio_store.list_loras()}
+    out: list[dict[str, Any]] = []
+    for c in load_candidate_catalog():
+        fname = c["local_filename"]
+        staged_path = cand_dir / fname
+        prod_path = prod_dir / fname
+        out.append({
+            **c,
+            "staged_downloaded": staged_path.exists() and staged_path.stat().st_size > 100_000,
+            "staged_path": str(staged_path),
+            "promoted": (prod_path.exists() or fname in active_names),
+            "promoted_path": str(prod_path),
+        })
+    return out
+
+
+def promote_candidate_loras(
+    model_store: ModelStore,
+    studio_store: StudioStore,
+    candidate_ids: list[str],
+    *,
+    download_missing: bool = True,
+) -> dict[str, Any]:
+    """Promote user-approved candidate LoRAs into ~/Models/shared/loras/ and register them in the studio library."""
+    by_id = {c["id"]: c for c in load_candidate_catalog()}
+    cand_dir = model_store.primary_dir / "loras" / "candidates"
+    prod_dir = model_store.primary_dir / "loras"
+    prod_dir.mkdir(parents=True, exist_ok=True)
+
+    promoted: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+    for cid in candidate_ids:
+        c = by_id.get(cid)
+        if not c:
+            errors.append({"id": cid, "error": f"Unknown candidate_id '{cid}'"})
+            continue
+        fname = c["local_filename"]
+        staged_path = cand_dir / fname
+        prod_path = prod_dir / fname
+        try:
+            if not prod_path.exists():
+                if staged_path.exists() and staged_path.stat().st_size > 100_000:
+                    try:
+                        os.link(staged_path, prod_path)
+                    except OSError:
+                        shutil.copy2(staged_path, prod_path)
+                elif download_missing:
+                    tmp = prod_path.with_suffix(".safetensors.part")
+                    req = urllib.request.Request(c["download_url"], headers={"User-Agent": "Mozilla/5.0 krea-image-studio/0.1.0"})
+                    with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as f:
+                        while True:
+                            chunk = resp.read(1024 * 1024)
+                            if not chunk:
+                                break
+                            f.write(chunk)
+                    tmp.replace(prod_path)
+                else:
+                    raise FileNotFoundError(f"Staged file not found: {staged_path}")
+
+            inspect_safetensors_header(prod_path)
+            fam = "zimage" if str(c.get("family", "")).startswith("zimage") else str(c.get("family", "krea2"))
+            rec = studio_store.upsert_lora(
+                filename=fname,
+                path=str(prod_path),
+                family=fam,
+                category=c.get("category", "style"),
+                trigger_word=c.get("trigger_word", ""),
+                recommended_strength=float(c.get("recommended_strength", 0.85)),
+                tags=[fam, c.get("category", "style"), "promoted-candidate"],
+                sha256=sha256_file(prod_path),
+                license_name=c.get("license", "community"),
+                nsfw=bool(c.get("nsfw_capable", False)),
+            )
+            promoted.append({"id": cid, "lora": rec})
+        except Exception as exc:
+            errors.append({"id": cid, "error": str(exc)})
+
+    return {"promoted": promoted, "errors": errors, "promoted_count": len(promoted)}

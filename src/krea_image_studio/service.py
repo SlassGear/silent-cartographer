@@ -16,7 +16,13 @@ from PIL import Image
 from .comfy_runtime import ComfyUIClient, prepare_runtime, write_extra_model_paths
 from .fixture import render_fixture_image
 from .graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
-from .lora_lab import export_lora_training_kit, import_lora, scan_local_loras
+from .lora_lab import (
+    export_lora_training_kit,
+    import_lora,
+    list_candidate_loras,
+    promote_candidate_loras,
+    scan_local_loras,
+)
 from .models import ModelStore, sha256_file
 from .postprocess import compile_pixel_art, mkl_color_match, slice_character_sheet
 from .prompts import StyleCatalog
@@ -399,6 +405,12 @@ class StudioService:
 
     def import_local_lora(self, source_path: str, **kwargs: Any) -> dict[str, Any]:
         return import_lora(source_path, self.models, self.store, **kwargs)
+
+    def list_candidate_loras(self) -> list[dict[str, Any]]:
+        return list_candidate_loras(self.models, self.store)
+
+    def promote_candidate_loras(self, candidate_ids: list[str], *, download_missing: bool = True) -> dict[str, Any]:
+        return promote_candidate_loras(self.models, self.store, candidate_ids, download_missing=download_missing)
 
     def export_training_kit(self, **kwargs: Any) -> dict[str, Any]:
         return export_lora_training_kit(**kwargs)

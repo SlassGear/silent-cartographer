@@ -150,6 +150,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_lt.add_argument("--resolution", type=int, default=768)
     p_lt.add_argument("--steps", type=int, default=1500)
     p_lt.add_argument("--json", action="store_true", dest="as_json")
+    p_lc = lo_sub.add_parser("candidates", help="List curated staged candidate LoRAs")
+    p_lc.add_argument("--json", action="store_true", dest="as_json")
+    p_lp = lo_sub.add_parser("promote", help="Promote user-approved candidate LoRAs into the active studio library")
+    p_lp.add_argument("--ids", required=True, help="Comma-separated candidate IDs (or 'all')")
+    p_lp.add_argument("--no-download", action="store_true")
+    p_lp.add_argument("--json", action="store_true", dest="as_json")
 
     # compile (dry-run)
     p_comp = sub.add_parser("compile", help="Dry-run compile prompt + ComfyUI graph and report conflicts")
@@ -255,6 +261,14 @@ def main(argv: list[str] | None = None) -> int:
             _emit(svc.import_local_lora(args.path, category=args.category, trigger_word=args.trigger, recommended_strength=args.strength, nsfw=args.nsfw), args.as_json)
         elif args.loras_cmd == "export-trainer":
             _emit(svc.export_training_kit(name=args.name, target_family=args.family, trigger_word=args.trigger, dataset_images=args.images, output_dir=args.out, resolution=args.resolution, steps=args.steps), args.as_json)
+        elif args.loras_cmd == "candidates":
+            _emit(svc.list_candidate_loras(), args.as_json)
+        elif args.loras_cmd == "promote":
+            if args.ids.strip().lower() == "all":
+                ids = [c["id"] for c in svc.list_candidate_loras()]
+            else:
+                ids = [x.strip() for x in args.ids.split(",") if x.strip()]
+            _emit(svc.promote_candidate_loras(ids, download_missing=not args.no_download), args.as_json)
         return 0
     if args.cmd == "compile":
         recipe = _args_to_recipe(args, args.mode)
