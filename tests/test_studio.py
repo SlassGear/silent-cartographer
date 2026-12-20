@@ -92,10 +92,15 @@ class TestGraphCompiler(unittest.TestCase):
         self.assertIn("heretic", s1_clips[0]["inputs"]["clip_name"].lower())
 
     def test_4k_auto_tiled_vae(self) -> None:
-        c = compile_recipe({"mode": "upscale", "pipeline": "sr4x_krea2_4k", "source_image": "a.png", "target_mp": 12.0})
-        classes = {n["class_type"] for n in c["stages"][0]["graph"].values()}
-        self.assertIn("VAEEncodeTiled", classes)
-        self.assertIn("VAEDecodeTiled", classes)
+        c4 = compile_recipe({"mode": "upscale", "pipeline": "sr4x_krea2_4k", "source_image": "a.png", "target_mp": 4.0})
+        classes4 = {n["class_type"] for n in c4["stages"][0]["graph"].values()}
+        self.assertIn("VAEEncodeTiled", classes4)
+        self.assertIn("VAEDecodeTiled", classes4)
+
+        c12 = compile_recipe({"mode": "upscale", "pipeline": "sr4x_krea2_4k", "source_image": "a.png", "target_mp": 12.0})
+        usdu = [n for n in c12["stages"][0]["graph"].values() if n["class_type"] == "UltimateSDUpscale"]
+        self.assertEqual(len(usdu), 1)
+        self.assertTrue(usdu[0]["inputs"]["tiled_decode"])
 
     def test_krea2_rebalance_exact_node_schema_and_edit_autosize(self) -> None:
         c = compile_recipe({"mode": "concept", "pipeline": "krea2+zimage", "prompt": "portrait", "prompt_zh": "人像"})

@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import shutil
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -238,6 +239,8 @@ class StudioService:
 
         backend = "fixture" if force_fixture else self._effective_backend()
         raw_out = run_dir / f"raw_{compiled['mode']}_{compiled['pipeline'].replace('+', '_')}.png"
+        extras: dict[str, Any] = {"backend": backend, "run_dir": str(run_dir)}
+        t_start = time.monotonic()
 
         if backend == "comfyui":
             exec_res = self.client.execute_compiled(
@@ -250,7 +253,13 @@ class StudioService:
                 },
             )
             raw_out = Path(exec_res["final_image"])
-            stage0_ref = Path(exec_res["stage_outputs"][0]) if len(exec_res["stage_outputs"]) > 1 else None
+            extras["stage_outputs"] = exec_res.get("stage_outputs", [])
+            if len(exec_res["stage_outputs"]) > 1:
+                stage0_ref = Path(exec_res["stage_outputs"][0])
+            elif eff_recipe.get("source_image") and Path(eff_recipe["source_image"]).exists():
+                stage0_ref = Path(eff_recipe["source_image"])
+            else:
+                stage0_ref = None
             if exec_res.get("face_roi"):
                 extras["face_roi"] = exec_res["face_roi"]
         else:
@@ -263,8 +272,8 @@ class StudioService:
             )
             stage0_ref = Path(eff_recipe["source_image"]) if eff_recipe.get("source_image") and Path(eff_recipe["source_image"]).exists() else None
 
+        extras["elapsed_s"] = round(time.monotonic() - t_start, 2)
         final_path = raw_out
-        extras: dict[str, Any] = {"backend": backend, "run_dir": str(run_dir)}
 
         # Deterministic CPU post-processing
         pp = compiled["postprocess"]

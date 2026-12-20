@@ -8,6 +8,7 @@ Design invariants verified on BV1JuyWz8EPo (P1-P6) & official Comfy-Org template
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -299,6 +300,53 @@ def _build_krea2_refine_stage(
     img_ref: list[Any] = [img, 0]
 
     tiled = use_sr_4x or (scale_by >= 1.8)
+    if use_sr_4x and target_mp > 4.0:
+        # 12GB-safe true 4K/6K path: RealESRGAN 4x + tiled Krea 2 USDU refine prevents quadratic DiT attention OOM
+        up_loader = g.add("UpscaleModelLoader", {"model_name": "RealESRGAN_x4plus.pth"}, "4x SR Model")
+        scale_factor = min(4.0, max(2.0, round(math.sqrt(target_mp), 2)))
+        usdu = g.add(
+            "UltimateSDUpscale",
+            {
+                "image": img_ref,
+                "model": model_ref,
+                "positive": [pos, 0],
+                "negative": [neg, 0],
+                "vae": [vae, 0],
+                "upscale_model": [up_loader, 0],
+                "upscale_by": scale_factor,
+                "seed": seed,
+                "steps": max(3, steps - start_at_step),
+                "cfg": 1.0,
+                "sampler_name": "euler",
+                "scheduler": "simple",
+                "denoise": 0.16,
+                "mode_type": "Linear",
+                "tile_width": 1024,
+                "tile_height": 1024,
+                "mask_blur": 24,
+                "tile_padding": 64,
+                "seam_fix_mode": "None",
+                "seam_fix_denoise": 1.0,
+                "seam_fix_width": 64,
+                "seam_fix_mask_blur": 8,
+                "seam_fix_padding": 16,
+                "force_uniform_tiles": True,
+                "tiled_decode": True,
+                "batch_size": 1,
+            },
+            f"Krea 2 Tiled 4K Refine ({target_mp} MP)",
+        )
+        g.add("SaveImage", {"images": [usdu, 0], "filename_prefix": prefix}, "Save Krea 2 4K Tiled")
+        return {
+            "name": "krea2_refine",
+            "family": "krea2",
+            "vae": "qwen_image_vae.safetensors",
+            "color_match_ref": input_image,
+            "color_match_strength": 0.65,
+            "tiled_vae": True,
+            "graph": g.nodes,
+        }
+
     if use_sr_4x:
         up_loader = g.add("UpscaleModelLoader", {"model_name": "RealESRGAN_x4plus.pth"}, "4x SR Model")
         up_img = g.add("ImageUpscaleWithModel", {"upscale_model": [up_loader, 0], "image": img_ref}, "4x Pixel Upscale")
@@ -535,6 +583,8 @@ def _build_krea2_edit_stage(
         mask_img_node = g.add("LoadImage", {"image": mask_image}, "Inpaint Mask")
         mask_scaled = g.add("ImageScale", {"image": [mask_img_node, 0], "upscale_method": "nearest-exact", "width": width, "height": height, "crop": "center"}, "Resize Mask")
         mask_tensor = g.add("ImageToMask", {"image": [mask_scaled, 0], "channel": "red"}, "Mask From White")
+        keep_mask = g.add("InvertMask", {"mask": [mask_tensor, 0]}, "Keep Unmasked Region")
+        patch_inputs["ref_boost_mask"] = [keep_mask, 0]
         src_matched = g.add("ImageScale", {"image": [img1, 0], "upscale_method": "lanczos", "width": width, "height": height, "crop": "center"}, "Match Source Size")
         src_lat_matched = g.vae_encode([src_matched, 0], [vae, 0], tiled=False)
         masked_lat = g.add("SetLatentNoiseMask", {"samples": [src_lat_matched, 0], "mask": [mask_tensor, 0]}, "Apply Inpaint Noise Mask")
@@ -803,7 +853,7 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
         grounding_px = 0 if mode == "sheet" else 1024
 
     compiled_prompt = compile_prompt_spec(
-        prompt=str(recipe.get("prompt", "")),
+        prompt=str(recipe.get("prompt") or recipe.get("prompt_en") or ""),
         prompt_zh=recipe.get("prompt_zh"),
         negative_prompt=recipe.get("negative_prompt"),
         style_id=recipe.get("style_id"),
@@ -933,7 +983,7 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
         elif pipeline == "krea2_inpaint":
             stages.append(_build_krea2_edit_stage(
                 src_a, p_en, width, height, seed, steps=int(recipe.get("steps", 10)), loras=loras,
-                mask_image=mask_img, ref_boost=float(recipe.get("ref_boost", 4.0)),
+                mask_image=mask_img, ref_boost=float(recipe.get("ref_boost", 1.2)),
                 grounding_px=int(grounding_px), edit_lora="krea2_inpaint_edit_v2_17500.safetensors", nsfw=nsfw,
             ))
         else:
