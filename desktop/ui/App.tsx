@@ -39,7 +39,7 @@ import { CompareSlider } from './CompareSlider';
 import { LoraHub } from './LoraHub';
 import { MaskCanvas } from './MaskCanvas';
 import { StyleBrowserModal } from './StyleBrowserModal';
-import { PIPELINE_LABELS, TAB_LABELS, t, type Lang } from './i18n';
+import { PIPELINE_LABELS, TAB_LABELS, detectSystemLang, t, type Lang } from './i18n';
 import {
   assetUrl,
   type ArtifactRecord,
@@ -65,7 +65,7 @@ const TABS: Array<{ id: StudioTab; icon: React.FC<{ className?: string }> }> = [
 type ViewKind = 'preview' | 'compare' | 'mask' | 'panels' | 'graph';
 
 export const App: React.FC = () => {
-  const [lang, setLang] = useState<Lang>('zh-CN');
+  const [lang, setLang] = useState<Lang>(() => detectSystemLang());
   const [dark, setDark] = useState(false);
   const [state, setState] = useState<StudioState | null>(null);
   const [tab, setTab] = useState<StudioTab>('concept');
@@ -80,7 +80,7 @@ export const App: React.FC = () => {
   // Recipe form state
   const [pipeline, setPipeline] = useState('moss+krea2');
   const [promptEn, setPromptEn] = useState('silver-haired swordswoman holding a longsword with both hands, dramatic golden light');
-  const [promptZh, setPromptZh] = useState('白髮女劍士雙手持長劍立於雪崖之上，史詩金色逆光');
+  const [promptZh, setPromptZh] = useState('白发女剑士双手持长剑立于雪崖之上，史诗金色逆光');
   const [selectedStyle, setSelectedStyle] = useState<StyleItem | null>(null);
   const [aspect, setAspect] = useState('16:9');
   const [seed, setSeed] = useState(42);
@@ -106,6 +106,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
   }, [dark]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
 
   const loadState = async (projectId?: string, opts?: { syncTab?: boolean }) => {
     try {
@@ -212,7 +216,7 @@ export const App: React.FC = () => {
       });
       setState(res.state);
       setSelectedArtifactId(null);
-      setStatusMsg(lang === 'zh-CN' ? '已建立新專案' : 'Created new project');
+      setStatusMsg(lang === 'zh-CN' ? '已新建项目' : 'Created new project');
     } catch (e: any) {
       setErrorMsg(String(e?.message || e));
     } finally {
@@ -233,7 +237,7 @@ export const App: React.FC = () => {
       setTab(m);
       setPipeline(res.artifact.pipeline);
       setViewKind('preview');
-      setStatusMsg(lang === 'zh-CN' ? `已載入零 GPU 示例：${sampleId}` : `Loaded Zero-GPU sample: ${sampleId}`);
+      setStatusMsg(lang === 'zh-CN' ? `已加载零 GPU 示例：${sampleId}` : `Loaded Zero-GPU sample: ${sampleId}`);
     } catch (e: any) {
       setErrorMsg(String(e?.message || e));
     } finally {
@@ -249,7 +253,7 @@ export const App: React.FC = () => {
       setViewKind('graph');
       setStatusMsg(
         lang === 'zh-CN'
-          ? `編譯完成：${res.stages.length} 階段 / ${res.vram_flush_barriers} 次顯存清理屏障`
+          ? `编译完成：${res.stages.length} 阶段 / ${res.vram_flush_barriers} 次显存清理屏障`
           : `Compiled: ${res.stages.length} stage(s)`
       );
     } catch (e: any) {
@@ -288,7 +292,7 @@ export const App: React.FC = () => {
           setDryCompile(last.compiled);
         }
         setViewKind('preview');
-        setStatusMsg(lang === 'zh-CN' ? `批次完成：共生成 ${res.artifacts.length} 張` : `Batch complete: ${res.artifacts.length} images`);
+        setStatusMsg(lang === 'zh-CN' ? `批量完成：共生成 ${res.artifacts.length} 张` : `Batch complete: ${res.artifacts.length} images`);
         return;
       }
       const res = await window.studio.call<{ artifact: ArtifactRecord; state: StudioState }>('job.run', {
@@ -336,7 +340,7 @@ export const App: React.FC = () => {
       }
       setStatusMsg(
         lang === 'zh-CN'
-          ? `已將產物 ${activeArtifact.id} 串接至「${TAB_LABELS[targetMode]['zh-CN']}」`
+          ? `已将产物 ${activeArtifact.id} 串接至「${TAB_LABELS[targetMode]['zh-CN']}」`
           : `Chained ${activeArtifact.id} -> ${TAB_LABELS[targetMode].en}`
       );
     } catch (e: any) {
@@ -369,7 +373,7 @@ export const App: React.FC = () => {
       data_url: dataUrl,
     });
     setMaskPath(res.mask_path);
-    setStatusMsg(lang === 'zh-CN' ? '局部重繪遮罩已套用' : 'Inpaint mask applied');
+    setStatusMsg(lang === 'zh-CN' ? '局部重绘遮罩已应用' : 'Inpaint mask applied');
   };
 
   const handleExportPng = async () => {
@@ -377,7 +381,7 @@ export const App: React.FC = () => {
     const dst = await window.studio.saveAs({ defaultPath: `${activeArtifact.mode}_${activeArtifact.id}.png` });
     if (!dst) return;
     await window.studio.call('artifact.export', { artifact_id: activeArtifact.id, dest_path: dst });
-    setStatusMsg(lang === 'zh-CN' ? `已匯出至 ${dst}` : `Exported to ${dst}`);
+    setStatusMsg(lang === 'zh-CN' ? `已导出至 ${dst}` : `Exported to ${dst}`);
   };
 
   const handleImportLora = async () => {
@@ -387,7 +391,7 @@ export const App: React.FC = () => {
     try {
       await window.studio.call('loras.import', { path: chosen, category: 'style' });
       await loadState(activeProject?.id);
-      setStatusMsg(lang === 'zh-CN' ? '已安全匯入 .safetensors LoRA' : 'Safely imported .safetensors LoRA');
+      setStatusMsg(lang === 'zh-CN' ? '已安全导入 .safetensors LoRA' : 'Safely imported .safetensors LoRA');
     } catch (e: any) {
       setErrorMsg(String(e?.message || e));
     } finally {
@@ -407,7 +411,7 @@ export const App: React.FC = () => {
       const reused = res.results.filter(r => r.status === 'reused' || r.status === 'present').length;
       setStatusMsg(
         lang === 'zh-CN'
-          ? `群組 ${groupId} 處理完成（複用既有權重 ${reused}/${res.results.length}）`
+          ? `分组 ${groupId} 处理完成（复用已有权重 ${reused}/${res.results.length}）`
           : `Group ${groupId} checked (reused ${reused}/${res.results.length})`
       );
     } catch (e: any) {
@@ -458,7 +462,7 @@ export const App: React.FC = () => {
     setViewKind('preview');
     setStatusMsg(
       lang === 'zh-CN'
-        ? `已載入 LoRA「${lora.display_name || lora.filename}」至工作台（基模：${nextPipe}${lora.base_variant === 'turbo' ? ' · 自動切換 Turbo 8 步' : ''}）`
+        ? `已加载 LoRA「${lora.display_name || lora.filename}」至工作台（基模：${nextPipe}${lora.base_variant === 'turbo' ? ' · 自动切换 Turbo 8 步' : ''}）`
         : `Loaded LoRA "${lora.display_name || lora.filename}" to workbench (${nextPipe}${lora.base_variant === 'turbo' ? ' · auto Turbo 8-step' : ''})`
     );
   };
@@ -514,7 +518,7 @@ export const App: React.FC = () => {
             data-testid="project-select"
             className="max-w-[200px]"
           >
-            <option value="">{lang === 'zh-CN' ? '— 選擇專案 —' : '— Select Project —'}</option>
+            <option value="">{lang === 'zh-CN' ? '— 选择项目 —' : '— Select Project —'}</option>
             {state?.projects.map(p => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -629,7 +633,7 @@ export const App: React.FC = () => {
               <Card size="sm" className="bg-muted/30">
                 <CardContent className="flex flex-col gap-2 pt-3">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium">{lang === 'zh-CN' ? '參考圖 / 串接輸入' : 'Reference / Chained Input'}</span>
+                    <span className="font-medium">{lang === 'zh-CN' ? '参考图 / 串接输入' : 'Reference / Chained Input'}</span>
                     <Button type="button" size="xs" variant="link" onClick={() => handleImportImage('source')}>
                       <Upload className="w-3 h-3" /> {t('importImage', lang)}
                     </Button>
@@ -646,7 +650,7 @@ export const App: React.FC = () => {
                     </div>
                   ) : (
                     <div className="text-[11px] text-muted-foreground">
-                      {lang === 'zh-CN' ? '未指定來源圖（可由其他分頁一鍵串接或手動匯入）' : 'No source bound (chain from another tab or import)'}
+                      {lang === 'zh-CN' ? '未指定来源图（可由其他标签页一键串接或手动导入）' : 'No source bound (chain from another tab or import)'}
                     </div>
                   )}
 
@@ -664,7 +668,7 @@ export const App: React.FC = () => {
 
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
-                <Label className="text-xs text-muted-foreground">{lang === 'zh-CN' ? '397 美術風格預設' : '397 Style Preset'}</Label>
+                <Label className="text-xs text-muted-foreground">{lang === 'zh-CN' ? '397 美术风格预设' : '397 Style Preset'}</Label>
                 {selectedStyle && (
                   <Button type="button" size="xs" variant="ghost" onClick={() => setSelectedStyle(null)}>
                     {t('clearStyle', lang)}
@@ -692,7 +696,7 @@ export const App: React.FC = () => {
                 {tab === 'concept' && (
                   <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer">
                     <input type="checkbox" checked={batchMode} onChange={e => setBatchMode(e.target.checked)} data-testid="batch-mode-toggle" className="accent-primary" />
-                    <span>{lang === 'zh-CN' ? '批次佇列' : 'Batch List'}</span>
+                    <span>{lang === 'zh-CN' ? '批量队列' : 'Batch List'}</span>
                   </label>
                 )}
               </div>
@@ -701,7 +705,7 @@ export const App: React.FC = () => {
                   rows={4}
                   value={batchPromptsText}
                   onChange={e => setBatchPromptsText(e.target.value)}
-                  placeholder={lang === 'zh-CN' ? '每行一條提示詞，自動遞增種子逐張生成...' : 'One prompt per line, auto-incrementing seed...'}
+                  placeholder={lang === 'zh-CN' ? '每行一条提示词，自动递增种子逐张生成...' : 'One prompt per line, auto-incrementing seed...'}
                   data-testid="batch-prompts-input"
                   className="text-xs font-mono"
                 />
@@ -758,7 +762,7 @@ export const App: React.FC = () => {
                   </label>
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={removeBg} onChange={e => setRemoveBg(e.target.checked)} className="accent-primary" />
-                    <span>{lang === 'zh-CN' ? '自動去背 + 硬二值透明通道' : 'Auto Cutout + Hard Binary Alpha'}</span>
+                    <span>{lang === 'zh-CN' ? '自动抠图 + 硬二值透明通道' : 'Auto Cutout + Hard Binary Alpha'}</span>
                   </label>
                 </CardContent>
               </Card>
@@ -848,7 +852,7 @@ export const App: React.FC = () => {
                     variant="ghost"
                     onClick={() => openLoraHub('url')}
                     data-testid="sidebar-open-url-btn"
-                    title={lang === 'zh-CN' ? '透過 URL 安裝 LoRA' : 'Install LoRA by URL'}
+                    title={lang === 'zh-CN' ? '通过 URL 安装 LoRA' : 'Install LoRA by URL'}
                   >
                     <Link2 className="w-3 h-3" /> URL
                   </Button>
@@ -883,7 +887,7 @@ export const App: React.FC = () => {
               {selectedLoras.length === 0 && (state?.loras.length ?? 0) === 0 && (
                 <div className="text-[11px] text-muted-foreground bg-muted/30 border border-dashed border-border rounded-md p-2">
                   {lang === 'zh-CN'
-                    ? '尚未安裝 LoRA。點擊上方「商店」或「URL」按需下載畫風。'
+                    ? '尚未安装 LoRA。点击上方「商店」或「URL」按需下载画风。'
                     : 'No LoRAs installed. Click Store or URL above to install on demand.'}
                 </div>
               )}
@@ -915,7 +919,7 @@ export const App: React.FC = () => {
                         className="flex-1 min-w-0"
                       >
                         {sortedLorasByCompat.compatible.length > 0 && (
-                          <optgroup label={lang === 'zh-CN' ? '✓ 相容當前管線（收藏優先）' : '✓ Compatible (Favorites first)'}>
+                          <optgroup label={lang === 'zh-CN' ? '✓ 兼容当前管线（收藏优先）' : '✓ Compatible (Favorites first)'}>
                             {sortedLorasByCompat.compatible.map(l => (
                               <option key={l.filename} value={l.filename}>
                                 {l.favorite ? '★ ' : ''}
@@ -951,7 +955,7 @@ export const App: React.FC = () => {
                     <div className="flex items-center gap-1 flex-wrap px-0.5">
                       {item.base_variant === 'turbo' && (
                         <Badge variant="outline" className="text-[10px]">
-                          ⚡ {lang === 'zh-CN' ? '自動切 Turbo 8步' : 'Auto Turbo 8-step'}
+                          ⚡ {lang === 'zh-CN' ? '自动切 Turbo 8步' : 'Auto Turbo 8-step'}
                         </Badge>
                       )}
                       {item.trigger_word && (

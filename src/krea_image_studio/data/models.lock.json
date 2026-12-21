@@ -57,49 +57,49 @@
   "groups": {
     "core-krea2": {
       "label": "Krea 2 Turbo Core (12GB INT8 + Style Reference)",
-      "label_zh": "Krea 2 Turbo 核心組（12GB INT8 + 官方風格參考）",
+      "label_zh": "Krea 2 Turbo 核心组（12GB INT8 + 官方风格参考）",
       "required_for": ["concept", "style", "pixel", "upscale"],
       "optional": false,
       "nsfw": false
     },
     "core-moss": {
       "label": "MOSS-Image SFT Core (Apache-2.0, Edit + Control + 8-Step DMD)",
-      "label_zh": "MOSS-Image SFT 核心組（Apache-2.0，含編輯、深度控制與 8 步加速）",
+      "label_zh": "MOSS-Image SFT 核心组（Apache-2.0，含编辑、深度控制与 8 步加速）",
       "required_for": ["concept", "style", "edit", "pose"],
       "optional": false,
       "nsfw": false
     },
     "core-zimage": {
       "label": "Z-Image Base Core + 8-Step Distill + ControlNet Union 2.1 (Apache-2.0)",
-      "label_zh": "Z-Image-Base 核心組 + 8 步加速 + 動作控制網（Apache-2.0）",
+      "label_zh": "Z-Image-Base 核心组 + 8 步加速 + 动作控制网（Apache-2.0）",
       "required_for": ["concept", "pose", "upscale"],
       "optional": true,
       "nsfw": false
     },
     "pack-pixel-art": {
       "label": "Krea 2 Pixel Art LoRAs (32/64/128, MIT)",
-      "label_zh": "Krea 2 像素藝術 LoRA 組（32/64/128，MIT）",
+      "label_zh": "Krea 2 像素艺术 LoRA 组（32/64/128，MIT）",
       "required_for": ["pixel"],
       "optional": true,
       "nsfw": false
     },
     "pack-krea2-edit": {
       "label": "Krea 2 Identity/General Edit V2 + Inpaint (Personal/Non-Commercial)",
-      "label_zh": "Krea 2 身分/通用編輯 V2 + 局部重繪（個人非商用授權）",
+      "label_zh": "Krea 2 身份/通用编辑 V2 + 局部重绘（个人非商用授权）",
       "required_for": ["sheet", "edit"],
       "optional": true,
       "nsfw": false
     },
     "pack-nsfw-uncensored": {
       "label": "Uncensored / NSFW Opt-In Pack (Heretic Encoder + MOSS NSFW, Apache-2.0)",
-      "label_zh": "NSFW 解鎖可選組（Heretic 消融編碼器 + MOSS 解鎖，Apache-2.0）",
+      "label_zh": "NSFW 解锁可选组（Heretic 消融编码器 + MOSS 解锁，Apache-2.0）",
       "required_for": [],
       "optional": true,
       "nsfw": true
     },
     "pack-sr-upscalers": {
       "label": "4K/6K Super-Resolution & Matting Utilities",
-      "label_zh": "4K/6K 超分與去背輔助權重",
+      "label_zh": "4K/6K 超分与抠图辅助权重",
       "required_for": ["upscale", "pixel"],
       "optional": true,
       "nsfw": false

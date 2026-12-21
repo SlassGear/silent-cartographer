@@ -42,7 +42,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
             "mode": "concept",
             "pipeline": "moss+krea2",
             "prompt": "silver-haired swordswoman holding a longsword with both hands on a snowy cliff, dramatic golden rim light",
-            "prompt_zh": "白髮女劍士雙手持長劍立於雪崖之上，金色逆光，史詩構圖",
+            "prompt_zh": "白发女剑士双手持长剑立于雪崖之上，金色逆光，史诗构图",
             "style_id": "067-mj-concept-mj-epic-concept-keyframe",
             "aspect": "16:9",
             "seed": 202601,

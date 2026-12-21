@@ -44,22 +44,22 @@ const DEFAULT_REGISTRY_URL = 'https://slassgear.com/krea-studio/loras-registry.j
 
 const EXAMPLE_URLS = [
   {
-    label_zh: 'HF 倉庫 (Krea 2)',
+    label_zh: 'HF 仓库 (Krea 2)',
     label_en: 'HF Repo (Krea 2)',
     url: 'https://huggingface.co/krea/krea-2-pixel-art-lora',
   },
   {
-    label_zh: 'HF 檔案 (Z-Image-Turbo)',
+    label_zh: 'HF 文件 (Z-Image-Turbo)',
     label_en: 'HF File (Z-Image-Turbo)',
     url: 'https://huggingface.co/suayptalha/Z-Image-Turbo-Pixel-Art-LoRA/blob/main/pytorch_lora_weights.safetensors',
   },
   {
-    label_zh: '魔搭倉庫 (ModelScope)',
+    label_zh: '魔搭仓库 (ModelScope)',
     label_en: 'ModelScope Repo',
     url: 'https://modelscope.cn/models/OpenMOSS-Team/MOSS-Image-DMD-LoRA',
   },
   {
-    label_zh: '直連 .safetensors',
+    label_zh: '直连 .safetensors',
     label_en: 'Direct .safetensors',
     url: 'https://slassgear.com/krea-studio/loras/example_style.safetensors',
   },
@@ -255,7 +255,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
       setEditingId(null);
       setEditDraft(null);
       await onRefreshState(state?.active_project?.id);
-      setLocalStatus(zh ? '已更新 LoRA 參數與元資料' : 'Updated LoRA metadata');
+      setLocalStatus(zh ? '已更新 LoRA 参数与元数据' : 'Updated LoRA metadata');
     } catch (e: any) {
       setLocalError(String(e?.message || e));
     }
@@ -269,7 +269,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
       if (registry) await loadRegistry(false);
       setLocalStatus(
         zh
-          ? `已從工作庫移除 ${lora.display_name || lora.filename}（磁碟快取檔保留，不重複下載）`
+          ? `已从工作库移除 ${lora.display_name || lora.filename}（磁盘缓存文件保留，不重复下载）`
           : `Removed ${lora.display_name || lora.filename} from library (cached file kept)`
       );
     } catch (e: any) {
@@ -289,7 +289,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
       await onRefreshState(state?.active_project?.id);
       setLocalStatus(
         zh
-          ? `A/B 快測完成：${lora.display_name || lora.filename} · RGB Delta ${res.delta_pct}%`
+          ? `A/B 快测完成：${lora.display_name || lora.filename} · RGB Delta ${res.delta_pct}%`
           : `Quick A/B complete: ${lora.display_name || lora.filename} · RGB Delta ${res.delta_pct}%`
       );
     } catch (e: any) {
@@ -315,7 +315,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
       const src = res.used_source || res.source || 'mirror';
       setLocalStatus(
         zh
-          ? `已安裝 ${itemLabel(item)}（來源：${src}）`
+          ? `已安装 ${itemLabel(item)}（来源：${src}）`
           : `Installed ${itemLabel(item)} (via ${src})`
       );
     } catch (e: any) {
@@ -344,7 +344,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
       setUrlNsfw(Boolean(res.nsfw));
       setLocalStatus(
         zh
-          ? `解析成功（${res.files.length} 個 safetensors 檔，自動識別為 ${res.family}${res.base_variant === 'turbo' ? ' Turbo' : ''}）`
+          ? `解析成功（${res.files.length} 个 safetensors 文件，自动识别为 ${res.family}${res.base_variant === 'turbo' ? ' Turbo' : ''}）`
           : `Resolved (${res.files.length} safetensors file(s), detected ${res.family})`
       );
     } catch (e: any) {
@@ -379,7 +379,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
       await onRefreshState(state?.active_project?.id);
       setLocalStatus(
         zh
-          ? `URL LoRA 安裝並相容性檢測完成：${res.lora.display_name || res.lora.filename}`
+          ? `URL LoRA 安装并兼容性检测完成：${res.lora.display_name || res.lora.filename}`
           : `Installed & audited LoRA: ${res.lora.display_name || res.lora.filename}`
       );
     } catch (e: any) {
@@ -394,20 +394,20 @@ export const LoraHub: React.FC<LoraHubProps> = ({
     if (st === 'warning') {
       return (
         <Badge variant="destructive" className="gap-1 text-[10px]" title={lora.compat_note || ''}>
-          <AlertTriangle className="w-3 h-3" /> {zh ? '鍵格式警告' : 'Key Warning'}
+          <AlertTriangle className="w-3 h-3" /> {zh ? '键格式警告' : 'Key Warning'}
         </Badge>
       );
     }
     if (st === 'unknown') {
       return (
         <Badge variant="outline" className="gap-1 text-[10px]" title={lora.compat_note || ''}>
-          ? {zh ? '待驗證' : 'Unverified'}
+          ? {zh ? '待验证' : 'Unverified'}
         </Badge>
       );
     }
     return (
       <Badge variant="secondary" className="gap-1 text-[10px]" title={lora.compat_note || ''}>
-        <ShieldCheck className="w-3 h-3" /> {zh ? '鍵相容' : 'ComfyUI OK'}
+        <ShieldCheck className="w-3 h-3" /> {zh ? '键兼容' : 'ComfyUI OK'}
       </Badge>
     );
   };
@@ -415,19 +415,19 @@ export const LoraHub: React.FC<LoraHubProps> = ({
   const sourceStateBadge = () => {
     const s = registry?.source_state;
     if (s === 'live') {
-      return <Badge variant="default">{zh ? 'Live 即時目錄' : 'Live Feed'}</Badge>;
+      return <Badge variant="default">{zh ? 'Live 实时目录' : 'Live Feed'}</Badge>;
     }
     if (s === 'cached' || s === 'cached_offline') {
-      return <Badge variant="secondary">{zh ? '本地快取目錄' : 'Cached Feed'}</Badge>;
+      return <Badge variant="secondary">{zh ? '本地缓存目录' : 'Cached Feed'}</Badge>;
     }
     if (s === 'local_seed_preview') {
       return (
         <Badge variant="outline" title={registry?.error || ''}>
-          {zh ? '離線預覽目錄（尚未部署遠端）' : 'Offline Seed Preview'}
+          {zh ? '离线预览目录（尚未部署远程）' : 'Offline Seed Preview'}
         </Badge>
       );
     }
-    return <Badge variant="destructive">{zh ? '目錄離線' : 'Unavailable'}</Badge>;
+    return <Badge variant="destructive">{zh ? '目录离线' : 'Unavailable'}</Badge>;
   };
 
   return (
@@ -443,7 +443,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
             data-testid="lora-subtab-library"
           >
             <Layers className="w-3.5 h-3.5" />
-            {zh ? `已安裝 LoRA (${installedLoras.length})` : `My Library (${installedLoras.length})`}
+            {zh ? `已安装 LoRA (${installedLoras.length})` : `My Library (${installedLoras.length})`}
           </Button>
           <Button
             type="button"
@@ -465,7 +465,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
             data-testid="lora-subtab-url"
           >
             <Link2 className="w-3.5 h-3.5" />
-            {zh ? 'URL 直接安裝' : 'Install by URL'}
+            {zh ? 'URL 直接安装' : 'Install by URL'}
           </Button>
           <Button
             type="button"
@@ -475,14 +475,14 @@ export const LoraHub: React.FC<LoraHubProps> = ({
             data-testid="lora-subtab-models"
           >
             <HardDrive className="w-3.5 h-3.5" />
-            {zh ? '基模與共享倉' : 'Base Models'}
+            {zh ? '基模与共享仓' : 'Base Models'}
           </Button>
         </div>
 
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <Badge variant="outline" className="gap-1">
             <ShieldCheck className="w-3 h-3" />
-            {zh ? '預設零預裝 · 僅信任 .safetensors' : 'Opt-In Only · .safetensors Verified'}
+            {zh ? '默认零预装 · 仅信任 .safetensors' : 'Opt-In Only · .safetensors Verified'}
           </Badge>
         </div>
       </div>
@@ -516,7 +516,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                   <div className="flex items-center gap-2 flex-wrap">
                     <FlaskConical className="w-4 h-4" />
                     <CardTitle className="text-sm">
-                      {zh ? '⚡ A/B 快測結果' : '⚡ Quick A/B Result'}: {quickTest.lora.display_name || quickTest.lora.filename}
+                      {zh ? '⚡ A/B 快测结果' : '⚡ Quick A/B Result'}: {quickTest.lora.display_name || quickTest.lora.filename}
                     </CardTitle>
                     <Badge variant={quickTest.effective_shift ? 'default' : 'destructive'}>
                       RGB Delta {quickTest.delta_pct}% {quickTest.effective_shift ? '✓' : '(Weak/0%)'}
@@ -525,7 +525,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <Button type="button" size="xs" onClick={() => onUseLora(quickTest.lora)}>
-                      <Plus className="w-3 h-3" /> {zh ? '載入到工作台' : 'Load to Workbench'}
+                      <Plus className="w-3 h-3" /> {zh ? '加载到工作台' : 'Load to Workbench'}
                     </Button>
                     <Button type="button" size="icon-xs" variant="ghost" onClick={() => setQuickTest(null)}>
                       <X className="w-3.5 h-3.5" />
@@ -536,7 +536,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
               <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="border border-border rounded-lg p-2 bg-muted/30 flex flex-col gap-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium">{zh ? '基線 (無 LoRA)' : 'Baseline (No LoRA)'}</span>
+                    <span className="font-medium">{zh ? '基线 (无 LoRA)' : 'Baseline (No LoRA)'}</span>
                     <Badge variant="secondary" className="text-[10px]">
                       QA {quickTest.baseline_artifact.qa?.total_score ?? 100}/100
                     </Badge>
@@ -574,7 +574,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                 <Input
                   value={libSearch}
                   onChange={e => setLibSearch(e.target.value)}
-                  placeholder={zh ? '搜尋名稱、檔名、觸發詞...' : 'Search name, filename, trigger...'}
+                  placeholder={zh ? '搜索名称、文件名、触发词...' : 'Search name, filename, trigger...'}
                   className="pl-8 h-8 text-xs"
                 />
               </div>
@@ -586,7 +586,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                 data-testid="lib-favorites-toggle"
               >
                 <Star className={`w-3 h-3 ${libFavoritesOnly ? 'fill-current' : ''}`} />
-                {zh ? '僅看收藏' : 'Favorites'}
+                {zh ? '仅看收藏' : 'Favorites'}
               </Button>
               <div className="flex items-center gap-1">
                 {(['all', 'krea2', 'zimage', 'moss'] as const).map(fam => (
@@ -605,13 +605,13 @@ export const LoraHub: React.FC<LoraHubProps> = ({
 
             <div className="flex items-center gap-2">
               <Button type="button" size="sm" variant="outline" onClick={() => setSubtab('store')}>
-                <Globe className="w-3.5 h-3.5" /> {zh ? '前往商店挑選' : 'Browse Store'}
+                <Globe className="w-3.5 h-3.5" /> {zh ? '前往商店挑选' : 'Browse Store'}
               </Button>
               <Button type="button" size="sm" variant="outline" onClick={() => setSubtab('url')}>
-                <Link2 className="w-3.5 h-3.5" /> {zh ? 'URL 安裝' : 'URL Install'}
+                <Link2 className="w-3.5 h-3.5" /> {zh ? 'URL 安装' : 'URL Install'}
               </Button>
               <Button type="button" size="sm" onClick={onImportLocalLora} disabled={busy}>
-                <Upload className="w-3.5 h-3.5" /> {zh ? '匯入本地檔' : 'Import File'}
+                <Upload className="w-3.5 h-3.5" /> {zh ? '导入本地文件' : 'Import File'}
               </Button>
             </div>
           </div>
@@ -624,23 +624,23 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                 <div className="text-sm font-medium">
                   {installedLoras.length === 0
                     ? zh
-                      ? '目前尚未安裝任何社群 LoRA（軟體預設零預裝）'
+                      ? '目前尚未安装任何社区 LoRA（软件默认零预装）'
                       : 'No community LoRAs installed yet (zero pre-installed by default)'
                     : zh
-                      ? '沒有符合篩選條件的 LoRA'
+                      ? '没有符合筛选条件的 LoRA'
                       : 'No LoRAs match your current filters'}
                 </div>
                 <div className="text-xs text-muted-foreground max-w-md">
                   {zh
-                    ? '你可以從 slassgear.com 線上目錄一鍵下載 GPU 實測過的畫風，或直接貼上 HuggingFace / 魔搭 / .safetensors 連結安全安裝。'
+                    ? '你可以从 slassgear.com 在线目录一键下载 GPU 实测过的画风，或直接粘贴 HuggingFace / 魔搭 / .safetensors 链接安全安装。'
                     : 'Browse GPU-verified styles from slassgear.com or paste any HuggingFace / ModelScope / direct .safetensors URL.'}
                 </div>
                 <div className="flex items-center gap-2 pt-1">
                   <Button type="button" size="sm" onClick={() => setSubtab('store')}>
-                    <Globe className="w-3.5 h-3.5" /> {zh ? '開啟 slassgear.com 商店' : 'Open slassgear.com Store'}
+                    <Globe className="w-3.5 h-3.5" /> {zh ? '打开 slassgear.com 商店' : 'Open slassgear.com Store'}
                   </Button>
                   <Button type="button" size="sm" variant="outline" onClick={() => setSubtab('url')}>
-                    <Link2 className="w-3.5 h-3.5" /> {zh ? '貼上 LoRA URL' : 'Paste LoRA URL'}
+                    <Link2 className="w-3.5 h-3.5" /> {zh ? '粘贴 LoRA URL' : 'Paste LoRA URL'}
                   </Button>
                 </div>
               </CardContent>
@@ -658,7 +658,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                             type="button"
                             onClick={() => handleToggleFavorite(l)}
                             className="text-muted-foreground hover:text-amber-500 transition-colors"
-                            title={zh ? '收藏 / 置頂' : 'Toggle Favorite'}
+                            title={zh ? '收藏 / 置顶' : 'Toggle Favorite'}
                             data-testid={`fav-lora-${l.id}`}
                           >
                             <Star className={`w-4 h-4 ${l.favorite ? 'fill-amber-400 text-amber-500' : ''}`} />
@@ -692,7 +692,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                         <div className="p-2.5 rounded-md bg-muted/50 border border-border flex flex-col gap-2">
                           <div className="grid grid-cols-2 gap-2">
                             <div>
-                              <Label className="text-[11px]">{zh ? '顯示名稱' : 'Display Name'}</Label>
+                              <Label className="text-[11px]">{zh ? '显示名称' : 'Display Name'}</Label>
                               <Input
                                 value={editDraft.display_name}
                                 onChange={e => setEditDraft({ ...editDraft, display_name: e.target.value })}
@@ -700,7 +700,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                               />
                             </div>
                             <div>
-                              <Label className="text-[11px]">{zh ? '推薦強度' : 'Strength'}</Label>
+                              <Label className="text-[11px]">{zh ? '推荐强度' : 'Strength'}</Label>
                               <Input
                                 type="number"
                                 step={0.05}
@@ -712,7 +712,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                               />
                             </div>
                             <div>
-                              <Label className="text-[11px]">{zh ? '目標基模' : 'Base Family'}</Label>
+                              <Label className="text-[11px]">{zh ? '目标基模' : 'Base Family'}</Label>
                               <NativeSelect
                                 size="sm"
                                 value={editDraft.family}
@@ -725,7 +725,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                               </NativeSelect>
                             </div>
                             <div>
-                              <Label className="text-[11px]">{zh ? '變體' : 'Variant'}</Label>
+                              <Label className="text-[11px]">{zh ? '变体' : 'Variant'}</Label>
                               <NativeSelect
                                 size="sm"
                                 value={editDraft.base_variant}
@@ -739,11 +739,11 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                             </div>
                           </div>
                           <div>
-                            <Label className="text-[11px]">{zh ? '觸發詞 (自動注入)' : 'Trigger Word (Auto-injected)'}</Label>
+                            <Label className="text-[11px]">{zh ? '触发词 (自动注入)' : 'Trigger Word (Auto-injected)'}</Label>
                             <Input
                               value={editDraft.trigger_word}
                               onChange={e => setEditDraft({ ...editDraft, trigger_word: e.target.value })}
-                              placeholder={zh ? '留空表示無須觸發詞' : 'Leave blank if none'}
+                              placeholder={zh ? '留空表示无需触发词' : 'Leave blank if none'}
                               className="h-7 text-xs mt-0.5"
                             />
                           </div>
@@ -761,7 +761,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                                 {zh ? '取消' : 'Cancel'}
                               </Button>
                               <Button type="button" size="xs" onClick={() => handleSaveEdit(l.id)}>
-                                {zh ? '儲存' : 'Save'}
+                                {zh ? '保存' : 'Save'}
                               </Button>
                             </div>
                           </div>
@@ -793,7 +793,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                                 onClick={() => onUseLora(l)}
                                 data-testid={`use-lora-${l.id}`}
                               >
-                                <Plus className="w-3 h-3" /> {zh ? '載入到工作台' : 'Use in Workbench'}
+                                <Plus className="w-3 h-3" /> {zh ? '加载到工作台' : 'Use in Workbench'}
                               </Button>
                               <Button
                                 type="button"
@@ -806,18 +806,18 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                                 <FlaskConical className="w-3 h-3" />
                                 {testingId === l.id
                                   ? zh
-                                    ? '測試中...'
+                                    ? '测试中...'
                                     : 'Testing...'
                                   : zh
-                                    ? 'A/B 快測'
+                                    ? 'A/B 快测'
                                     : 'Quick A/B'}
                               </Button>
                             </div>
                             <div className="flex items-center gap-1">
-                              <Button type="button" size="icon-xs" variant="ghost" onClick={() => handleStartEdit(l)} title={zh ? '編輯元資料' : 'Edit Metadata'}>
+                              <Button type="button" size="icon-xs" variant="ghost" onClick={() => handleStartEdit(l)} title={zh ? '编辑元数据' : 'Edit Metadata'}>
                                 <Pencil className="w-3.5 h-3.5" />
                               </Button>
-                              <Button type="button" size="icon-xs" variant="ghost" onClick={() => handleUninstall(l)} title={zh ? '從工作庫移除' : 'Remove from Library'}>
+                              <Button type="button" size="icon-xs" variant="ghost" onClick={() => handleUninstall(l)} title={zh ? '从工作库移除' : 'Remove from Library'}>
                                 <Trash2 className="w-3.5 h-3.5" />
                               </Button>
                             </div>
@@ -843,13 +843,13 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                 <div className="flex items-center gap-2 flex-wrap">
                   <Globe className="w-4 h-4" />
                   <span className="text-sm font-semibold">
-                    {zh ? '線上 LoRA 精選商店' : 'Online Curated LoRA Store'}
+                    {zh ? '在线 LoRA 精选商店' : 'Online Curated LoRA Store'}
                   </span>
                   {registry && sourceStateBadge()}
                   {registry && (
                     <span className="text-xs text-muted-foreground">
                       {zh
-                        ? `共 ${registry.count} 款 GPU 實測 LoRA · 已安裝 ${registry.installed_count}`
+                        ? `共 ${registry.count} 款 GPU 实测 LoRA · 已安装 ${registry.installed_count}`
                         : `${registry.count} GPU-verified LoRAs · ${registry.installed_count} installed`}
                     </span>
                   )}
@@ -863,7 +863,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                   data-testid="refresh-store-btn"
                 >
                   <RefreshCw className={`w-3 h-3 ${storeLoading ? 'animate-spin' : ''}`} />
-                  {zh ? '重新整理目錄' : 'Refresh Feed'}
+                  {zh ? '刷新目录' : 'Refresh Feed'}
                 </Button>
               </div>
 
@@ -876,7 +876,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                   data-testid="registry-url-input"
                 />
                 <Button type="button" size="xs" variant="secondary" disabled={storeLoading} onClick={() => loadRegistry(true, registryUrl)}>
-                  {zh ? '載入來源' : 'Load Feed'}
+                  {zh ? '加载来源' : 'Load Feed'}
                 </Button>
               </div>
             </CardContent>
@@ -889,7 +889,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
               <Input
                 value={storeSearch}
                 onChange={e => setStoreSearch(e.target.value)}
-                placeholder={zh ? '搜尋畫風、像素、畫師、觸發詞...' : 'Search style, pixel, artist, trigger...'}
+                placeholder={zh ? '搜索画风、像素、画师、触发词...' : 'Search style, pixel, artist, trigger...'}
                 className="pl-8 h-8 text-xs"
                 data-testid="store-search-input"
               />
@@ -915,7 +915,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
               onChange={e => setStoreCategory(e.target.value)}
               className="w-36"
             >
-              <option value="all">{zh ? '全部分類' : 'All Categories'}</option>
+              <option value="all">{zh ? '全部分类' : 'All Categories'}</option>
               {(registry?.categories ?? []).map(cat => (
                 <option key={cat.id} value={cat.id}>
                   {zh ? cat.label_zh : cat.label_en}
@@ -930,7 +930,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                 onChange={e => setStoreCommercialOnly(e.target.checked)}
                 className="accent-primary"
               />
-              <span>{zh ? '僅看商用友好' : 'Commercial OK'}</span>
+              <span>{zh ? '仅看商用友好' : 'Commercial OK'}</span>
             </label>
 
             <label className="flex items-center gap-1.5 text-xs text-destructive px-2">
@@ -942,14 +942,14 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                 className="accent-destructive"
               />
               <ShieldAlert className="w-3.5 h-3.5" />
-              <span>{zh ? '顯示成人/色氣向' : 'Show NSFW'}</span>
+              <span>{zh ? '显示成人/色气向' : 'Show NSFW'}</span>
             </label>
           </div>
 
           {/* Store Grid */}
           {storeLoading && !registry ? (
             <div className="py-12 text-center text-xs text-muted-foreground">
-              {zh ? '正在載入 slassgear.com LoRA 目錄...' : 'Loading slassgear.com LoRA catalog...'}
+              {zh ? '正在加载 slassgear.com LoRA 目录...' : 'Loading slassgear.com LoRA catalog...'}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1019,7 +1019,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                             onClick={() => onUseLora(installedObj)}
                             className="shrink-0"
                           >
-                            <CheckCircle2 className="w-3 h-3" /> {zh ? '已安裝 · 使用' : 'Installed · Use'}
+                            <CheckCircle2 className="w-3 h-3" /> {zh ? '已安装 · 使用' : 'Installed · Use'}
                           </Button>
                         ) : (
                           <Button
@@ -1033,10 +1033,10 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                             <Download className="w-3 h-3" />
                             {installingId === item.id
                               ? zh
-                                ? '安裝中...'
+                                ? '安装中...'
                                 : 'Installing...'
                               : zh
-                                ? '下載安裝'
+                                ? '下载安装'
                                 : 'Install'}
                           </Button>
                         )}
@@ -1056,11 +1056,11 @@ export const LoraHub: React.FC<LoraHubProps> = ({
           <Card size="sm">
             <CardHeader>
               <CardTitle className="text-sm">
-                {zh ? '步驟 1：貼上 LoRA 連結並自動解析' : 'Step 1: Paste LoRA URL to Inspect'}
+                {zh ? '步骤 1：粘贴 LoRA 链接并自动解析' : 'Step 1: Paste LoRA URL to Inspect'}
               </CardTitle>
               <CardDescription className="text-xs">
                 {zh
-                  ? '支援 HuggingFace 倉庫/檔案連結、hf-mirror、ModelScope 魔搭、或任意直連 .safetensors HTTPS 連結。自動拦截 .ckpt/.pt/.bin 等不安全格式，並優先經國內鏡像下載。'
+                  ? '支持 HuggingFace 仓库/文件链接、hf-mirror、ModelScope 魔搭，或任意直连 .safetensors HTTPS 链接。自动拦截 .ckpt/.pt/.bin 等不安全格式，并优先经国内镜像下载。'
                   : 'Supports HuggingFace repo/file URLs, hf-mirror, ModelScope, or direct .safetensors HTTPS links. Blocks unsafe pickle formats (.ckpt/.pt/.bin) and uses China mirrors first with HF fallback.'}
               </CardDescription>
             </CardHeader>
@@ -1081,12 +1081,12 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                   onClick={() => handleResolveUrl()}
                   data-testid="resolve-url-btn"
                 >
-                  {resolving ? (zh ? '解析中...' : 'Resolving...') : zh ? '解析連結' : 'Resolve URL'}
+                  {resolving ? (zh ? '解析中...' : 'Resolving...') : zh ? '解析链接' : 'Resolve URL'}
                 </Button>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className="text-muted-foreground">{zh ? '範例格式：' : 'Examples:'}</span>
+                <span className="text-muted-foreground">{zh ? '示例格式：' : 'Examples:'}</span>
                 {EXAMPLE_URLS.map(ex => (
                   <Button
                     key={ex.url}
@@ -1107,7 +1107,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
               <CardHeader>
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <CardTitle className="text-sm">
-                    {zh ? '步驟 2：確認權重檔與自動偵測參數' : 'Step 2: Confirm Weight File & Auto-Detected Params'}
+                    {zh ? '步骤 2：确认权重文件与自动检测参数' : 'Step 2: Confirm Weight File & Auto-Detected Params'}
                   </CardTitle>
                   <div className="flex items-center gap-1.5">
                     <Badge variant="outline">{resolved.platform}</Badge>
@@ -1121,7 +1121,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
               </CardHeader>
               <CardContent className="flex flex-col gap-3 text-xs">
                 <div>
-                  <Label className="text-xs">{zh ? '選擇 .safetensors 檔案（已優先排序 comfy 版）' : 'Select .safetensors file (ComfyUI variants prioritized)'}</Label>
+                  <Label className="text-xs">{zh ? '选择 .safetensors 文件（已优先排序 comfy 版）' : 'Select .safetensors file (ComfyUI variants prioritized)'}</Label>
                   <NativeSelect
                     size="sm"
                     value={urlSelectedFile}
@@ -1139,11 +1139,11 @@ export const LoraHub: React.FC<LoraHubProps> = ({
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
-                    <Label className="text-xs">{zh ? '顯示名稱' : 'Display Name'}</Label>
+                    <Label className="text-xs">{zh ? '显示名称' : 'Display Name'}</Label>
                     <Input value={urlDisplayName} onChange={e => setUrlDisplayName(e.target.value)} className="h-8 text-xs mt-1" />
                   </div>
                   <div>
-                    <Label className="text-xs">{zh ? '分類' : 'Category'}</Label>
+                    <Label className="text-xs">{zh ? '分类' : 'Category'}</Label>
                     <NativeSelect size="sm" value={urlCategory} onChange={e => setUrlCategory(e.target.value)} className="w-full mt-1">
                       <option value="style">style</option>
                       <option value="pixel">pixel</option>
@@ -1155,7 +1155,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                     </NativeSelect>
                   </div>
                   <div>
-                    <Label className="text-xs">{zh ? '目標基模 (Family)' : 'Target Base Family'}</Label>
+                    <Label className="text-xs">{zh ? '目标基模 (Family)' : 'Target Base Family'}</Label>
                     <NativeSelect size="sm" value={urlFamily} onChange={e => setUrlFamily(e.target.value)} className="w-full mt-1">
                       <option value="krea2">Krea 2</option>
                       <option value="zimage">Z-Image</option>
@@ -1163,19 +1163,19 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                     </NativeSelect>
                   </div>
                   <div>
-                    <Label className="text-xs">{zh ? '基模變體 (Variant)' : 'Base Variant'}</Label>
+                    <Label className="text-xs">{zh ? '基模变体 (Variant)' : 'Base Variant'}</Label>
                     <NativeSelect size="sm" value={urlVariant} onChange={e => setUrlVariant(e.target.value)} className="w-full mt-1">
                       <option value="default">default</option>
-                      <option value="turbo">turbo (自動切 Z-Image-Turbo 8 步)</option>
+                      <option value="turbo">turbo (自动切 Z-Image-Turbo 8 步)</option>
                       <option value="raw">raw</option>
                     </NativeSelect>
                   </div>
                   <div>
-                    <Label className="text-xs">{zh ? '觸發詞 (可留空)' : 'Trigger Word (Optional)'}</Label>
+                    <Label className="text-xs">{zh ? '触发词 (可留空)' : 'Trigger Word (Optional)'}</Label>
                     <Input value={urlTrigger} onChange={e => setUrlTrigger(e.target.value)} className="h-8 text-xs mt-1" />
                   </div>
                   <div>
-                    <Label className="text-xs">{zh ? '推薦強度' : 'Recommended Strength'}</Label>
+                    <Label className="text-xs">{zh ? '推荐强度' : 'Recommended Strength'}</Label>
                     <Input
                       type="number"
                       step={0.05}
@@ -1192,7 +1192,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                   <div className="flex items-center gap-4">
                     <label className="flex items-center gap-1.5">
                       <input type="checkbox" checked={urlFavorite} onChange={e => setUrlFavorite(e.target.checked)} className="accent-primary" />
-                      <span>{zh ? '安裝後加入 ⭐ 收藏' : 'Add to ⭐ Favorites'}</span>
+                      <span>{zh ? '安装后加入 ⭐ 收藏' : 'Add to ⭐ Favorites'}</span>
                     </label>
                     <label className="flex items-center gap-1.5 text-destructive">
                       <input type="checkbox" checked={urlNsfw} onChange={e => setUrlNsfw(e.target.checked)} className="accent-destructive" />
@@ -1209,10 +1209,10 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                     <Download className="w-3.5 h-3.5" />
                     {installingUrl
                       ? zh
-                        ? '正在下載並驗證 safetensors...'
+                        ? '正在下载并验证 safetensors...'
                         : 'Downloading & auditing...'
                       : zh
-                        ? '安全下載並安裝'
+                        ? '安全下载并安装'
                         : 'Download & Install Safely'}
                   </Button>
                 </div>
@@ -1226,18 +1226,18 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <CardTitle className="text-sm flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4" />
-                    {zh ? '安裝並驗證完成' : 'Installed & Audited'}: {installedResult.lora.display_name || installedResult.lora.filename}
+                    {zh ? '安装并验证完成' : 'Installed & Audited'}: {installedResult.lora.display_name || installedResult.lora.filename}
                   </CardTitle>
                   {renderCompatBadge(installedResult.lora)}
                 </div>
                 <CardDescription className="text-xs">
-                  {zh ? '下載來源：' : 'Source: '}
+                  {zh ? '下载来源：' : 'Source: '}
                   <span className="font-mono">{installedResult.used_source || installedResult.source || 'mirror'}</span> · {installedResult.lora.compat_note}
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex items-center gap-2">
                 <Button type="button" size="sm" onClick={() => onUseLora(installedResult.lora)}>
-                  <Plus className="w-3.5 h-3.5" /> {zh ? '立即載入到工作台' : 'Load to Workbench'}
+                  <Plus className="w-3.5 h-3.5" /> {zh ? '立即加载到工作台' : 'Load to Workbench'}
                 </Button>
                 <Button
                   type="button"
@@ -1248,7 +1248,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                     handleQuickTest(installedResult.lora);
                   }}
                 >
-                  <FlaskConical className="w-3.5 h-3.5" /> {zh ? '立即執行 A/B 快測' : 'Run Quick A/B Test'}
+                  <FlaskConical className="w-3.5 h-3.5" /> {zh ? '立即执行 A/B 快测' : 'Run Quick A/B Test'}
                 </Button>
               </CardContent>
             </Card>
@@ -1262,10 +1262,10 @@ export const LoraHub: React.FC<LoraHubProps> = ({
           <Card size="sm">
             <CardHeader className="flex-row items-center justify-between gap-4">
               <div>
-                <CardTitle>{zh ? '4 層共享模型倉 & 12GB VRAM 防護' : '4-Layer Shared Model Store & 12GB VRAM Profile'}</CardTitle>
+                <CardTitle>{zh ? '4 层共享模型仓 & 12GB VRAM 防护' : '4-Layer Shared Model Store & 12GB VRAM Profile'}</CardTitle>
                 <CardDescription>
                   {zh
-                    ? `主目錄：${state?.models.primary_dir ?? '~/Models/shared'} · 國內鏡像優先：${(state?.models.mirrors ?? []).join(' → ')}`
+                    ? `主目录：${state?.models.primary_dir ?? '~/Models/shared'} · 国内镜像优先：${(state?.models.mirrors ?? []).join(' → ')}`
                     : `Primary: ${state?.models.primary_dir ?? '~/Models/shared'} · China Mirrors: ${(state?.models.mirrors ?? []).join(' -> ')}`}
                 </CardDescription>
               </div>
@@ -1289,7 +1289,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                       {grp.nsfw && <Badge variant="destructive">NSFW Opt-In</Badge>}
                       {grp.reused_count > 0 && (
                         <Badge variant="secondary">
-                          {zh ? `已複用 ${grp.reused_count} 檔` : `Reused ${grp.reused_count}`}
+                          {zh ? `已复用 ${grp.reused_count} 个文件` : `Reused ${grp.reused_count}`}
                         </Badge>
                       )}
                     </div>
@@ -1304,7 +1304,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                     disabled={busy}
                     onClick={() => onDownloadGroup(grp.id)}
                   >
-                    {grp.ready ? (zh ? '已就緒' : 'Ready') : zh ? '補齊缺項' : 'Sync Group'}
+                    {grp.ready ? (zh ? '已就绪' : 'Ready') : zh ? '补齐缺项' : 'Sync Group'}
                   </Button>
                 </CardHeader>
                 <CardContent className="space-y-1">
@@ -1329,10 +1329,10 @@ export const LoraHub: React.FC<LoraHubProps> = ({
           {(state?.models.not_found_on_hf ?? []).length > 0 && (
             <Card size="sm">
               <CardHeader>
-                <CardTitle>{zh ? '影片中未在 HuggingFace 找到的第三方網盤權重（已標記）' : 'Video 3rd-Party Weights Not Found on HuggingFace'}</CardTitle>
+                <CardTitle>{zh ? '视频中未在 HuggingFace 找到的第三方网盘权重（已标记）' : 'Video 3rd-Party Weights Not Found on HuggingFace'}</CardTitle>
                 <CardDescription>
                   {zh
-                    ? '為確保安全僅信任 HuggingFace / 國內鏡像來源；下列網盤專有檔已明確標記為 not_found_on_hf 並提供可信替代方案'
+                    ? '为确保安全仅信任 HuggingFace / 国内镜像来源；下列网盘专有文件已明确标记为 not_found_on_hf 并提供可信替代方案'
                     : 'Marked as not_found_on_hf with trusted open-source alternatives (or import manually as verified .safetensors)'}
                 </CardDescription>
               </CardHeader>

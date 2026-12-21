@@ -151,14 +151,19 @@ test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode c
     await expect(page.getByTestId('lora-stack-section')).toContainText('LoRA Stack (1/5)');
     await snap('04_workbench_smart_stack');
 
-    // 7d. Base Models tab + Language + ComfyUI mode toggles
+    // 7d. Base Models tab + System-locale-aware Language toggle (zh-CN <-> en) + ComfyUI mode toggle
     await page.getByTestId('tab-loras').click();
     await page.getByTestId('lora-subtab-models').click();
     await expect(page.getByTestId('lora-models-panel')).toBeVisible();
+    const beforeLangText = (await page.getByTestId('tab-concept').textContent())?.trim() || '';
+    const startedInZh = beforeLangText.includes('概念 / 文生图');
+    expect(startedInZh || beforeLangText.includes('Concept & T2I')).toBeTruthy();
     await page.getByTestId('lang-toggle').click();
-    await expect(page.getByTestId('tab-concept')).toContainText('Concept & T2I');
+    await expect(page.getByTestId('tab-concept')).toContainText(startedInZh ? 'Concept & T2I' : '概念 / 文生图');
+    await page.getByTestId('lang-toggle').click();
+    await expect(page.getByTestId('tab-concept')).toContainText(startedInZh ? '概念 / 文生图' : 'Concept & T2I');
     await page.getByTestId('comfy-mode-toggle').click();
-    await expect(page.getByTestId('comfy-mode-toggle')).toContainText('Native ComfyUI');
+    await expect(page.getByTestId('comfy-mode-toggle')).toContainText(startedInZh ? '原生 ComfyUI' : 'Native ComfyUI');
   } finally {
     await app.close();
     server.close();

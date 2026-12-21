@@ -48,7 +48,7 @@ export const StyleBrowserModal: React.FC<StyleBrowserModalProps> = ({
       <DialogContent className="sm:max-w-5xl max-h-[84vh] flex flex-col p-0 overflow-hidden" data-testid="style-modal">
         <DialogHeader className="px-5 py-4 border-b border-border">
           <DialogTitle>
-            {lang === 'zh-CN' ? `397 種雙語美術風格擴展庫（共 ${total} 種）` : `397 Bilingual Art Style Library (${total} Presets)`}
+            {lang === 'zh-CN' ? `397 种双语美术风格扩展库（共 ${total} 种）` : `397 Bilingual Art Style Library (${total} Presets)`}
           </DialogTitle>
         </DialogHeader>
 
@@ -58,7 +58,7 @@ export const StyleBrowserModal: React.FC<StyleBrowserModalProps> = ({
             <Input
               value={query}
               onChange={e => setQuery(e.target.value)}
-              placeholder={lang === 'zh-CN' ? '搜尋風格（例如：像素、哥特、GPT、水墨、UE5、電影...）' : 'Search styles (pixel, gothic, GPT, ink, UE5, cinema...)'}
+              placeholder={lang === 'zh-CN' ? '搜索风格（例如：像素、哥特、GPT、水墨、UE5、电影...）' : 'Search styles (pixel, gothic, GPT, ink, UE5, cinema...)'}
               data-testid="style-search-input"
               className="pl-8 bg-background"
             />
