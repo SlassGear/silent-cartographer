@@ -24,6 +24,8 @@ import {
   SlidersHorizontal,
   Moon,
   Sun,
+  Globe,
+  Link2,
 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -34,12 +36,16 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { CompareSlider } from './CompareSlider';
+import { LoraHub } from './LoraHub';
 import { MaskCanvas } from './MaskCanvas';
 import { StyleBrowserModal } from './StyleBrowserModal';
 import { PIPELINE_LABELS, TAB_LABELS, t, type Lang } from './i18n';
 import {
   assetUrl,
   type ArtifactRecord,
+  type LoraHubSubtab,
+  type LoraRecord,
+  type SelectedLoraEntry,
   type StudioState,
   type StudioTab,
   type StyleItem,
@@ -63,6 +69,7 @@ export const App: React.FC = () => {
   const [dark, setDark] = useState(false);
   const [state, setState] = useState<StudioState | null>(null);
   const [tab, setTab] = useState<StudioTab>('concept');
+  const [loraSubtab, setLoraSubtab] = useState<LoraHubSubtab>('library');
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null);
   const [viewKind, setViewKind] = useState<ViewKind>('preview');
   const [busy, setBusy] = useState(false);
@@ -91,7 +98,7 @@ export const App: React.FC = () => {
   const [controlStrength, setControlStrength] = useState(0.85);
   const [sourceBPath, setSourceBPath] = useState<string | null>(null);
   const [maskPath, setMaskPath] = useState<string | null>(null);
-  const [selectedLoras, setSelectedLoras] = useState<Array<{ filename: string; strength: number; trigger_word: string; family: string }>>([]);
+  const [selectedLoras, setSelectedLoras] = useState<SelectedLoraEntry[]>([]);
   const [batchMode, setBatchMode] = useState(false);
   const [batchPromptsText, setBatchPromptsText] = useState('');
   const [dryCompile, setDryCompile] = useState<any>(null);
@@ -100,11 +107,11 @@ export const App: React.FC = () => {
     document.documentElement.classList.toggle('dark', dark);
   }, [dark]);
 
-  const loadState = async (projectId?: string) => {
+  const loadState = async (projectId?: string, opts?: { syncTab?: boolean }) => {
     try {
       const s = await window.studio.call<StudioState>('state', projectId ? { project_id: projectId } : {});
       setState(s);
-      if (s.active_project && s.modes.includes(s.active_project.active_mode)) {
+      if (opts?.syncTab && s.active_project && s.modes.includes(s.active_project.active_mode)) {
         const m = s.active_project.active_mode as StudioTab;
         setTab(m);
         const pipes = s.pipelines[m] || [];
@@ -121,7 +128,7 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    loadState();
+    loadState(undefined, { syncTab: true });
   }, []);
 
   const activeProject = state?.active_project ?? null;
@@ -420,6 +427,67 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleUseLora = (lora: LoraRecord) => {
+    setSelectedLoras(prev => {
+      if (prev.some(x => x.filename === lora.filename)) return prev;
+      if (prev.length >= 5) return prev;
+      return [
+        ...prev,
+        {
+          filename: lora.filename,
+          display_name: lora.display_name || lora.filename,
+          strength: lora.recommended_strength ?? 0.85,
+          trigger_word: lora.trigger_word || '',
+          family: lora.family || 'krea2',
+          base_variant: lora.base_variant || 'default',
+        },
+      ];
+    });
+    const fam = lora.family || 'krea2';
+    const conceptPipes = state?.pipelines.concept ?? ['moss+krea2', 'krea2', 'moss', 'zimage'];
+    const nextPipe =
+      fam === 'zimage'
+        ? 'zimage'
+        : fam === 'moss'
+          ? 'moss'
+          : conceptPipes.includes(pipeline) && pipeline.includes('krea2')
+            ? pipeline
+            : 'krea2';
+    setTab('concept');
+    setPipeline(nextPipe);
+    setViewKind('preview');
+    setStatusMsg(
+      lang === 'zh-CN'
+        ? `已載入 LoRA「${lora.display_name || lora.filename}」至工作台（基模：${nextPipe}${lora.base_variant === 'turbo' ? ' · 自動切換 Turbo 8 步' : ''}）`
+        : `Loaded LoRA "${lora.display_name || lora.filename}" to workbench (${nextPipe}${lora.base_variant === 'turbo' ? ' · auto Turbo 8-step' : ''})`
+    );
+  };
+
+  const openLoraHub = (sub: LoraHubSubtab) => {
+    setLoraSubtab(sub);
+    setTab('loras');
+  };
+
+  const compatibleFamilies = useMemo(() => {
+    const p = pipeline.toLowerCase();
+    const fams = new Set<string>();
+    if (p.includes('krea2')) fams.add('krea2');
+    if (p.includes('moss')) fams.add('moss');
+    if (p.includes('zimage')) fams.add('zimage');
+    if (fams.size === 0) fams.add('krea2');
+    return fams;
+  }, [pipeline]);
+
+  const sortedLorasByCompat = useMemo(() => {
+    const all = state?.loras ?? [];
+    const sortFn = (a: LoraRecord, b: LoraRecord) =>
+      Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) ||
+      (a.display_name || a.filename).localeCompare(b.display_name || b.filename);
+    const compatible = all.filter(l => compatibleFamilies.has(l.family)).sort(sortFn);
+    const others = all.filter(l => !compatibleFamilies.has(l.family)).sort(sortFn);
+    return { compatible, others };
+  }, [state?.loras, compatibleFamilies]);
+
   const availablePipelines = tab === 'loras' ? [] : state?.pipelines[tab] ?? [];
 
   return (
@@ -442,7 +510,7 @@ export const App: React.FC = () => {
           <NativeSelect
             size="sm"
             value={activeProject?.id ?? ''}
-            onChange={e => e.target.value && loadState(e.target.value)}
+            onChange={e => e.target.value && loadState(e.target.value, { syncTab: true })}
             data-testid="project-select"
             className="max-w-[200px]"
           >
@@ -504,137 +572,16 @@ export const App: React.FC = () => {
 
       {/* Main Content */}
       {tab === 'loras' ? (
-        <main className="flex-1 overflow-y-auto p-6 max-w-6xl mx-auto w-full flex flex-col gap-5" data-testid="lora-model-lab">
-          <Card size="sm">
-            <CardHeader className="flex-row items-center justify-between gap-4">
-              <div>
-                <CardTitle>{lang === 'zh-CN' ? '4 層共享模型倉 & 12GB VRAM 防護' : '4-Layer Shared Model Store & 12GB VRAM Profile'}</CardTitle>
-                <CardDescription>
-                  {lang === 'zh-CN'
-                    ? `主目錄：${state?.models.primary_dir ?? '~/Models/shared'} · 國內鏡像優先：${(state?.models.mirrors ?? []).join(' → ')}`
-                    : `Primary: ${state?.models.primary_dir ?? '~/Models/shared'} · China Mirrors: ${(state?.models.mirrors ?? []).join(' -> ')}`}
-                </CardDescription>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="outline">
-                  GPU: {state?.models.hardware.gpu_name || 'N/A'}
-                  {state?.models.hardware.vram_mib ? ` (${state.models.hardware.vram_mib} MiB)` : ''}
-                </Badge>
-                <Badge variant="outline">RAM: {state?.models.hardware.ram_gib ?? 0} GiB</Badge>
-              </div>
-            </CardHeader>
-          </Card>
-
-          <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {state?.models.groups.map(grp => (
-              <Card key={grp.id} size="sm">
-                <CardHeader className="flex-row items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <CardTitle className="text-sm">{lang === 'zh-CN' ? grp.label_zh : grp.label}</CardTitle>
-                      {grp.nsfw && <Badge variant="destructive">NSFW Opt-In</Badge>}
-                      {grp.reused_count > 0 && (
-                        <Badge variant="secondary">
-                          {lang === 'zh-CN' ? `已複用 ${grp.reused_count} 檔` : `Reused ${grp.reused_count}`}
-                        </Badge>
-                      )}
-                    </div>
-                    <CardDescription>
-                      {grp.installed_count}/{grp.total_count} · {(grp.total_bytes / 1e9).toFixed(1)} GB
-                    </CardDescription>
-                  </div>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant={grp.ready ? 'secondary' : 'default'}
-                    disabled={busy}
-                    onClick={() => handleDownloadGroup(grp.id)}
-                  >
-                    {grp.ready ? (lang === 'zh-CN' ? '已就緒' : 'Ready') : lang === 'zh-CN' ? '補齊缺項' : 'Sync Group'}
-                  </Button>
-                </CardHeader>
-                <CardContent className="space-y-1">
-                  {grp.models.map(m => (
-                    <div key={m.id} className="flex items-center justify-between text-xs px-2 py-1 rounded bg-muted/60">
-                      <span className="truncate font-mono text-[11px]">{m.filename}</span>
-                      <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                        <Badge variant={m.commercial_ok ? 'outline' : 'secondary'} className="text-[10px]">
-                          {m.license}
-                        </Badge>
-                        <span className={m.present ? 'text-foreground font-bold' : 'text-muted-foreground'}>
-                          {m.present ? '✓' : '○'}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            ))}
-          </section>
-
-          <Card size="sm">
-            <CardHeader className="flex-row items-center justify-between">
-              <div>
-                <CardTitle>{lang === 'zh-CN' ? '本地 LoRA 資產庫（僅允許安全 .safetensors）' : 'Local LoRA Library (.safetensors verified)'}</CardTitle>
-                <CardDescription>
-                  {lang === 'zh-CN'
-                    ? '自動解析 safetensors 檔頭識別 Krea 2 / MOSS / Z-Image 基底與觸發詞'
-                    : 'Inspects safetensors headers safely to auto-detect Krea 2 / MOSS / Z-Image target family & triggers'}
-                </CardDescription>
-              </div>
-              <Button type="button" size="sm" onClick={handleImportLora}>
-                <Upload className="w-3.5 h-3.5" /> {lang === 'zh-CN' ? '匯入本地 LoRA' : 'Import Local LoRA'}
-              </Button>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                {(state?.loras ?? []).length === 0 ? (
-                  <div className="text-xs text-muted-foreground col-span-3 py-6 text-center border border-dashed border-border rounded-lg">
-                    {lang === 'zh-CN' ? '目前尚未掃描到本機 LoRA，點擊右上角匯入或先補齊模型群組。' : 'No local LoRAs detected yet. Import a .safetensors file or sync a pack.'}
-                  </div>
-                ) : (
-                  state?.loras.map(l => (
-                    <div key={l.id} className="p-3 rounded-lg bg-muted/40 border border-border flex flex-col gap-1 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold truncate">{l.filename}</span>
-                        <Badge variant="secondary">{l.family}</Badge>
-                      </div>
-                      <div className="text-[11px] text-muted-foreground">
-                        {l.category} · str={l.recommended_strength} · {l.license}
-                      </div>
-                      {l.trigger_word && <div className="text-[11px] font-mono truncate">trigger: {l.trigger_word}</div>}
-                    </div>
-                  ))
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          {(state?.models.not_found_on_hf ?? []).length > 0 && (
-            <Card size="sm">
-              <CardHeader>
-                <CardTitle>{lang === 'zh-CN' ? '影片中未在 HuggingFace 找到的第三方網盤權重（已標記）' : 'Video 3rd-Party Weights Not Found on HuggingFace'}</CardTitle>
-                <CardDescription>
-                  {lang === 'zh-CN'
-                    ? '為確保安全僅信任 HuggingFace / 國內鏡像來源；下列網盤專有檔已明確標記為 not_found_on_hf 並提供可信替代方案'
-                    : 'Marked as not_found_on_hf with trusted open-source alternatives (or import manually as verified .safetensors)'}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-1.5">
-                {state?.models.not_found_on_hf?.map(item => (
-                  <div key={item.name} className="flex flex-wrap items-center justify-between gap-2 text-xs px-2.5 py-1.5 rounded bg-muted/40 border border-border">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="outline">{item.video_ref}</Badge>
-                      <span className="font-mono">{item.name}</span>
-                      <Badge variant="secondary">not_found_on_hf</Badge>
-                    </div>
-                    <span className="text-[11px] text-muted-foreground">→ {item.alternative}</span>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
-        </main>
+        <LoraHub
+          state={state}
+          lang={lang}
+          busy={busy}
+          initialSubtab={loraSubtab}
+          onRefreshState={loadState}
+          onUseLora={handleUseLora}
+          onDownloadGroup={handleDownloadGroup}
+          onImportLocalLora={handleImportLora}
+        />
       ) : (
         <main className="flex-1 flex min-h-0 overflow-hidden">
           {/* Left Parameter Inspector */}
@@ -879,68 +826,148 @@ export const App: React.FC = () => {
               </Card>
             )}
 
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <Label className="text-xs text-muted-foreground">LoRA Stack ({selectedLoras.length}/5)</Label>
-                {selectedLoras.length < 5 && (state?.loras.length ?? 0) > 0 && (
+            <div className="flex flex-col gap-1.5" data-testid="lora-stack-section">
+              <div className="flex items-center justify-between gap-1 text-xs">
+                <Label className="text-xs text-muted-foreground">
+                  LoRA Stack ({selectedLoras.length}/5)
+                </Label>
+                <div className="flex items-center gap-1">
                   <Button
                     type="button"
                     size="xs"
                     variant="ghost"
-                    onClick={() => {
-                      const first = state!.loras[0];
-                      setSelectedLoras(prev => [
-                        ...prev,
-                        { filename: first.filename, strength: first.recommended_strength, trigger_word: first.trigger_word, family: first.family },
-                      ]);
-                    }}
+                    onClick={() => openLoraHub('store')}
+                    data-testid="sidebar-open-store-btn"
+                    title={lang === 'zh-CN' ? '前往 slassgear.com 商店' : 'Open slassgear.com Store'}
                   >
-                    <Plus className="w-3 h-3" /> Add
+                    <Globe className="w-3 h-3" /> {lang === 'zh-CN' ? '商店' : 'Store'}
                   </Button>
-                )}
-              </div>
-              {selectedLoras.map((item, idx) => (
-                <div key={idx} className="flex items-center gap-1.5 bg-muted/40 p-1.5 rounded-md border border-border text-xs">
-                  <NativeSelect
-                    size="sm"
-                    value={item.filename}
-                    onChange={e => {
-                      const found = state?.loras.find(l => l.filename === e.target.value);
-                      setSelectedLoras(prev =>
-                        prev.map((x, i) =>
-                          i === idx
-                            ? {
-                                filename: e.target.value,
-                                strength: found?.recommended_strength ?? x.strength,
-                                trigger_word: found?.trigger_word ?? '',
-                                family: found?.family ?? 'krea2',
-                              }
-                            : x
-                        )
-                      );
-                    }}
-                    className="flex-1"
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => openLoraHub('url')}
+                    data-testid="sidebar-open-url-btn"
+                    title={lang === 'zh-CN' ? '透過 URL 安裝 LoRA' : 'Install LoRA by URL'}
                   >
-                    {state?.loras.map(l => (
-                      <option key={l.filename} value={l.filename}>
-                        {l.filename}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                  <Input
-                    type="number"
-                    step={0.05}
-                    min={0}
-                    max={2}
-                    value={item.strength}
-                    onChange={e => setSelectedLoras(prev => prev.map((x, i) => (i === idx ? { ...x, strength: Number(e.target.value) } : x)))}
-                    className="w-14 h-7 text-xs text-center"
-                  />
-                  <Button type="button" size="icon-xs" variant="ghost" onClick={() => setSelectedLoras(prev => prev.filter((_, i) => i !== idx))}>
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Link2 className="w-3 h-3" /> URL
                   </Button>
+                  {selectedLoras.length < 5 && (state?.loras.length ?? 0) > 0 && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      data-testid="add-lora-stack-btn"
+                      onClick={() => {
+                        const pool = [...sortedLorasByCompat.compatible, ...sortedLorasByCompat.others];
+                        const pick = pool.find(l => !selectedLoras.some(s => s.filename === l.filename)) ?? pool[0];
+                        if (!pick) return;
+                        setSelectedLoras(prev => [
+                          ...prev,
+                          {
+                            filename: pick.filename,
+                            display_name: pick.display_name || pick.filename,
+                            strength: pick.recommended_strength ?? 0.85,
+                            trigger_word: pick.trigger_word || '',
+                            family: pick.family || 'krea2',
+                            base_variant: pick.base_variant || 'default',
+                          },
+                        ]);
+                      }}
+                    >
+                      <Plus className="w-3 h-3" />
+                    </Button>
+                  )}
                 </div>
-              ))}
+              </div>
+              {selectedLoras.length === 0 && (state?.loras.length ?? 0) === 0 && (
+                <div className="text-[11px] text-muted-foreground bg-muted/30 border border-dashed border-border rounded-md p-2">
+                  {lang === 'zh-CN'
+                    ? '尚未安裝 LoRA。點擊上方「商店」或「URL」按需下載畫風。'
+                    : 'No LoRAs installed. Click Store or URL above to install on demand.'}
+                </div>
+              )}
+              {selectedLoras.map((item, idx) => {
+                const isCompat = compatibleFamilies.has(item.family);
+                return (
+                  <div key={idx} className="flex flex-col gap-1 bg-muted/40 p-1.5 rounded-md border border-border text-xs">
+                    <div className="flex items-center gap-1.5">
+                      <NativeSelect
+                        size="sm"
+                        value={item.filename}
+                        onChange={e => {
+                          const found = state?.loras.find(l => l.filename === e.target.value);
+                          setSelectedLoras(prev =>
+                            prev.map((x, i) =>
+                              i === idx
+                                ? {
+                                    filename: e.target.value,
+                                    display_name: found?.display_name || e.target.value,
+                                    strength: found?.recommended_strength ?? x.strength,
+                                    trigger_word: found?.trigger_word ?? '',
+                                    family: found?.family ?? 'krea2',
+                                    base_variant: found?.base_variant ?? 'default',
+                                  }
+                                : x
+                            )
+                          );
+                        }}
+                        className="flex-1 min-w-0"
+                      >
+                        {sortedLorasByCompat.compatible.length > 0 && (
+                          <optgroup label={lang === 'zh-CN' ? '✓ 相容當前管線（收藏優先）' : '✓ Compatible (Favorites first)'}>
+                            {sortedLorasByCompat.compatible.map(l => (
+                              <option key={l.filename} value={l.filename}>
+                                {l.favorite ? '★ ' : ''}
+                                {l.display_name || l.filename}
+                                {l.base_variant === 'turbo' ? ' [Turbo]' : ''}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {sortedLorasByCompat.others.length > 0 && (
+                          <optgroup label={lang === 'zh-CN' ? '其他基模 LoRA' : 'Other Base Models'}>
+                            {sortedLorasByCompat.others.map(l => (
+                              <option key={l.filename} value={l.filename}>
+                                {l.favorite ? '★ ' : ''}[{l.family}] {l.display_name || l.filename}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </NativeSelect>
+                      <Input
+                        type="number"
+                        step={0.05}
+                        min={0}
+                        max={2}
+                        value={item.strength}
+                        onChange={e => setSelectedLoras(prev => prev.map((x, i) => (i === idx ? { ...x, strength: Number(e.target.value) } : x)))}
+                        className="w-14 h-7 text-xs text-center"
+                      />
+                      <Button type="button" size="icon-xs" variant="ghost" onClick={() => setSelectedLoras(prev => prev.filter((_, i) => i !== idx))}>
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                    <div className="flex items-center gap-1 flex-wrap px-0.5">
+                      {item.base_variant === 'turbo' && (
+                        <Badge variant="outline" className="text-[10px]">
+                          ⚡ {lang === 'zh-CN' ? '自動切 Turbo 8步' : 'Auto Turbo 8-step'}
+                        </Badge>
+                      )}
+                      {item.trigger_word && (
+                        <Badge variant="secondary" className="text-[10px] font-mono max-w-full truncate">
+                          +{item.trigger_word}
+                        </Badge>
+                      )}
+                      {!isCompat && (
+                        <Badge variant="destructive" className="text-[10px]">
+                          {lang === 'zh-CN' ? `基模不符 (${item.family})` : `Mismatch (${item.family})`}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             <div className="flex flex-col gap-1.5 text-xs border-t border-border pt-3">

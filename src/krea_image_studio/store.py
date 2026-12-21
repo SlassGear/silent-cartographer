@@ -46,7 +46,9 @@ CREATE TABLE IF NOT EXISTS loras (
     id TEXT PRIMARY KEY,
     filename TEXT NOT NULL UNIQUE,
     path TEXT NOT NULL,
+    display_name TEXT NOT NULL DEFAULT '',
     family TEXT NOT NULL DEFAULT 'krea2',
+    base_variant TEXT NOT NULL DEFAULT 'default',
     category TEXT NOT NULL DEFAULT 'style',
     trigger_word TEXT NOT NULL DEFAULT '',
     recommended_strength REAL NOT NULL DEFAULT 0.85,
@@ -54,9 +56,28 @@ CREATE TABLE IF NOT EXISTS loras (
     sha256 TEXT NOT NULL DEFAULT '',
     license TEXT NOT NULL DEFAULT 'custom',
     nsfw INTEGER NOT NULL DEFAULT 0,
+    favorite INTEGER NOT NULL DEFAULT 0,
+    source_url TEXT NOT NULL DEFAULT '',
+    repo TEXT NOT NULL DEFAULT '',
+    compat_status TEXT NOT NULL DEFAULT 'ok',
+    compat_note TEXT NOT NULL DEFAULT '',
+    size_mb REAL NOT NULL DEFAULT 0.0,
+    rank_hint TEXT NOT NULL DEFAULT '',
     created_at REAL NOT NULL
 );
 """
+
+LORA_MIGRATIONS: list[tuple[str, str]] = [
+    ("display_name", "TEXT NOT NULL DEFAULT ''"),
+    ("base_variant", "TEXT NOT NULL DEFAULT 'default'"),
+    ("favorite", "INTEGER NOT NULL DEFAULT 0"),
+    ("source_url", "TEXT NOT NULL DEFAULT ''"),
+    ("repo", "TEXT NOT NULL DEFAULT ''"),
+    ("compat_status", "TEXT NOT NULL DEFAULT 'ok'"),
+    ("compat_note", "TEXT NOT NULL DEFAULT ''"),
+    ("size_mb", "REAL NOT NULL DEFAULT 0.0"),
+    ("rank_hint", "TEXT NOT NULL DEFAULT ''"),
+]
 
 
 class StudioStore:
@@ -74,6 +95,10 @@ class StudioStore:
     def _init_db(self) -> None:
         with self._connect() as conn:
             conn.executescript(SCHEMA_SQL)
+            existing_cols = {r["name"] for r in conn.execute("PRAGMA table_info(loras)").fetchall()}
+            for col, col_def in LORA_MIGRATIONS:
+                if col not in existing_cols:
+                    conn.execute(f"ALTER TABLE loras ADD COLUMN {col} {col_def}")
 
     def list_projects(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
@@ -193,7 +218,9 @@ class StudioStore:
         *,
         filename: str,
         path: str,
+        display_name: str = "",
         family: str = "krea2",
+        base_variant: str = "default",
         category: str = "style",
         trigger_word: str = "",
         recommended_strength: float = 0.85,
@@ -201,39 +228,63 @@ class StudioStore:
         sha256: str = "",
         license_name: str = "custom",
         nsfw: bool = False,
+        favorite: bool | None = None,
+        source_url: str = "",
+        repo: str = "",
+        compat_status: str = "ok",
+        compat_note: str = "",
+        size_mb: float = 0.0,
+        rank_hint: str = "",
     ) -> dict[str, Any]:
         lid = f"lora-{uuid.uuid4().hex[:8]}"
         now = time.time()
         with self._connect() as conn:
-            existing = conn.execute("SELECT id FROM loras WHERE filename = ?", (filename,)).fetchone()
+            existing = conn.execute("SELECT * FROM loras WHERE filename = ?", (filename,)).fetchone()
             if existing:
                 lid = existing["id"]
+                fav_val = existing["favorite"] if favorite is None else (1 if favorite else 0)
+                disp = display_name or existing["display_name"] or Path(filename).stem
+                src_u = source_url or existing["source_url"]
+                repo_v = repo or existing["repo"]
                 conn.execute(
-                    """UPDATE loras SET path=?, family=?, category=?, trigger_word=?, recommended_strength=?,
-                    tags_json=?, sha256=?, license=?, nsfw=? WHERE id=?""",
+                    """UPDATE loras SET path=?, display_name=?, family=?, base_variant=?, category=?, trigger_word=?,
+                    recommended_strength=?, tags_json=?, sha256=?, license=?, nsfw=?, favorite=?, source_url=?, repo=?,
+                    compat_status=?, compat_note=?, size_mb=?, rank_hint=? WHERE id=?""",
                     (
                         path,
+                        disp,
                         family,
+                        base_variant or existing["base_variant"] or "default",
                         category,
                         trigger_word,
                         float(recommended_strength),
                         json.dumps(tags or [], ensure_ascii=False),
-                        sha256,
+                        sha256 or existing["sha256"],
                         license_name,
                         1 if nsfw else 0,
+                        fav_val,
+                        src_u,
+                        repo_v,
+                        compat_status,
+                        compat_note,
+                        float(size_mb or existing["size_mb"] or 0.0),
+                        rank_hint or existing["rank_hint"] or "",
                         lid,
                     ),
                 )
             else:
                 conn.execute(
                     """INSERT INTO loras
-                    (id, filename, path, family, category, trigger_word, recommended_strength, tags_json, sha256, license, nsfw, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (id, filename, path, display_name, family, base_variant, category, trigger_word, recommended_strength,
+                    tags_json, sha256, license, nsfw, favorite, source_url, repo, compat_status, compat_note, size_mb, rank_hint, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         lid,
                         filename,
                         path,
+                        display_name or Path(filename).stem,
                         family,
+                        base_variant or "default",
                         category,
                         trigger_word,
                         float(recommended_strength),
@@ -241,13 +292,70 @@ class StudioStore:
                         sha256,
                         license_name,
                         1 if nsfw else 0,
+                        1 if favorite else 0,
+                        source_url,
+                        repo,
+                        compat_status,
+                        compat_note,
+                        float(size_mb),
+                        rank_hint,
                         now,
                     ),
                 )
             row = conn.execute("SELECT * FROM loras WHERE id = ?", (lid,)).fetchone()
         return self._row_to_lora(row)
 
-    def list_loras(self, family: str | None = None, category: str | None = None) -> list[dict[str, Any]]:
+    def get_lora(self, id_or_filename: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM loras WHERE id = ? OR filename = ?",
+                (id_or_filename, id_or_filename),
+            ).fetchone()
+        return self._row_to_lora(row) if row else None
+
+    def update_lora_meta(self, lora_id: str, **fields: Any) -> dict[str, Any]:
+        cur = self.get_lora(lora_id)
+        if not cur:
+            raise KeyError(f"LoRA not found: {lora_id}")
+        allowed = {
+            "display_name": str,
+            "family": str,
+            "base_variant": str,
+            "category": str,
+            "trigger_word": str,
+            "recommended_strength": float,
+            "nsfw": lambda v: 1 if v else 0,
+            "favorite": lambda v: 1 if v else 0,
+        }
+        sets: list[str] = []
+        vals: list[Any] = []
+        for k, caster in allowed.items():
+            if k in fields and fields[k] is not None:
+                sets.append(f"{k} = ?")
+                vals.append(caster(fields[k]))
+        if "tags" in fields and fields["tags"] is not None:
+            sets.append("tags_json = ?")
+            vals.append(json.dumps(list(fields["tags"]), ensure_ascii=False))
+        if sets:
+            vals.append(cur["id"])
+            with self._connect() as conn:
+                conn.execute(f"UPDATE loras SET {', '.join(sets)} WHERE id = ?", vals)
+        return self.get_lora(cur["id"])  # type: ignore[return-value]
+
+    def delete_lora(self, lora_id: str) -> dict[str, Any]:
+        cur = self.get_lora(lora_id)
+        if not cur:
+            raise KeyError(f"LoRA not found: {lora_id}")
+        with self._connect() as conn:
+            conn.execute("DELETE FROM loras WHERE id = ?", (cur["id"],))
+        return cur
+
+    def list_loras(
+        self,
+        family: str | None = None,
+        category: str | None = None,
+        favorite_only: bool = False,
+    ) -> list[dict[str, Any]]:
         clauses = []
         params: list[Any] = []
         if family:
@@ -256,9 +364,14 @@ class StudioStore:
         if category:
             clauses.append("category = ?")
             params.append(category)
+        if favorite_only:
+            clauses.append("favorite = 1")
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self._connect() as conn:
-            rows = conn.execute(f"SELECT * FROM loras {where} ORDER BY family, category, filename", params).fetchall()
+            rows = conn.execute(
+                f"SELECT * FROM loras {where} ORDER BY favorite DESC, family, category, filename",
+                params,
+            ).fetchall()
         return [self._row_to_lora(r) for r in rows]
 
     @staticmethod
@@ -299,7 +412,9 @@ class StudioStore:
             "id": r["id"],
             "filename": r["filename"],
             "path": r["path"],
+            "display_name": r["display_name"] or Path(r["filename"]).stem,
             "family": r["family"],
+            "base_variant": r["base_variant"] or "default",
             "category": r["category"],
             "trigger_word": r["trigger_word"],
             "recommended_strength": r["recommended_strength"],
@@ -307,5 +422,12 @@ class StudioStore:
             "sha256": r["sha256"],
             "license": r["license"],
             "nsfw": bool(r["nsfw"]),
+            "favorite": bool(r["favorite"]),
+            "source_url": r["source_url"],
+            "repo": r["repo"],
+            "compat_status": r["compat_status"] or "ok",
+            "compat_note": r["compat_note"] or "",
+            "size_mb": float(r["size_mb"] or 0.0),
+            "rank_hint": r["rank_hint"] or "",
             "created_at": r["created_at"],
         }

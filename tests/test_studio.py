@@ -13,7 +13,11 @@ from pathlib import Path
 from PIL import Image
 
 from krea_image_studio.graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
-from krea_image_studio.lora_lab import export_lora_training_kit
+from krea_image_studio.lora_lab import (
+    audit_lora_safetensors,
+    export_lora_training_kit,
+    parse_lora_url,
+)
 from krea_image_studio.models import ModelStore, inspect_safetensors_header
 from krea_image_studio.postprocess import compile_pixel_art, composite_face_roi, mkl_color_match, slice_character_sheet
 from krea_image_studio.prompts import StyleCatalog, compile_prompt_spec
@@ -306,6 +310,176 @@ class TestServiceWorkerAndCLI(unittest.TestCase):
             self.assertTrue(cands_after[c0["id"]]["promoted"])
             rpc_res = dispatch(svc, "loras.candidates", {})
             self.assertGreaterEqual(len(rpc_res["candidates"]), 10)
+
+
+class TestUniversalLoraEcosystem(unittest.TestCase):
+    def test_url_parsing_and_pickle_blocking(self) -> None:
+        hf_repo = parse_lora_url("https://huggingface.co/krea/krea-2-pixel-art-lora")
+        self.assertEqual(hf_repo["platform"], "huggingface")
+        self.assertEqual(hf_repo["repo"], "krea/krea-2-pixel-art-lora")
+        self.assertIsNone(hf_repo["file"])
+
+        hf_file = parse_lora_url("https://hf-mirror.com/owner/repo/blob/main/sub/style-comfy.safetensors")
+        self.assertEqual(hf_file["platform"], "huggingface")
+        self.assertEqual(hf_file["file"], "sub/style-comfy.safetensors")
+
+        ms_repo = parse_lora_url("https://modelscope.cn/models/OpenMOSS-Team/MOSS-Image-DMD-LoRA")
+        self.assertEqual(ms_repo["platform"], "modelscope")
+        self.assertEqual(ms_repo["repo"], "OpenMOSS-Team/MOSS-Image-DMD-LoRA")
+
+        direct = parse_lora_url("https://slassgear.com/krea-studio/loras/my_style.safetensors")
+        self.assertEqual(direct["platform"], "direct")
+        self.assertEqual(direct["file"], "my_style.safetensors")
+
+        for bad_url in (
+            "https://example.com/malicious.ckpt",
+            "https://example.com/weights.pt",
+            "https://example.com/model.bin",
+            "file:///etc/passwd.safetensors",
+            "https://example.com/not-a-safetensors.zip",
+        ):
+            with self.assertRaises(ValueError):
+                parse_lora_url(bad_url)
+
+    def test_safetensors_compat_audit_and_turbo_auto_routing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            ok_path = _make_dummy_safetensors(
+                t / "krea2_ok.safetensors",
+                ["diffusion_model.blocks.0.attn.qkv.lora_A.weight", "diffusion_model.blocks.0.attn.qkv.lora_B.weight"],
+            )
+            ok_audit = audit_lora_safetensors(ok_path)
+            self.assertEqual(ok_audit["compat_status"], "ok")
+            self.assertEqual(ok_audit["detected_family"], "krea2")
+
+            peft_path = _make_dummy_safetensors(
+                t / "raw_peft.safetensors",
+                ["base_model.model.transformer_blocks.0.attn.lora_A.weight"],
+            )
+            peft_audit = audit_lora_safetensors(peft_path)
+            self.assertEqual(peft_audit["compat_status"], "warning")
+            self.assertIn("base_model.model", peft_audit["compat_note"])
+
+        # Turbo LoRA auto-routes zimage graph to Z-Image-Turbo 8-step CFG 1.0
+        compiled = compile_recipe(
+            {
+                "mode": "concept",
+                "pipeline": "zimage",
+                "prompt": "pixel knight",
+                "loras": [
+                    {
+                        "filename": "zit_pixel_art.safetensors",
+                        "family": "zimage",
+                        "base_variant": "turbo",
+                        "strength": 0.9,
+                        "trigger_word": "pixel art",
+                    }
+                ],
+            }
+        )
+        g = compiled["stages"][0]["graph"]
+        unets = [n for n in g.values() if n["class_type"] == "UNETLoader"]
+        samplers = [n for n in g.values() if n["class_type"] == "KSampler"]
+        self.assertEqual(unets[0]["inputs"]["unet_name"], "z_image_turbo_int8_convrot.safetensors")
+        self.assertEqual(samplers[0]["inputs"]["steps"], 8)
+        self.assertEqual(samplers[0]["inputs"]["cfg"], 1.0)
+
+    def test_registry_fallback_url_install_favorites_and_quick_test(self) -> None:
+        import http.server
+        import socketserver
+        import threading
+
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            serve_dir = t / "http_root"
+            sf_file = _make_dummy_safetensors(
+                serve_dir / "custom_krea2_pixel_comfy.safetensors",
+                ["diffusion_model.blocks.0.attn.lora_A.weight", "diffusion_model.blocks.0.attn.lora_B.weight"],
+                {"trigger_word": "pix_magic"},
+            )
+            with sf_file.open("ab") as f:
+                f.write(b"\x00" * 16_000)
+
+            class QuietHandler(http.server.SimpleHTTPRequestHandler):
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, directory=str(serve_dir), **kwargs)
+
+                def log_message(self, format, *args):
+                    pass
+
+            httpd = socketserver.TCPServer(("127.0.0.1", 0), QuietHandler)
+            port = httpd.server_address[1]
+            th = threading.Thread(target=httpd.serve_forever, daemon=True)
+            th.start()
+            try:
+                svc = StudioService(data_dir=t / "data", models_dir=t / "models", backend="fixture")
+
+                # 1. Remote registry gracefully falls back to bundled slassgear.com seed with 0 pre-installed
+                reg = dispatch(svc, "loras.registry", {"registry_url": "http://127.0.0.1:1/unreachable.json", "refresh": True})
+                self.assertEqual(reg["source_state"], "local_seed_preview")
+                self.assertGreaterEqual(reg["count"], 50)
+                self.assertEqual(reg["installed_count"], 0)
+                self.assertEqual(len(svc.store.list_loras()), 0)
+
+                # 2. Resolve & install from direct HTTP .safetensors URL
+                direct_url = f"http://127.0.0.1:{port}/custom_krea2_pixel_comfy.safetensors"
+                resolved = dispatch(svc, "loras.resolveUrl", {"url": direct_url})
+                self.assertEqual(resolved["platform"], "direct")
+                self.assertEqual(resolved["family"], "krea2")
+
+                inst = dispatch(
+                    svc,
+                    "loras.installFromUrl",
+                    {
+                        "url": direct_url,
+                        "display_name": "Custom Pixel Magic",
+                        "trigger_word": "pix_magic",
+                        "favorite": True,
+                    },
+                )
+                lora = inst["lora"]
+                self.assertEqual(lora["display_name"], "Custom Pixel Magic")
+                self.assertTrue(lora["favorite"])
+                self.assertEqual(lora["compat_status"], "ok")
+                self.assertTrue(Path(lora["path"]).exists())
+
+                # 3. Update metadata & filter favorites
+                upd = dispatch(svc, "loras.updateMeta", {"lora_id": lora["id"], "recommended_strength": 0.95})
+                self.assertAlmostEqual(upd["lora"]["recommended_strength"], 0.95)
+                favs = dispatch(svc, "loras.list", {"favorite_only": True})["loras"]
+                self.assertEqual(len(favs), 1)
+
+                # 4. 1-click Quick A/B Test in fixture mode
+                qt = dispatch(svc, "loras.quickTest", {"lora_id": lora["id"], "seed": 1234})
+                self.assertIn("delta_pct", qt)
+                self.assertTrue(Path(qt["baseline_artifact"]["image_path"]).exists())
+                self.assertTrue(Path(qt["lora_artifact"]["image_path"]).exists())
+
+                # 5. Uninstall (non-destructive cache keep)
+                un = dispatch(svc, "loras.uninstall", {"lora_id": lora["id"], "delete_file": False})
+                self.assertEqual(un["removed"]["id"], lora["id"])
+                self.assertFalse(un["deleted_file"])
+                self.assertEqual(len(svc.store.list_loras()), 0)
+                self.assertTrue(Path(lora["path"]).exists())
+
+                # 6. CLI loras resolve-url check
+                cli_res = subprocess.run(
+                    [
+                        sys.executable, "-m", "krea_image_studio",
+                        "--data-dir", str(t / "data"),
+                        "--models-dir", str(t / "models"),
+                        "--backend", "fixture",
+                        "loras", "resolve-url", direct_url, "--json",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                cli_payload = json.loads(cli_res.stdout)
+                self.assertEqual(cli_payload["filename"], "custom_krea2_pixel_comfy.safetensors")
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
 
 
 if __name__ == "__main__":

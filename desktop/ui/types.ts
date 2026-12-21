@@ -8,6 +8,8 @@ export type StudioTab =
   | 'upscale'
   | 'loras';
 
+export type LoraHubSubtab = 'library' | 'store' | 'url' | 'models';
+
 export interface ProjectSummary {
   id: string;
   name: string;
@@ -44,14 +46,115 @@ export interface ArtifactRecord {
 export interface LoraRecord {
   id: string;
   filename: string;
+  display_name?: string;
   path: string;
   family: string;
+  base_variant?: string;
   category: string;
   trigger_word: string;
   recommended_strength: number;
   tags: string[];
   license: string;
   nsfw: boolean;
+  favorite?: boolean;
+  source_url?: string;
+  repo?: string;
+  compat_status?: 'ok' | 'warning' | 'unknown' | string;
+  compat_note?: string;
+  size_mb?: number;
+  rank_hint?: string;
+}
+
+export interface SelectedLoraEntry {
+  filename: string;
+  display_name?: string;
+  strength: number;
+  trigger_word: string;
+  family: string;
+  base_variant?: string;
+}
+
+export interface RegistryCategory {
+  id: string;
+  label_zh: string;
+  label_en: string;
+}
+
+export interface RegistryLoraItem {
+  id: string;
+  name?: string;
+  name_zh?: string;
+  name_en?: string;
+  filename: string;
+  family: string;
+  base_variant?: string;
+  category: string;
+  source_platform: string;
+  repo: string;
+  file: string;
+  source_url: string;
+  download_url: string;
+  trigger_word: string;
+  recommended_strength: number;
+  license: string;
+  commercial_ok: boolean;
+  nsfw: boolean;
+  stars_hint?: string;
+  size_mb?: number;
+  rank_hint?: string;
+  verified_delta_pct?: number;
+  summary_zh?: string;
+  summary_en?: string;
+  tags?: string[];
+  installed?: boolean;
+  installed_lora_id?: string | null;
+  favorite?: boolean;
+}
+
+export interface LoraRegistryPayload {
+  registry_url: string;
+  provider: string;
+  updated_at?: string;
+  source_state: 'live' | 'cached' | 'cached_offline' | 'local_seed_preview' | 'unavailable' | string;
+  error?: string;
+  categories: RegistryCategory[];
+  count: number;
+  installed_count: number;
+  loras: RegistryLoraItem[];
+}
+
+export interface ResolvedLoraUrl {
+  platform: string;
+  repo: string;
+  revision: string;
+  source_url: string;
+  original_url: string;
+  resolved_via: string;
+  files: string[];
+  selected_file: string;
+  filename: string;
+  display_name: string;
+  family: string;
+  base_variant: string;
+  category: string;
+  trigger_word: string;
+  recommended_strength: number;
+  license: string;
+  commercial_ok: boolean;
+  nsfw: boolean;
+  stars_hint: string;
+  summary: string;
+}
+
+export interface QuickTestResult {
+  lora: LoraRecord;
+  baseline_artifact: ArtifactRecord;
+  lora_artifact: ArtifactRecord;
+  delta_pct: number;
+  effective_shift: boolean;
+  prompt_used: string;
+  seed: number;
+  state?: StudioState;
 }
 
 export interface ModelGroupInfo {

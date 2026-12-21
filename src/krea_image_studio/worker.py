@@ -75,7 +75,76 @@ def dispatch(service: StudioService, method: str, params: dict[str, Any]) -> Any
     if method == "models.downloadGroup":
         return service.models.download_group(params["group_id"], dry_run=bool(params.get("dry_run", False)))
     if method == "loras.list":
-        return {"loras": service.store.list_loras(family=params.get("family"), category=params.get("category"))}
+        return {
+            "loras": service.store.list_loras(
+                family=params.get("family"),
+                category=params.get("category"),
+                favorite_only=bool(params.get("favorite_only", False)),
+            )
+        }
+    if method == "loras.registry":
+        return service.fetch_lora_registry(
+            registry_url=params.get("registry_url") or None,
+            refresh=bool(params.get("refresh", False)),
+        )
+    if method == "loras.resolveUrl":
+        return service.resolve_lora_url(str(params["url"]))
+    if method == "loras.installFromRegistry":
+        res = service.install_lora_from_registry(
+            str(params["registry_id"]),
+            registry_url=params.get("registry_url") or None,
+            favorite=bool(params.get("favorite", False)),
+        )
+        return {
+            **res,
+            "loras": service.store.list_loras(),
+            "registry": service.fetch_lora_registry(registry_url=params.get("registry_url") or None, refresh=False),
+        }
+    if method == "loras.installFromUrl":
+        res = service.install_lora_from_url(
+            str(params["url"]),
+            file=params.get("file") or None,
+            display_name=params.get("display_name") or None,
+            family=params.get("family") or None,
+            base_variant=params.get("base_variant") or None,
+            category=params.get("category") or None,
+            trigger_word=params.get("trigger_word"),
+            recommended_strength=params.get("recommended_strength"),
+            nsfw=params.get("nsfw"),
+            favorite=bool(params.get("favorite", False)),
+        )
+        return {**res, "loras": service.store.list_loras()}
+    if method == "loras.updateMeta":
+        rec = service.update_lora_meta(
+            str(params["lora_id"]),
+            display_name=params.get("display_name"),
+            family=params.get("family"),
+            base_variant=params.get("base_variant"),
+            category=params.get("category"),
+            trigger_word=params.get("trigger_word"),
+            recommended_strength=params.get("recommended_strength"),
+            nsfw=params.get("nsfw"),
+            favorite=params.get("favorite"),
+            tags=params.get("tags"),
+        )
+        return {"lora": rec, "loras": service.store.list_loras()}
+    if method == "loras.uninstall":
+        res = service.uninstall_lora(str(params["lora_id"]), delete_file=bool(params.get("delete_file", False)))
+        return {**res, "loras": service.store.list_loras()}
+    if method == "loras.quickTest":
+        pid = params.get("project_id")
+        if not pid:
+            proj = service.store.get_project("lora-quick-test")
+            if not proj:
+                proj = service.store.create_project("LoRA Quick A/B Test", service.projects_root / "lora-quick-test", project_id="lora-quick-test")
+            pid = proj["id"]
+        res = service.quick_test_lora(
+            pid,
+            str(params["lora_id"]),
+            prompt=params.get("prompt") or None,
+            seed=int(params.get("seed", 4242)),
+        )
+        return {**res, "state": service.get_state(project_id=pid)}
     if method == "loras.candidates":
         return {"candidates": service.list_candidate_loras()}
     if method == "loras.promote":

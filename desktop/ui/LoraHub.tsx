@@ -1,0 +1,1357 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  FlaskConical,
+  Globe,
+  HardDrive,
+  Layers,
+  Link2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
+import type { Lang } from './i18n';
+import {
+  assetUrl,
+  type LoraHubSubtab,
+  type LoraRecord,
+  type LoraRegistryPayload,
+  type QuickTestResult,
+  type RegistryLoraItem,
+  type ResolvedLoraUrl,
+  type StudioState,
+} from './types';
+
+const DEFAULT_REGISTRY_URL = 'https://slassgear.com/krea-studio/loras-registry.json';
+
+const EXAMPLE_URLS = [
+  {
+    label_zh: 'HF 倉庫 (Krea 2)',
+    label_en: 'HF Repo (Krea 2)',
+    url: 'https://huggingface.co/krea/krea-2-pixel-art-lora',
+  },
+  {
+    label_zh: 'HF 檔案 (Z-Image-Turbo)',
+    label_en: 'HF File (Z-Image-Turbo)',
+    url: 'https://huggingface.co/suayptalha/Z-Image-Turbo-Pixel-Art-LoRA/blob/main/pytorch_lora_weights.safetensors',
+  },
+  {
+    label_zh: '魔搭倉庫 (ModelScope)',
+    label_en: 'ModelScope Repo',
+    url: 'https://modelscope.cn/models/OpenMOSS-Team/MOSS-Image-DMD-LoRA',
+  },
+  {
+    label_zh: '直連 .safetensors',
+    label_en: 'Direct .safetensors',
+    url: 'https://slassgear.com/krea-studio/loras/example_style.safetensors',
+  },
+];
+
+interface LoraHubProps {
+  state: StudioState | null;
+  lang: Lang;
+  busy: boolean;
+  initialSubtab?: LoraHubSubtab;
+  onRefreshState: (projectId?: string) => Promise<void>;
+  onUseLora: (lora: LoraRecord) => void;
+  onDownloadGroup: (groupId: string) => Promise<void>;
+  onImportLocalLora: () => Promise<void>;
+}
+
+const FAMILY_LABELS: Record<string, string> = {
+  all: 'All',
+  krea2: 'Krea 2',
+  zimage: 'Z-Image',
+  moss: 'MOSS',
+};
+
+export const LoraHub: React.FC<LoraHubProps> = ({
+  state,
+  lang,
+  busy,
+  initialSubtab = 'library',
+  onRefreshState,
+  onUseLora,
+  onDownloadGroup,
+  onImportLocalLora,
+}) => {
+  const zh = lang === 'zh-CN';
+  const [subtab, setSubtab] = useState<LoraHubSubtab>(initialSubtab);
+  const [localError, setLocalError] = useState('');
+  const [localStatus, setLocalStatus] = useState('');
+
+  // Tab 1: My Library state
+  const [libSearch, setLibSearch] = useState('');
+  const [libFamily, setLibFamily] = useState('all');
+  const [libFavoritesOnly, setLibFavoritesOnly] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<{
+    display_name: string;
+    family: string;
+    base_variant: string;
+    trigger_word: string;
+    recommended_strength: number;
+    nsfw: boolean;
+  } | null>(null);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [quickTest, setQuickTest] = useState<QuickTestResult | null>(null);
+
+  // Tab 2: Online Store (slassgear.com) state
+  const [registryUrl, setRegistryUrl] = useState(DEFAULT_REGISTRY_URL);
+  const [registry, setRegistry] = useState<LoraRegistryPayload | null>(null);
+  const [storeLoading, setStoreLoading] = useState(false);
+  const [storeSearch, setStoreSearch] = useState('');
+  const [storeFamily, setStoreFamily] = useState('all');
+  const [storeCategory, setStoreCategory] = useState('all');
+  const [storeCommercialOnly, setStoreCommercialOnly] = useState(false);
+  const [storeShowNsfw, setStoreShowNsfw] = useState(false);
+  const [installingId, setInstallingId] = useState<string | null>(null);
+
+  // Tab 3: URL Installer state
+  const [urlInput, setUrlInput] = useState('');
+  const [resolving, setResolving] = useState(false);
+  const [resolved, setResolved] = useState<ResolvedLoraUrl | null>(null);
+  const [urlSelectedFile, setUrlSelectedFile] = useState('');
+  const [urlDisplayName, setUrlDisplayName] = useState('');
+  const [urlFamily, setUrlFamily] = useState('krea2');
+  const [urlVariant, setUrlVariant] = useState('default');
+  const [urlCategory, setUrlCategory] = useState('style');
+  const [urlTrigger, setUrlTrigger] = useState('');
+  const [urlStrength, setUrlStrength] = useState(0.9);
+  const [urlNsfw, setUrlNsfw] = useState(false);
+  const [urlFavorite, setUrlFavorite] = useState(true);
+  const [installingUrl, setInstallingUrl] = useState(false);
+  const [installedResult, setInstalledResult] = useState<{
+    lora: LoraRecord;
+    used_source?: string;
+    source?: string;
+    audit?: Record<string, any>;
+  } | null>(null);
+
+  const itemLabel = (item: RegistryLoraItem) =>
+    (zh ? item.name_zh || item.name || item.name_en : item.name_en || item.name || item.name_zh) || item.filename;
+
+  useEffect(() => {
+    setSubtab(initialSubtab);
+  }, [initialSubtab]);
+
+  const loadRegistry = async (refresh = false, customUrl?: string) => {
+    setStoreLoading(true);
+    setLocalError('');
+    try {
+      const explicitUrl = customUrl !== undefined ? customUrl.trim() : registryUrl !== DEFAULT_REGISTRY_URL ? registryUrl.trim() : '';
+      const res = await window.studio.call<LoraRegistryPayload>('loras.registry', {
+        ...(explicitUrl ? { registry_url: explicitUrl } : {}),
+        refresh,
+      });
+      setRegistry(res);
+      if (res.registry_url && customUrl === undefined) {
+        setRegistryUrl(res.registry_url);
+      }
+    } catch (e: any) {
+      setLocalError(String(e?.message || e));
+    } finally {
+      setStoreLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (subtab === 'store' && !registry && !storeLoading) {
+      loadRegistry(false);
+    }
+  }, [subtab]);
+
+  const installedLoras = state?.loras ?? [];
+
+  const filteredLibrary = useMemo(() => {
+    const q = libSearch.trim().toLowerCase();
+    return installedLoras.filter(l => {
+      if (libFavoritesOnly && !l.favorite) return false;
+      if (libFamily !== 'all' && l.family !== libFamily) return false;
+      if (!q) return true;
+      return (
+        (l.display_name || '').toLowerCase().includes(q) ||
+        l.filename.toLowerCase().includes(q) ||
+        (l.trigger_word || '').toLowerCase().includes(q) ||
+        (l.category || '').toLowerCase().includes(q) ||
+        (l.repo || '').toLowerCase().includes(q)
+      );
+    });
+  }, [installedLoras, libSearch, libFamily, libFavoritesOnly]);
+
+  const filteredStore = useMemo(() => {
+    const q = storeSearch.trim().toLowerCase();
+    return (registry?.loras ?? []).filter(item => {
+      if (!storeShowNsfw && item.nsfw) return false;
+      if (storeCommercialOnly && !item.commercial_ok) return false;
+      if (storeFamily !== 'all' && item.family !== storeFamily) return false;
+      if (storeCategory !== 'all' && item.category !== storeCategory) return false;
+      if (!q) return true;
+      return (
+        (item.name || '').toLowerCase().includes(q) ||
+        (item.name_zh || '').toLowerCase().includes(q) ||
+        (item.name_en || '').toLowerCase().includes(q) ||
+        (item.filename || '').toLowerCase().includes(q) ||
+        (item.repo || '').toLowerCase().includes(q) ||
+        (item.category || '').toLowerCase().includes(q) ||
+        (item.trigger_word || '').toLowerCase().includes(q) ||
+        (item.summary_zh || '').toLowerCase().includes(q) ||
+        (item.summary_en || '').toLowerCase().includes(q)
+      );
+    });
+  }, [registry, storeSearch, storeFamily, storeCategory, storeCommercialOnly, storeShowNsfw]);
+
+  const handleToggleFavorite = async (lora: LoraRecord) => {
+    setLocalError('');
+    try {
+      await window.studio.call('loras.updateMeta', {
+        lora_id: lora.id,
+        favorite: !lora.favorite,
+      });
+      await onRefreshState(state?.active_project?.id);
+    } catch (e: any) {
+      setLocalError(String(e?.message || e));
+    }
+  };
+
+  const handleStartEdit = (lora: LoraRecord) => {
+    setEditingId(lora.id);
+    setEditDraft({
+      display_name: lora.display_name || lora.filename.replace(/\.safetensors$/i, ''),
+      family: lora.family || 'krea2',
+      base_variant: lora.base_variant || 'default',
+      trigger_word: lora.trigger_word || '',
+      recommended_strength: lora.recommended_strength ?? 0.85,
+      nsfw: Boolean(lora.nsfw),
+    });
+  };
+
+  const handleSaveEdit = async (loraId: string) => {
+    if (!editDraft) return;
+    setLocalError('');
+    try {
+      await window.studio.call('loras.updateMeta', {
+        lora_id: loraId,
+        ...editDraft,
+      });
+      setEditingId(null);
+      setEditDraft(null);
+      await onRefreshState(state?.active_project?.id);
+      setLocalStatus(zh ? '已更新 LoRA 參數與元資料' : 'Updated LoRA metadata');
+    } catch (e: any) {
+      setLocalError(String(e?.message || e));
+    }
+  };
+
+  const handleUninstall = async (lora: LoraRecord) => {
+    setLocalError('');
+    try {
+      await window.studio.call('loras.uninstall', { lora_id: lora.id, delete_file: false });
+      await onRefreshState(state?.active_project?.id);
+      if (registry) await loadRegistry(false);
+      setLocalStatus(
+        zh
+          ? `已從工作庫移除 ${lora.display_name || lora.filename}（磁碟快取檔保留，不重複下載）`
+          : `Removed ${lora.display_name || lora.filename} from library (cached file kept)`
+      );
+    } catch (e: any) {
+      setLocalError(String(e?.message || e));
+    }
+  };
+
+  const handleQuickTest = async (lora: LoraRecord) => {
+    setTestingId(lora.id);
+    setLocalError('');
+    try {
+      const res = await window.studio.call<QuickTestResult>('loras.quickTest', {
+        lora_id: lora.id,
+        project_id: state?.active_project?.id,
+      });
+      setQuickTest(res);
+      await onRefreshState(state?.active_project?.id);
+      setLocalStatus(
+        zh
+          ? `A/B 快測完成：${lora.display_name || lora.filename} · RGB Delta ${res.delta_pct}%`
+          : `Quick A/B complete: ${lora.display_name || lora.filename} · RGB Delta ${res.delta_pct}%`
+      );
+    } catch (e: any) {
+      setLocalError(String(e?.message || e));
+    } finally {
+      setTestingId(null);
+    }
+  };
+
+  const handleInstallFromStore = async (item: RegistryLoraItem) => {
+    setInstallingId(item.id);
+    setLocalError('');
+    try {
+      const res = await window.studio.call<{ lora: LoraRecord; used_source?: string; source?: string; registry?: LoraRegistryPayload }>(
+        'loras.installFromRegistry',
+        {
+          registry_id: item.id,
+          registry_url: registryUrl.trim() || DEFAULT_REGISTRY_URL,
+        }
+      );
+      if (res.registry) setRegistry(res.registry);
+      await onRefreshState(state?.active_project?.id);
+      const src = res.used_source || res.source || 'mirror';
+      setLocalStatus(
+        zh
+          ? `已安裝 ${itemLabel(item)}（來源：${src}）`
+          : `Installed ${itemLabel(item)} (via ${src})`
+      );
+    } catch (e: any) {
+      setLocalError(String(e?.message || e));
+    } finally {
+      setInstallingId(null);
+    }
+  };
+
+  const handleResolveUrl = async (overrideUrl?: string) => {
+    const target = (overrideUrl ?? urlInput).trim();
+    if (!target) return;
+    setResolving(true);
+    setLocalError('');
+    setInstalledResult(null);
+    try {
+      const res = await window.studio.call<ResolvedLoraUrl>('loras.resolveUrl', { url: target });
+      setResolved(res);
+      setUrlSelectedFile(res.selected_file);
+      setUrlDisplayName(res.display_name);
+      setUrlFamily(res.family || 'krea2');
+      setUrlVariant(res.base_variant || 'default');
+      setUrlCategory(res.category || 'style');
+      setUrlTrigger(res.trigger_word || '');
+      setUrlStrength(res.recommended_strength ?? 0.9);
+      setUrlNsfw(Boolean(res.nsfw));
+      setLocalStatus(
+        zh
+          ? `解析成功（${res.files.length} 個 safetensors 檔，自動識別為 ${res.family}${res.base_variant === 'turbo' ? ' Turbo' : ''}）`
+          : `Resolved (${res.files.length} safetensors file(s), detected ${res.family})`
+      );
+    } catch (e: any) {
+      setResolved(null);
+      setLocalError(String(e?.message || e));
+    } finally {
+      setResolving(false);
+    }
+  };
+
+  const handleInstallFromUrl = async () => {
+    if (!resolved) return;
+    setInstallingUrl(true);
+    setLocalError('');
+    try {
+      const res = await window.studio.call<{ lora: LoraRecord; used_source?: string; source?: string; audit?: Record<string, any> }>(
+        'loras.installFromUrl',
+        {
+          url: resolved.original_url,
+          file: urlSelectedFile || resolved.selected_file,
+          display_name: urlDisplayName.trim() || resolved.display_name,
+          family: urlFamily,
+          base_variant: urlVariant,
+          category: urlCategory,
+          trigger_word: urlTrigger.trim(),
+          recommended_strength: Number(urlStrength) || 0.9,
+          nsfw: urlNsfw,
+          favorite: urlFavorite,
+        }
+      );
+      setInstalledResult(res);
+      await onRefreshState(state?.active_project?.id);
+      setLocalStatus(
+        zh
+          ? `URL LoRA 安裝並相容性檢測完成：${res.lora.display_name || res.lora.filename}`
+          : `Installed & audited LoRA: ${res.lora.display_name || res.lora.filename}`
+      );
+    } catch (e: any) {
+      setLocalError(String(e?.message || e));
+    } finally {
+      setInstallingUrl(false);
+    }
+  };
+
+  const renderCompatBadge = (lora: LoraRecord) => {
+    const st = lora.compat_status || 'ok';
+    if (st === 'warning') {
+      return (
+        <Badge variant="destructive" className="gap-1 text-[10px]" title={lora.compat_note || ''}>
+          <AlertTriangle className="w-3 h-3" /> {zh ? '鍵格式警告' : 'Key Warning'}
+        </Badge>
+      );
+    }
+    if (st === 'unknown') {
+      return (
+        <Badge variant="outline" className="gap-1 text-[10px]" title={lora.compat_note || ''}>
+          ? {zh ? '待驗證' : 'Unverified'}
+        </Badge>
+      );
+    }
+    return (
+      <Badge variant="secondary" className="gap-1 text-[10px]" title={lora.compat_note || ''}>
+        <ShieldCheck className="w-3 h-3" /> {zh ? '鍵相容' : 'ComfyUI OK'}
+      </Badge>
+    );
+  };
+
+  const sourceStateBadge = () => {
+    const s = registry?.source_state;
+    if (s === 'live') {
+      return <Badge variant="default">{zh ? 'Live 即時目錄' : 'Live Feed'}</Badge>;
+    }
+    if (s === 'cached' || s === 'cached_offline') {
+      return <Badge variant="secondary">{zh ? '本地快取目錄' : 'Cached Feed'}</Badge>;
+    }
+    if (s === 'local_seed_preview') {
+      return (
+        <Badge variant="outline" title={registry?.error || ''}>
+          {zh ? '離線預覽目錄（尚未部署遠端）' : 'Offline Seed Preview'}
+        </Badge>
+      );
+    }
+    return <Badge variant="destructive">{zh ? '目錄離線' : 'Unavailable'}</Badge>;
+  };
+
+  return (
+    <main className="flex-1 overflow-y-auto p-6 max-w-6xl mx-auto w-full flex flex-col gap-5" data-testid="lora-model-lab">
+      {/* Top 4-Subtab Hub Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <Button
+            type="button"
+            size="sm"
+            variant={subtab === 'library' ? 'default' : 'outline'}
+            onClick={() => setSubtab('library')}
+            data-testid="lora-subtab-library"
+          >
+            <Layers className="w-3.5 h-3.5" />
+            {zh ? `已安裝 LoRA (${installedLoras.length})` : `My Library (${installedLoras.length})`}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={subtab === 'store' ? 'default' : 'outline'}
+            onClick={() => setSubtab('store')}
+            data-testid="lora-subtab-store"
+          >
+            <Globe className="w-3.5 h-3.5" />
+            {zh
+              ? `slassgear.com 商店${registry ? ` (${registry.count})` : ''}`
+              : `slassgear.com Store${registry ? ` (${registry.count})` : ''}`}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={subtab === 'url' ? 'default' : 'outline'}
+            onClick={() => setSubtab('url')}
+            data-testid="lora-subtab-url"
+          >
+            <Link2 className="w-3.5 h-3.5" />
+            {zh ? 'URL 直接安裝' : 'Install by URL'}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={subtab === 'models' ? 'default' : 'outline'}
+            onClick={() => setSubtab('models')}
+            data-testid="lora-subtab-models"
+          >
+            <HardDrive className="w-3.5 h-3.5" />
+            {zh ? '基模與共享倉' : 'Base Models'}
+          </Button>
+        </div>
+
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Badge variant="outline" className="gap-1">
+            <ShieldCheck className="w-3 h-3" />
+            {zh ? '預設零預裝 · 僅信任 .safetensors' : 'Opt-In Only · .safetensors Verified'}
+          </Badge>
+        </div>
+      </div>
+
+      {(localError || localStatus) && (
+        <Alert variant={localError ? 'destructive' : 'default'} className="py-2">
+          <AlertDescription className="text-xs flex items-center justify-between gap-2">
+            <span>{localError || localStatus}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setLocalError('');
+                setLocalStatus('');
+              }}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* ==================== SUBTAB 1: MY LIBRARY ==================== */}
+      {subtab === 'library' && (
+        <div className="flex flex-col gap-4" data-testid="lora-library-panel">
+          {/* Quick A/B Test Result Card (shown when user runs 1-click Quick A/B Test) */}
+          {quickTest && (
+            <Card size="sm" data-testid="quick-test-result-card">
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <FlaskConical className="w-4 h-4" />
+                    <CardTitle className="text-sm">
+                      {zh ? '⚡ A/B 快測結果' : '⚡ Quick A/B Result'}: {quickTest.lora.display_name || quickTest.lora.filename}
+                    </CardTitle>
+                    <Badge variant={quickTest.effective_shift ? 'default' : 'destructive'}>
+                      RGB Delta {quickTest.delta_pct}% {quickTest.effective_shift ? '✓' : '(Weak/0%)'}
+                    </Badge>
+                    <Badge variant="outline">Seed {quickTest.seed}</Badge>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button type="button" size="xs" onClick={() => onUseLora(quickTest.lora)}>
+                      <Plus className="w-3 h-3" /> {zh ? '載入到工作台' : 'Load to Workbench'}
+                    </Button>
+                    <Button type="button" size="icon-xs" variant="ghost" onClick={() => setQuickTest(null)}>
+                      <X className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="border border-border rounded-lg p-2 bg-muted/30 flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium">{zh ? '基線 (無 LoRA)' : 'Baseline (No LoRA)'}</span>
+                    <Badge variant="secondary" className="text-[10px]">
+                      QA {quickTest.baseline_artifact.qa?.total_score ?? 100}/100
+                    </Badge>
+                  </div>
+                  <img
+                    src={assetUrl(quickTest.baseline_artifact.image_path)}
+                    alt="Baseline"
+                    className="w-full h-56 object-contain rounded bg-background"
+                  />
+                </div>
+                <div className="border border-border rounded-lg p-2 bg-muted/30 flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium">
+                      + {quickTest.lora.display_name || quickTest.lora.filename} (str={quickTest.lora.recommended_strength})
+                    </span>
+                    <Badge variant="secondary" className="text-[10px]">
+                      QA {quickTest.lora_artifact.qa?.total_score ?? 100}/100
+                    </Badge>
+                  </div>
+                  <img
+                    src={assetUrl(quickTest.lora_artifact.image_path)}
+                    alt="With LoRA"
+                    className="w-full h-56 object-contain rounded bg-background"
+                  />
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Filter & Action Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+              <div className="relative flex-1 max-w-xs">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-muted-foreground" />
+                <Input
+                  value={libSearch}
+                  onChange={e => setLibSearch(e.target.value)}
+                  placeholder={zh ? '搜尋名稱、檔名、觸發詞...' : 'Search name, filename, trigger...'}
+                  className="pl-8 h-8 text-xs"
+                />
+              </div>
+              <Button
+                type="button"
+                size="xs"
+                variant={libFavoritesOnly ? 'default' : 'outline'}
+                onClick={() => setLibFavoritesOnly(f => !f)}
+                data-testid="lib-favorites-toggle"
+              >
+                <Star className={`w-3 h-3 ${libFavoritesOnly ? 'fill-current' : ''}`} />
+                {zh ? '僅看收藏' : 'Favorites'}
+              </Button>
+              <div className="flex items-center gap-1">
+                {(['all', 'krea2', 'zimage', 'moss'] as const).map(fam => (
+                  <Button
+                    key={fam}
+                    type="button"
+                    size="xs"
+                    variant={libFamily === fam ? 'secondary' : 'ghost'}
+                    onClick={() => setLibFamily(fam)}
+                  >
+                    {FAMILY_LABELS[fam]}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setSubtab('store')}>
+                <Globe className="w-3.5 h-3.5" /> {zh ? '前往商店挑選' : 'Browse Store'}
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => setSubtab('url')}>
+                <Link2 className="w-3.5 h-3.5" /> {zh ? 'URL 安裝' : 'URL Install'}
+              </Button>
+              <Button type="button" size="sm" onClick={onImportLocalLora} disabled={busy}>
+                <Upload className="w-3.5 h-3.5" /> {zh ? '匯入本地檔' : 'Import File'}
+              </Button>
+            </div>
+          </div>
+
+          {/* Installed LoRA Grid */}
+          {filteredLibrary.length === 0 ? (
+            <Card size="sm">
+              <CardContent className="py-10 flex flex-col items-center text-center gap-3">
+                <Sparkles className="w-7 h-7 text-muted-foreground" />
+                <div className="text-sm font-medium">
+                  {installedLoras.length === 0
+                    ? zh
+                      ? '目前尚未安裝任何社群 LoRA（軟體預設零預裝）'
+                      : 'No community LoRAs installed yet (zero pre-installed by default)'
+                    : zh
+                      ? '沒有符合篩選條件的 LoRA'
+                      : 'No LoRAs match your current filters'}
+                </div>
+                <div className="text-xs text-muted-foreground max-w-md">
+                  {zh
+                    ? '你可以從 slassgear.com 線上目錄一鍵下載 GPU 實測過的畫風，或直接貼上 HuggingFace / 魔搭 / .safetensors 連結安全安裝。'
+                    : 'Browse GPU-verified styles from slassgear.com or paste any HuggingFace / ModelScope / direct .safetensors URL.'}
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <Button type="button" size="sm" onClick={() => setSubtab('store')}>
+                    <Globe className="w-3.5 h-3.5" /> {zh ? '開啟 slassgear.com 商店' : 'Open slassgear.com Store'}
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setSubtab('url')}>
+                    <Link2 className="w-3.5 h-3.5" /> {zh ? '貼上 LoRA URL' : 'Paste LoRA URL'}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {filteredLibrary.map(l => {
+                const isEditing = editingId === l.id && editDraft;
+                return (
+                  <Card key={l.id} size="sm" data-testid={`installed-lora-${l.id}`}>
+                    <CardHeader className="flex-row items-start justify-between gap-2 pb-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleFavorite(l)}
+                            className="text-muted-foreground hover:text-amber-500 transition-colors"
+                            title={zh ? '收藏 / 置頂' : 'Toggle Favorite'}
+                            data-testid={`fav-lora-${l.id}`}
+                          >
+                            <Star className={`w-4 h-4 ${l.favorite ? 'fill-amber-400 text-amber-500' : ''}`} />
+                          </button>
+                          <CardTitle className="text-sm truncate">{l.display_name || l.filename}</CardTitle>
+                          <Badge variant="secondary" className="text-[10px]">
+                            {l.family}
+                          </Badge>
+                          {l.base_variant === 'turbo' && (
+                            <Badge variant="outline" className="text-[10px]">
+                              Turbo
+                            </Badge>
+                          )}
+                          {renderCompatBadge(l)}
+                          {l.nsfw && (
+                            <Badge variant="destructive" className="text-[10px]">
+                              NSFW
+                            </Badge>
+                          )}
+                        </div>
+                        <CardDescription className="text-[11px] font-mono truncate mt-0.5">
+                          {l.filename}
+                          {l.size_mb ? ` · ${l.size_mb} MB` : ''}
+                          {l.rank_hint ? ` · r=${l.rank_hint}` : ''}
+                        </CardDescription>
+                      </div>
+                    </CardHeader>
+
+                    <CardContent className="flex flex-col gap-2.5 text-xs">
+                      {isEditing ? (
+                        <div className="p-2.5 rounded-md bg-muted/50 border border-border flex flex-col gap-2">
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <Label className="text-[11px]">{zh ? '顯示名稱' : 'Display Name'}</Label>
+                              <Input
+                                value={editDraft.display_name}
+                                onChange={e => setEditDraft({ ...editDraft, display_name: e.target.value })}
+                                className="h-7 text-xs mt-0.5"
+                              />
+                            </div>
+                            <div>
+                              <Label className="text-[11px]">{zh ? '推薦強度' : 'Strength'}</Label>
+                              <Input
+                                type="number"
+                                step={0.05}
+                                min={0}
+                                max={2}
+                                value={editDraft.recommended_strength}
+                                onChange={e => setEditDraft({ ...editDraft, recommended_strength: Number(e.target.value) })}
+                                className="h-7 text-xs mt-0.5"
+                              />
+                            </div>
+                            <div>
+                              <Label className="text-[11px]">{zh ? '目標基模' : 'Base Family'}</Label>
+                              <NativeSelect
+                                size="sm"
+                                value={editDraft.family}
+                                onChange={e => setEditDraft({ ...editDraft, family: e.target.value })}
+                                className="w-full mt-0.5"
+                              >
+                                <option value="krea2">Krea 2</option>
+                                <option value="zimage">Z-Image</option>
+                                <option value="moss">MOSS</option>
+                              </NativeSelect>
+                            </div>
+                            <div>
+                              <Label className="text-[11px]">{zh ? '變體' : 'Variant'}</Label>
+                              <NativeSelect
+                                size="sm"
+                                value={editDraft.base_variant}
+                                onChange={e => setEditDraft({ ...editDraft, base_variant: e.target.value })}
+                                className="w-full mt-0.5"
+                              >
+                                <option value="default">default</option>
+                                <option value="turbo">turbo (Z-Image-Turbo 8-step)</option>
+                                <option value="raw">raw</option>
+                              </NativeSelect>
+                            </div>
+                          </div>
+                          <div>
+                            <Label className="text-[11px]">{zh ? '觸發詞 (自動注入)' : 'Trigger Word (Auto-injected)'}</Label>
+                            <Input
+                              value={editDraft.trigger_word}
+                              onChange={e => setEditDraft({ ...editDraft, trigger_word: e.target.value })}
+                              placeholder={zh ? '留空表示無須觸發詞' : 'Leave blank if none'}
+                              className="h-7 text-xs mt-0.5"
+                            />
+                          </div>
+                          <div className="flex items-center justify-between pt-1">
+                            <label className="flex items-center gap-1.5 text-[11px] text-destructive">
+                              <input
+                                type="checkbox"
+                                checked={editDraft.nsfw}
+                                onChange={e => setEditDraft({ ...editDraft, nsfw: e.target.checked })}
+                              />
+                              NSFW
+                            </label>
+                            <div className="flex items-center gap-1.5">
+                              <Button type="button" size="xs" variant="ghost" onClick={() => setEditingId(null)}>
+                                {zh ? '取消' : 'Cancel'}
+                              </Button>
+                              <Button type="button" size="xs" onClick={() => handleSaveEdit(l.id)}>
+                                {zh ? '儲存' : 'Save'}
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <span>{l.category}</span>
+                            <span>·</span>
+                            <span>str={l.recommended_strength}</span>
+                            <span>·</span>
+                            <span>{l.license}</span>
+                            {l.trigger_word && (
+                              <Badge variant="outline" className="font-mono text-[10px]">
+                                trigger: {l.trigger_word}
+                              </Badge>
+                            )}
+                          </div>
+                          {l.compat_status === 'warning' && l.compat_note && (
+                            <div className="text-[11px] text-destructive bg-destructive/10 rounded px-2 py-1">
+                              {l.compat_note}
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between gap-2 pt-1 border-t border-border">
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                type="button"
+                                size="xs"
+                                onClick={() => onUseLora(l)}
+                                data-testid={`use-lora-${l.id}`}
+                              >
+                                <Plus className="w-3 h-3" /> {zh ? '載入到工作台' : 'Use in Workbench'}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="outline"
+                                disabled={testingId === l.id || busy}
+                                onClick={() => handleQuickTest(l)}
+                                data-testid={`quick-test-${l.id}`}
+                              >
+                                <FlaskConical className="w-3 h-3" />
+                                {testingId === l.id
+                                  ? zh
+                                    ? '測試中...'
+                                    : 'Testing...'
+                                  : zh
+                                    ? 'A/B 快測'
+                                    : 'Quick A/B'}
+                              </Button>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Button type="button" size="icon-xs" variant="ghost" onClick={() => handleStartEdit(l)} title={zh ? '編輯元資料' : 'Edit Metadata'}>
+                                <Pencil className="w-3.5 h-3.5" />
+                              </Button>
+                              <Button type="button" size="icon-xs" variant="ghost" onClick={() => handleUninstall(l)} title={zh ? '從工作庫移除' : 'Remove from Library'}>
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==================== SUBTAB 2: SLASSGEAR.COM STORE ==================== */}
+      {subtab === 'store' && (
+        <div className="flex flex-col gap-4" data-testid="lora-store-panel">
+          {/* Registry URL & Status Card */}
+          <Card size="sm">
+            <CardContent className="pt-3 flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Globe className="w-4 h-4" />
+                  <span className="text-sm font-semibold">
+                    {zh ? '線上 LoRA 精選商店' : 'Online Curated LoRA Store'}
+                  </span>
+                  {registry && sourceStateBadge()}
+                  {registry && (
+                    <span className="text-xs text-muted-foreground">
+                      {zh
+                        ? `共 ${registry.count} 款 GPU 實測 LoRA · 已安裝 ${registry.installed_count}`
+                        : `${registry.count} GPU-verified LoRAs · ${registry.installed_count} installed`}
+                    </span>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={storeLoading}
+                  onClick={() => loadRegistry(true)}
+                  data-testid="refresh-store-btn"
+                >
+                  <RefreshCw className={`w-3 h-3 ${storeLoading ? 'animate-spin' : ''}`} />
+                  {zh ? '重新整理目錄' : 'Refresh Feed'}
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Label className="text-xs text-muted-foreground shrink-0">Registry URL</Label>
+                <Input
+                  value={registryUrl}
+                  onChange={e => setRegistryUrl(e.target.value)}
+                  className="h-8 text-xs font-mono flex-1 min-w-[260px]"
+                  data-testid="registry-url-input"
+                />
+                <Button type="button" size="xs" variant="secondary" disabled={storeLoading} onClick={() => loadRegistry(true, registryUrl)}>
+                  {zh ? '載入來源' : 'Load Feed'}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Store Filters */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[200px] max-w-xs">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-muted-foreground" />
+              <Input
+                value={storeSearch}
+                onChange={e => setStoreSearch(e.target.value)}
+                placeholder={zh ? '搜尋畫風、像素、畫師、觸發詞...' : 'Search style, pixel, artist, trigger...'}
+                className="pl-8 h-8 text-xs"
+                data-testid="store-search-input"
+              />
+            </div>
+
+            <div className="flex items-center gap-1">
+              {(['all', 'krea2', 'zimage', 'moss'] as const).map(fam => (
+                <Button
+                  key={fam}
+                  type="button"
+                  size="xs"
+                  variant={storeFamily === fam ? 'secondary' : 'ghost'}
+                  onClick={() => setStoreFamily(fam)}
+                >
+                  {FAMILY_LABELS[fam]}
+                </Button>
+              ))}
+            </div>
+
+            <NativeSelect
+              size="sm"
+              value={storeCategory}
+              onChange={e => setStoreCategory(e.target.value)}
+              className="w-36"
+            >
+              <option value="all">{zh ? '全部分類' : 'All Categories'}</option>
+              {(registry?.categories ?? []).map(cat => (
+                <option key={cat.id} value={cat.id}>
+                  {zh ? cat.label_zh : cat.label_en}
+                </option>
+              ))}
+            </NativeSelect>
+
+            <label className="flex items-center gap-1.5 text-xs px-2">
+              <input
+                type="checkbox"
+                checked={storeCommercialOnly}
+                onChange={e => setStoreCommercialOnly(e.target.checked)}
+                className="accent-primary"
+              />
+              <span>{zh ? '僅看商用友好' : 'Commercial OK'}</span>
+            </label>
+
+            <label className="flex items-center gap-1.5 text-xs text-destructive px-2">
+              <input
+                type="checkbox"
+                checked={storeShowNsfw}
+                onChange={e => setStoreShowNsfw(e.target.checked)}
+                data-testid="store-nsfw-toggle"
+                className="accent-destructive"
+              />
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span>{zh ? '顯示成人/色氣向' : 'Show NSFW'}</span>
+            </label>
+          </div>
+
+          {/* Store Grid */}
+          {storeLoading && !registry ? (
+            <div className="py-12 text-center text-xs text-muted-foreground">
+              {zh ? '正在載入 slassgear.com LoRA 目錄...' : 'Loading slassgear.com LoRA catalog...'}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {filteredStore.map(item => {
+                const installedObj = installedLoras.find(x => x.filename === item.filename);
+                return (
+                  <Card key={item.id} size="sm" className="flex flex-col justify-between" data-testid={`store-card-${item.id}`}>
+                    <CardHeader className="pb-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <CardTitle className="text-sm leading-snug">{itemLabel(item)}</CardTitle>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Badge variant="secondary" className="text-[10px]">
+                            {item.family}
+                          </Badge>
+                          {item.base_variant === 'turbo' && (
+                            <Badge variant="outline" className="text-[10px]">
+                              Turbo
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                        {typeof item.verified_delta_pct === 'number' && (
+                          <Badge variant="outline" className="text-[10px]">
+                            Δ {item.verified_delta_pct}%
+                          </Badge>
+                        )}
+                        <Badge variant={item.commercial_ok ? 'outline' : 'secondary'} className="text-[10px]">
+                          {item.license}
+                        </Badge>
+                        {item.size_mb && <span className="text-[10px] text-muted-foreground">{item.size_mb} MB</span>}
+                        {item.nsfw && (
+                          <Badge variant="destructive" className="text-[10px]">
+                            NSFW
+                          </Badge>
+                        )}
+                      </div>
+                    </CardHeader>
+
+                    <CardContent className="flex flex-col gap-2 text-xs flex-1 justify-between">
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] text-muted-foreground leading-relaxed">
+                          {zh ? item.summary_zh || item.summary_en : item.summary_en || item.summary_zh}
+                        </p>
+                        {item.trigger_word && (
+                          <div className="text-[11px] font-mono bg-muted/60 rounded px-1.5 py-0.5 truncate" title={item.trigger_word}>
+                            trigger: {item.trigger_word}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-border mt-1">
+                        <button
+                          type="button"
+                          onClick={() => window.studio.openExternal(item.source_url)}
+                          className="text-[11px] text-muted-foreground hover:text-foreground inline-flex items-center gap-1 truncate"
+                        >
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{item.repo}</span>
+                        </button>
+
+                        {installedObj ? (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="secondary"
+                            onClick={() => onUseLora(installedObj)}
+                            className="shrink-0"
+                          >
+                            <CheckCircle2 className="w-3 h-3" /> {zh ? '已安裝 · 使用' : 'Installed · Use'}
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="xs"
+                            disabled={installingId === item.id || busy}
+                            onClick={() => handleInstallFromStore(item)}
+                            data-testid={`store-install-${item.id}`}
+                            className="shrink-0"
+                          >
+                            <Download className="w-3 h-3" />
+                            {installingId === item.id
+                              ? zh
+                                ? '安裝中...'
+                                : 'Installing...'
+                              : zh
+                                ? '下載安裝'
+                                : 'Install'}
+                          </Button>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==================== SUBTAB 3: URL DIRECT INSTALLER ==================== */}
+      {subtab === 'url' && (
+        <div className="flex flex-col gap-4 max-w-3xl" data-testid="lora-url-panel">
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle className="text-sm">
+                {zh ? '步驟 1：貼上 LoRA 連結並自動解析' : 'Step 1: Paste LoRA URL to Inspect'}
+              </CardTitle>
+              <CardDescription className="text-xs">
+                {zh
+                  ? '支援 HuggingFace 倉庫/檔案連結、hf-mirror、ModelScope 魔搭、或任意直連 .safetensors HTTPS 連結。自動拦截 .ckpt/.pt/.bin 等不安全格式，並優先經國內鏡像下載。'
+                  : 'Supports HuggingFace repo/file URLs, hf-mirror, ModelScope, or direct .safetensors HTTPS links. Blocks unsafe pickle formats (.ckpt/.pt/.bin) and uses China mirrors first with HF fallback.'}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <Input
+                  value={urlInput}
+                  onChange={e => setUrlInput(e.target.value)}
+                  placeholder="https://huggingface.co/owner/repo 或 https://.../style.safetensors"
+                  className="font-mono text-xs flex-1"
+                  data-testid="lora-url-input"
+                  onKeyDown={e => e.key === 'Enter' && handleResolveUrl()}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={resolving || !urlInput.trim()}
+                  onClick={() => handleResolveUrl()}
+                  data-testid="resolve-url-btn"
+                >
+                  {resolving ? (zh ? '解析中...' : 'Resolving...') : zh ? '解析連結' : 'Resolve URL'}
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="text-muted-foreground">{zh ? '範例格式：' : 'Examples:'}</span>
+                {EXAMPLE_URLS.map(ex => (
+                  <Button
+                    key={ex.url}
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => setUrlInput(ex.url)}
+                  >
+                    {zh ? ex.label_zh : ex.label_en}
+                  </Button>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          {resolved && (
+            <Card size="sm" data-testid="resolved-url-card">
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <CardTitle className="text-sm">
+                    {zh ? '步驟 2：確認權重檔與自動偵測參數' : 'Step 2: Confirm Weight File & Auto-Detected Params'}
+                  </CardTitle>
+                  <div className="flex items-center gap-1.5">
+                    <Badge variant="outline">{resolved.platform}</Badge>
+                    {resolved.stars_hint && <Badge variant="secondary">{resolved.stars_hint}</Badge>}
+                    <Badge variant={resolved.commercial_ok ? 'outline' : 'secondary'}>{resolved.license}</Badge>
+                  </div>
+                </div>
+                <CardDescription className="text-xs font-mono truncate">
+                  {resolved.repo} · via {resolved.resolved_via}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3 text-xs">
+                <div>
+                  <Label className="text-xs">{zh ? '選擇 .safetensors 檔案（已優先排序 comfy 版）' : 'Select .safetensors file (ComfyUI variants prioritized)'}</Label>
+                  <NativeSelect
+                    size="sm"
+                    value={urlSelectedFile}
+                    onChange={e => setUrlSelectedFile(e.target.value)}
+                    className="w-full mt-1 font-mono"
+                    data-testid="url-file-select"
+                  >
+                    {resolved.files.map(f => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs">{zh ? '顯示名稱' : 'Display Name'}</Label>
+                    <Input value={urlDisplayName} onChange={e => setUrlDisplayName(e.target.value)} className="h-8 text-xs mt-1" />
+                  </div>
+                  <div>
+                    <Label className="text-xs">{zh ? '分類' : 'Category'}</Label>
+                    <NativeSelect size="sm" value={urlCategory} onChange={e => setUrlCategory(e.target.value)} className="w-full mt-1">
+                      <option value="style">style</option>
+                      <option value="pixel">pixel</option>
+                      <option value="realistic">realistic</option>
+                      <option value="anime">anime</option>
+                      <option value="character">character</option>
+                      <option value="sensual">sensual</option>
+                      <option value="speed">speed</option>
+                    </NativeSelect>
+                  </div>
+                  <div>
+                    <Label className="text-xs">{zh ? '目標基模 (Family)' : 'Target Base Family'}</Label>
+                    <NativeSelect size="sm" value={urlFamily} onChange={e => setUrlFamily(e.target.value)} className="w-full mt-1">
+                      <option value="krea2">Krea 2</option>
+                      <option value="zimage">Z-Image</option>
+                      <option value="moss">MOSS</option>
+                    </NativeSelect>
+                  </div>
+                  <div>
+                    <Label className="text-xs">{zh ? '基模變體 (Variant)' : 'Base Variant'}</Label>
+                    <NativeSelect size="sm" value={urlVariant} onChange={e => setUrlVariant(e.target.value)} className="w-full mt-1">
+                      <option value="default">default</option>
+                      <option value="turbo">turbo (自動切 Z-Image-Turbo 8 步)</option>
+                      <option value="raw">raw</option>
+                    </NativeSelect>
+                  </div>
+                  <div>
+                    <Label className="text-xs">{zh ? '觸發詞 (可留空)' : 'Trigger Word (Optional)'}</Label>
+                    <Input value={urlTrigger} onChange={e => setUrlTrigger(e.target.value)} className="h-8 text-xs mt-1" />
+                  </div>
+                  <div>
+                    <Label className="text-xs">{zh ? '推薦強度' : 'Recommended Strength'}</Label>
+                    <Input
+                      type="number"
+                      step={0.05}
+                      min={0}
+                      max={2}
+                      value={urlStrength}
+                      onChange={e => setUrlStrength(Number(e.target.value))}
+                      className="h-8 text-xs mt-1"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border">
+                  <div className="flex items-center gap-4">
+                    <label className="flex items-center gap-1.5">
+                      <input type="checkbox" checked={urlFavorite} onChange={e => setUrlFavorite(e.target.checked)} className="accent-primary" />
+                      <span>{zh ? '安裝後加入 ⭐ 收藏' : 'Add to ⭐ Favorites'}</span>
+                    </label>
+                    <label className="flex items-center gap-1.5 text-destructive">
+                      <input type="checkbox" checked={urlNsfw} onChange={e => setUrlNsfw(e.target.checked)} className="accent-destructive" />
+                      <span>NSFW</span>
+                    </label>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={installingUrl || busy}
+                    onClick={handleInstallFromUrl}
+                    data-testid="install-url-btn"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {installingUrl
+                      ? zh
+                        ? '正在下載並驗證 safetensors...'
+                        : 'Downloading & auditing...'
+                      : zh
+                        ? '安全下載並安裝'
+                        : 'Download & Install Safely'}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {installedResult && (
+            <Card size="sm" data-testid="url-installed-card">
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <CardTitle className="text-sm flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" />
+                    {zh ? '安裝並驗證完成' : 'Installed & Audited'}: {installedResult.lora.display_name || installedResult.lora.filename}
+                  </CardTitle>
+                  {renderCompatBadge(installedResult.lora)}
+                </div>
+                <CardDescription className="text-xs">
+                  {zh ? '下載來源：' : 'Source: '}
+                  <span className="font-mono">{installedResult.used_source || installedResult.source || 'mirror'}</span> · {installedResult.lora.compat_note}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex items-center gap-2">
+                <Button type="button" size="sm" onClick={() => onUseLora(installedResult.lora)}>
+                  <Plus className="w-3.5 h-3.5" /> {zh ? '立即載入到工作台' : 'Load to Workbench'}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setSubtab('library');
+                    handleQuickTest(installedResult.lora);
+                  }}
+                >
+                  <FlaskConical className="w-3.5 h-3.5" /> {zh ? '立即執行 A/B 快測' : 'Run Quick A/B Test'}
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {/* ==================== SUBTAB 4: BASE MODELS & SHARED STORE ==================== */}
+      {subtab === 'models' && (
+        <div className="flex flex-col gap-5" data-testid="lora-models-panel">
+          <Card size="sm">
+            <CardHeader className="flex-row items-center justify-between gap-4">
+              <div>
+                <CardTitle>{zh ? '4 層共享模型倉 & 12GB VRAM 防護' : '4-Layer Shared Model Store & 12GB VRAM Profile'}</CardTitle>
+                <CardDescription>
+                  {zh
+                    ? `主目錄：${state?.models.primary_dir ?? '~/Models/shared'} · 國內鏡像優先：${(state?.models.mirrors ?? []).join(' → ')}`
+                    : `Primary: ${state?.models.primary_dir ?? '~/Models/shared'} · China Mirrors: ${(state?.models.mirrors ?? []).join(' -> ')}`}
+                </CardDescription>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline">
+                  GPU: {state?.models.hardware.gpu_name || 'N/A'}
+                  {state?.models.hardware.vram_mib ? ` (${state.models.hardware.vram_mib} MiB)` : ''}
+                </Badge>
+                <Badge variant="outline">RAM: {state?.models.hardware.ram_gib ?? 0} GiB</Badge>
+              </div>
+            </CardHeader>
+          </Card>
+
+          <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {state?.models.groups.map(grp => (
+              <Card key={grp.id} size="sm">
+                <CardHeader className="flex-row items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <CardTitle className="text-sm">{zh ? grp.label_zh : grp.label}</CardTitle>
+                      {grp.nsfw && <Badge variant="destructive">NSFW Opt-In</Badge>}
+                      {grp.reused_count > 0 && (
+                        <Badge variant="secondary">
+                          {zh ? `已複用 ${grp.reused_count} 檔` : `Reused ${grp.reused_count}`}
+                        </Badge>
+                      )}
+                    </div>
+                    <CardDescription>
+                      {grp.installed_count}/{grp.total_count} · {(grp.total_bytes / 1e9).toFixed(1)} GB
+                    </CardDescription>
+                  </div>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant={grp.ready ? 'secondary' : 'default'}
+                    disabled={busy}
+                    onClick={() => onDownloadGroup(grp.id)}
+                  >
+                    {grp.ready ? (zh ? '已就緒' : 'Ready') : zh ? '補齊缺項' : 'Sync Group'}
+                  </Button>
+                </CardHeader>
+                <CardContent className="space-y-1">
+                  {grp.models.map(m => (
+                    <div key={m.id} className="flex items-center justify-between text-xs px-2 py-1 rounded bg-muted/60">
+                      <span className="truncate font-mono text-[11px]">{m.filename}</span>
+                      <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                        <Badge variant={m.commercial_ok ? 'outline' : 'secondary'} className="text-[10px]">
+                          {m.license}
+                        </Badge>
+                        <span className={m.present ? 'text-foreground font-bold' : 'text-muted-foreground'}>
+                          {m.present ? '✓' : '○'}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            ))}
+          </section>
+
+          {(state?.models.not_found_on_hf ?? []).length > 0 && (
+            <Card size="sm">
+              <CardHeader>
+                <CardTitle>{zh ? '影片中未在 HuggingFace 找到的第三方網盤權重（已標記）' : 'Video 3rd-Party Weights Not Found on HuggingFace'}</CardTitle>
+                <CardDescription>
+                  {zh
+                    ? '為確保安全僅信任 HuggingFace / 國內鏡像來源；下列網盤專有檔已明確標記為 not_found_on_hf 並提供可信替代方案'
+                    : 'Marked as not_found_on_hf with trusted open-source alternatives (or import manually as verified .safetensors)'}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-1.5">
+                {state?.models.not_found_on_hf?.map(item => (
+                  <div key={item.name} className="flex flex-wrap items-center justify-between gap-2 text-xs px-2.5 py-1.5 rounded bg-muted/40 border border-border">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline">{item.video_ref}</Badge>
+                      <span className="font-mono">{item.name}</span>
+                      <Badge variant="secondary">not_found_on_hf</Badge>
+                    </div>
+                    <span className="text-[11px] text-muted-foreground">→ {item.alternative}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+    </main>
+  );
+};

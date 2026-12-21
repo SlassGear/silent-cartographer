@@ -893,10 +893,16 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
                 checkpoint=recipe.get("checkpoint"),
             ))
         elif pipeline == "zimage":
+            wants_turbo = any(str(l.get("base_variant", "")).lower() == "turbo" for l in loras)
+            ckpt = recipe.get("checkpoint") or ("z_image_turbo_int8_convrot.safetensors" if wants_turbo else None)
+            is_turbo = bool(ckpt and "turbo" in ckpt.lower())
             stages.append(_build_zimage_t2i_stage(
                 p_zh, neg_zh, width, height, seed,
-                steps=int(recipe.get("steps", 25)), cfg=float(recipe.get("cfg", 4.0)),
-                loras=loras, fast_8step=bool(recipe.get("fast_8step", False)), checkpoint=recipe.get("checkpoint"),
+                steps=int(recipe.get("steps", 8 if is_turbo else 25)),
+                cfg=float(recipe.get("cfg", 1.0 if is_turbo else 4.0)),
+                loras=loras,
+                fast_8step=False if is_turbo else bool(recipe.get("fast_8step", False)),
+                checkpoint=ckpt,
             ))
         elif pipeline == "moss+krea2":
             stages.append(_build_moss_t2i_stage(

@@ -1,16 +1,55 @@
 import { test, expect, _electron as electron } from '@playwright/test';
 import { mkdtempSync, rmSync } from 'node:fs';
+import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode chaining, mask inpaint, pixel art, 4K compare, and LoRA/Model Lab', async () => {
+function makeSyntheticSafetensorsBuffer() {
+  const headerObj = {
+    __metadata__: { trigger_word: 'demo_pixel_style' },
+    'diffusion_model.blocks.0.attn.qkv.lora_A.weight': {
+      dtype: 'F16',
+      shape: [16, 32],
+      data_offsets: [0, 1024],
+    },
+    'diffusion_model.blocks.0.attn.qkv.lora_B.weight': {
+      dtype: 'F16',
+      shape: [32, 16],
+      data_offsets: [1024, 2048],
+    },
+  };
+  const headerBytes = Buffer.from(JSON.stringify(headerObj), 'utf-8');
+  const lenBuf = Buffer.alloc(8);
+  lenBuf.writeBigUInt64LE(BigInt(headerBytes.length), 0);
+  const tensorBuf = Buffer.alloc(2048, 0);
+  return Buffer.concat([lenBuf, headerBytes, tensorBuf]);
+}
+
+test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode chaining, mask inpaint, pixel art, 4K compare, and LoRA Hub', async () => {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'krea-studio-e2e-'));
+  const modelsDir = mkdtempSync(path.join(tmpdir(), 'krea-studio-models-e2e-'));
+
+  const sfBytes = makeSyntheticSafetensorsBuffer();
+  const server = http.createServer((req, res) => {
+    if (req.url && req.url.endsWith('.safetensors')) {
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': sfBytes.length });
+      res.end(sfBytes);
+      return;
+    }
+    res.writeHead(404);
+    res.end('Not found');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
   const app = await electron.launch({
     args: [path.resolve('main.cjs')],
     env: {
       ...process.env,
       KREA_STUDIO_TEST_BACKEND: 'fixture',
       KREA_STUDIO_DATA_DIR: dataDir,
+      KREA_STUDIO_MODELS_DIR: modelsDir,
+      KREA_STUDIO_LORA_REGISTRY_URL: `http://127.0.0.1:${port}/offline-fallback-trigger.json`,
     },
   });
 
@@ -65,15 +104,65 @@ test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode c
     await page.getByTestId('generate-btn').click();
     await expect(page.getByTestId('stage-preview-img')).toBeVisible({ timeout: 15000 });
 
-    // 7. Inspect LoRA & Model Lab (7 model groups + hardware info) and toggle language + ComfyUI mode
+    // 7. Inspect 4-Subtab LoRA Hub: slassgear.com Store, URL Installer (+ security check), My Library (⭐ + Quick A/B), Base Models
     await page.getByTestId('tab-loras').click();
     await expect(page.getByTestId('lora-model-lab')).toBeVisible();
+
+    const capDir = process.env.KREA_STUDIO_CAPTURE_DIR;
+    const snap = async name => {
+      if (capDir) await page.screenshot({ path: path.join(capDir, `${name}.png`), fullPage: false });
+    };
+
+    // 7a. slassgear.com Store (graceful seed fallback with 60 entries, opt-in NSFW off by default)
+    await page.getByTestId('lora-subtab-store').click();
+    await expect(page.getByTestId('lora-store-panel')).toBeVisible();
+    const firstStoreCard = page.locator('[data-testid^="store-card-"]').first();
+    await expect(firstStoreCard).toBeVisible({ timeout: 10000 });
+    await snap('01_lora_store');
+    await page.getByTestId('store-search-input').fill('Pixel');
+    await expect(page.locator('[data-testid^="store-card-"]').first()).toBeVisible();
+
+    // 7b. URL Direct Installer: block unsafe .ckpt first, then resolve & install safe .safetensors
+    await page.getByTestId('lora-subtab-url').click();
+    await expect(page.getByTestId('lora-url-panel')).toBeVisible();
+    await page.getByTestId('lora-url-input').fill('https://example.com/bad_pickle.ckpt');
+    await page.getByTestId('resolve-url-btn').click();
+    await expect(page.getByTestId('lora-model-lab')).toContainText('safetensors');
+
+    const safeUrl = `http://127.0.0.1:${port}/demo_krea2_pixel_comfy.safetensors`;
+    await page.getByTestId('lora-url-input').fill(safeUrl);
+    await page.getByTestId('resolve-url-btn').click();
+    await expect(page.getByTestId('resolved-url-card')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('install-url-btn').click();
+    await expect(page.getByTestId('url-installed-card')).toBeVisible({ timeout: 10000 });
+    await snap('02_lora_url_installer');
+
+    // 7c. My Library: verify installed LoRA, run 1-click Quick A/B Test, and load into Workbench
+    await page.getByTestId('lora-subtab-library').click();
+    const installedCard = page.locator('[data-testid^="installed-lora-"]').first();
+    await expect(installedCard).toBeVisible();
+    await page.locator('[data-testid^="quick-test-"]').first().click();
+    await expect(page.getByTestId('quick-test-result-card')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('quick-test-result-card')).toContainText('RGB Delta');
+    await snap('03_lora_library_quick_ab');
+
+    // Load LoRA straight into Workbench Concept tab and confirm Smart LoRA Stack (1/5)
+    await page.locator('[data-testid^="use-lora-"]').first().click();
+    await expect(page.getByTestId('lora-stack-section')).toContainText('LoRA Stack (1/5)');
+    await snap('04_workbench_smart_stack');
+
+    // 7d. Base Models tab + Language + ComfyUI mode toggles
+    await page.getByTestId('tab-loras').click();
+    await page.getByTestId('lora-subtab-models').click();
+    await expect(page.getByTestId('lora-models-panel')).toBeVisible();
     await page.getByTestId('lang-toggle').click();
     await expect(page.getByTestId('tab-concept')).toContainText('Concept & T2I');
     await page.getByTestId('comfy-mode-toggle').click();
     await expect(page.getByTestId('comfy-mode-toggle')).toContainText('Native ComfyUI');
   } finally {
     await app.close();
+    server.close();
     rmSync(dataDir, { recursive: true, force: true });
+    rmSync(modelsDir, { recursive: true, force: true });
   }
 });

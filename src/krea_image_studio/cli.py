@@ -156,6 +156,43 @@ def build_parser() -> argparse.ArgumentParser:
     p_lp.add_argument("--ids", required=True, help="Comma-separated candidate IDs (or 'all')")
     p_lp.add_argument("--no-download", action="store_true")
     p_lp.add_argument("--json", action="store_true", dest="as_json")
+    p_lr = lo_sub.add_parser("registry", help="Browse remote slassgear.com LoRA registry (zero pre-installed)")
+    p_lr.add_argument("--url", default=None, help="Override registry JSON URL (defaults to slassgear.com)")
+    p_lr.add_argument("--refresh", action="store_true")
+    p_lr.add_argument("--json", action="store_true", dest="as_json")
+    p_lres = lo_sub.add_parser("resolve-url", help="Inspect a HuggingFace/ModelScope/direct LoRA URL without downloading")
+    p_lres.add_argument("url")
+    p_lres.add_argument("--json", action="store_true", dest="as_json")
+    p_liu = lo_sub.add_parser("install-url", help="Download, safetensors-audit, and install any LoRA directly by URL")
+    p_liu.add_argument("url")
+    p_liu.add_argument("--file", default=None)
+    p_liu.add_argument("--name", default=None)
+    p_liu.add_argument("--family", choices=["krea2", "moss", "zimage"], default=None)
+    p_liu.add_argument("--variant", choices=["default", "turbo", "raw"], default=None)
+    p_liu.add_argument("--category", default=None)
+    p_liu.add_argument("--trigger", default=None)
+    p_liu.add_argument("--strength", type=float, default=None)
+    p_liu.add_argument("--nsfw", action="store_true", default=None)
+    p_liu.add_argument("--favorite", action="store_true")
+    p_liu.add_argument("--json", action="store_true", dest="as_json")
+    p_lir = lo_sub.add_parser("install-registry", help="Install a LoRA by ID from the slassgear.com remote registry")
+    p_lir.add_argument("registry_id")
+    p_lir.add_argument("--url", default=None)
+    p_lir.add_argument("--favorite", action="store_true")
+    p_lir.add_argument("--json", action="store_true", dest="as_json")
+    p_lf = lo_sub.add_parser("favorite", help="Star or unstar an installed LoRA")
+    p_lf.add_argument("lora_id")
+    p_lf.add_argument("--off", action="store_true")
+    p_lf.add_argument("--json", action="store_true", dest="as_json")
+    p_lu = lo_sub.add_parser("uninstall", help="Remove a LoRA from the studio library (optionally delete weight file)")
+    p_lu.add_argument("lora_id")
+    p_lu.add_argument("--delete-file", action="store_true")
+    p_lu.add_argument("--json", action="store_true", dest="as_json")
+    p_lqt = lo_sub.add_parser("quick-test", help="Run a 1-click same-seed Baseline vs LoRA A/B test")
+    p_lqt.add_argument("lora_id")
+    p_lqt.add_argument("--prompt", default=None)
+    p_lqt.add_argument("--seed", type=int, default=4242)
+    p_lqt.add_argument("--json", action="store_true", dest="as_json")
 
     # compile (dry-run)
     p_comp = sub.add_parser("compile", help="Dry-run compile prompt + ComfyUI graph and report conflicts")
@@ -269,6 +306,37 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 ids = [x.strip() for x in args.ids.split(",") if x.strip()]
             _emit(svc.promote_candidate_loras(ids, download_missing=not args.no_download), args.as_json)
+        elif args.loras_cmd == "registry":
+            _emit(svc.fetch_lora_registry(registry_url=args.url, refresh=args.refresh), args.as_json)
+        elif args.loras_cmd == "resolve-url":
+            _emit(svc.resolve_lora_url(args.url), args.as_json)
+        elif args.loras_cmd == "install-url":
+            _emit(
+                svc.install_lora_from_url(
+                    args.url,
+                    file=args.file,
+                    display_name=args.name,
+                    family=args.family,
+                    base_variant=args.variant,
+                    category=args.category,
+                    trigger_word=args.trigger,
+                    recommended_strength=args.strength,
+                    nsfw=args.nsfw,
+                    favorite=args.favorite,
+                ),
+                args.as_json,
+            )
+        elif args.loras_cmd == "install-registry":
+            _emit(svc.install_lora_from_registry(args.registry_id, registry_url=args.url, favorite=args.favorite), args.as_json)
+        elif args.loras_cmd == "favorite":
+            _emit(svc.update_lora_meta(args.lora_id, favorite=not args.off), args.as_json)
+        elif args.loras_cmd == "uninstall":
+            _emit(svc.uninstall_lora(args.lora_id, delete_file=args.delete_file), args.as_json)
+        elif args.loras_cmd == "quick-test":
+            proj = svc.store.get_project("cli-lora-test")
+            if not proj:
+                proj = svc.store.create_project("CLI LoRA Test", svc.projects_root / "cli-lora-test", project_id="cli-lora-test")
+            _emit(svc.quick_test_lora(proj["id"], args.lora_id, prompt=args.prompt, seed=args.seed), args.as_json)
         return 0
     if args.cmd == "compile":
         recipe = _args_to_recipe(args, args.mode)

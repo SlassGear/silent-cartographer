@@ -17,11 +17,16 @@ from .comfy_runtime import ComfyUIClient, prepare_runtime, write_extra_model_pat
 from .fixture import render_fixture_image
 from .graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
 from .lora_lab import (
+    DEFAULT_REGISTRY_URL,
     export_lora_training_kit,
+    fetch_remote_registry,
     import_lora,
+    install_lora_from_spec,
     list_candidate_loras,
     promote_candidate_loras,
+    resolve_lora_url,
     scan_local_loras,
+    uninstall_lora,
 )
 from .models import ModelStore, sha256_file
 from .postprocess import compile_pixel_art, mkl_color_match, slice_character_sheet
@@ -232,6 +237,21 @@ class StudioService:
                 eff_recipe["source_image"] = parent["image_path"]
                 parent_artifact_id = parent_artifact_id or parent["id"]
 
+        # Auto-enrich stacked LoRAs with stored metadata (family, base_variant, trigger_word)
+        if eff_recipe.get("loras"):
+            enriched_loras: list[dict[str, Any]] = []
+            for item in eff_recipe["loras"]:
+                entry = dict(item)
+                fname = str(entry.get("filename") or entry.get("name") or "")
+                stored = self.store.get_lora(fname) if fname else None
+                if stored:
+                    entry.setdefault("family", stored["family"])
+                    entry.setdefault("base_variant", stored.get("base_variant", "default"))
+                    if not entry.get("trigger_word") and stored.get("trigger_word"):
+                        entry["trigger_word"] = stored["trigger_word"]
+                enriched_loras.append(entry)
+            eff_recipe["loras"] = enriched_loras
+
         compiled = compile_recipe(eff_recipe, catalog=self.styles)
         if compiled["compiled_prompt"]["has_errors"]:
             errs = [w["message"] for w in compiled["compiled_prompt"]["warnings"] if w["level"] == "error"]
@@ -405,6 +425,146 @@ class StudioService:
 
     def import_local_lora(self, source_path: str, **kwargs: Any) -> dict[str, Any]:
         return import_lora(source_path, self.models, self.store, **kwargs)
+
+    def fetch_lora_registry(self, *, registry_url: str | None = None, refresh: bool = False) -> dict[str, Any]:
+        return fetch_remote_registry(self.data_dir, self.store, registry_url=registry_url, refresh=refresh)
+
+    def resolve_lora_url(self, url: str) -> dict[str, Any]:
+        return resolve_lora_url(url, allow_hf_fallback=self.models.allow_hf_fallback)
+
+    def install_lora_from_registry(
+        self,
+        registry_id: str,
+        *,
+        registry_url: str | None = None,
+        favorite: bool = False,
+    ) -> dict[str, Any]:
+        reg = self.fetch_lora_registry(registry_url=registry_url, refresh=False)
+        match = next((x for x in reg["loras"] if x["id"] == registry_id), None)
+        if not match:
+            raise KeyError(f"LoRA '{registry_id}' not found in registry ({reg['registry_url']})")
+        return install_lora_from_spec(match, self.models, self.store, favorite=favorite)
+
+    def install_lora_from_url(
+        self,
+        url: str,
+        *,
+        file: str | None = None,
+        display_name: str | None = None,
+        family: str | None = None,
+        base_variant: str | None = None,
+        category: str | None = None,
+        trigger_word: str | None = None,
+        recommended_strength: float | None = None,
+        nsfw: bool | None = None,
+        favorite: bool = False,
+    ) -> dict[str, Any]:
+        resolved = self.resolve_lora_url(url)
+        spec = dict(resolved)
+        if file:
+            spec["file"] = file
+            spec["selected_file"] = file
+            spec["filename"] = Path(file).name
+        else:
+            spec["file"] = resolved["selected_file"]
+        if display_name:
+            spec["display_name"] = display_name
+        if family:
+            spec["family"] = family
+        if base_variant:
+            spec["base_variant"] = base_variant
+        if category:
+            spec["category"] = category
+        if trigger_word is not None:
+            spec["trigger_word"] = trigger_word
+        if recommended_strength is not None:
+            spec["recommended_strength"] = float(recommended_strength)
+        if nsfw is not None:
+            spec["nsfw"] = bool(nsfw)
+        return install_lora_from_spec(spec, self.models, self.store, favorite=favorite)
+
+    def update_lora_meta(self, lora_id: str, **fields: Any) -> dict[str, Any]:
+        return self.store.update_lora_meta(lora_id, **fields)
+
+    def uninstall_lora(self, lora_id: str, *, delete_file: bool = False) -> dict[str, Any]:
+        return uninstall_lora(lora_id, self.store, delete_file=delete_file)
+
+    def quick_test_lora(
+        self,
+        project_id: str,
+        lora_id: str,
+        *,
+        prompt: str | None = None,
+        seed: int = 4242,
+    ) -> dict[str, Any]:
+        """Run a 1-click same-seed Baseline vs LoRA A/B check and compute pixel-space Delta%."""
+        import numpy as np
+
+        lora = self.store.get_lora(lora_id)
+        if not lora:
+            raise KeyError(f"Installed LoRA not found: {lora_id}")
+        fam = lora["family"] if lora["family"] in ("krea2", "moss", "zimage") else "krea2"
+        variant = lora.get("base_variant", "default")
+        trig = lora.get("trigger_word", "").strip()
+        base_prompt = (prompt or "").strip() or (
+            "A detailed cinematic portrait of a traveler standing on a sunlit stone bridge overlooking misty mountains"
+            if fam != "moss"
+            else "一位身着精致服饰的旅人站在晨光薄雾古桥上，电影级戏剧光影"
+        )
+        full_prompt = f"{trig}, {base_prompt}" if (trig and trig.lower() not in base_prompt.lower()) else base_prompt
+
+        common: dict[str, Any] = {
+            "mode": "concept",
+            "pipeline": fam,
+            "prompt": full_prompt,
+            "prompt_zh": full_prompt,
+            "width": 768,
+            "height": 768,
+            "seed": int(seed),
+        }
+        if fam == "moss":
+            common["fast_8step"] = True
+        elif fam == "zimage" and variant == "turbo":
+            common["checkpoint"] = "z_image_turbo_int8_convrot.safetensors"
+            common["steps"] = 8
+            common["cfg"] = 1.0
+            common["fast_8step"] = False
+        elif fam == "zimage":
+            common["fast_8step"] = True
+
+        art_base = self.run_recipe(project_id, {**common, "loras": []})
+        art_lora = self.run_recipe(
+            project_id,
+            {
+                **common,
+                "loras": [
+                    {
+                        "filename": lora["filename"],
+                        "strength": float(lora.get("recommended_strength", 0.85)),
+                        "family": fam,
+                        "base_variant": variant,
+                        "trigger_word": trig,
+                    }
+                ],
+            },
+            parent_artifact_id=art_base["id"],
+        )
+
+        with Image.open(art_base["image_path"]) as ia, Image.open(art_lora["image_path"]) as ib:
+            a = np.asarray(ia.convert("RGB").resize((256, 256), Image.Resampling.BILINEAR), dtype=np.float32)
+            b = np.asarray(ib.convert("RGB").resize((256, 256), Image.Resampling.BILINEAR), dtype=np.float32)
+        delta_pct = round(float(np.mean(np.abs(a - b)) / 255.0 * 100.0), 2)
+
+        return {
+            "lora": lora,
+            "baseline_artifact": art_base,
+            "lora_artifact": art_lora,
+            "delta_pct": delta_pct,
+            "effective_shift": delta_pct >= 2.0,
+            "prompt_used": full_prompt,
+            "seed": int(seed),
+            "default_registry_url": DEFAULT_REGISTRY_URL,
+        }
 
     def list_candidate_loras(self) -> list[dict[str, Any]]:
         return list_candidate_loras(self.models, self.store)
