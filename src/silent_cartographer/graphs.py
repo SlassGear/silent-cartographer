@@ -89,7 +89,7 @@ class GraphBuilder:
 
     def add_loras(self, model_ref: list[Any], loras: list[dict[str, Any]]) -> list[Any]:
         cur = model_ref
-        for idx, lora in enumerate(loras[:5]):
+        for idx, lora in enumerate(loras):
             fn = lora.get("filename") or lora.get("name")
             if not fn:
                 continue
@@ -125,6 +125,21 @@ def _krea2_encoder_name(nsfw: bool, override: str | None = None) -> str:
     if override:
         return override
     return "qwen3-vl-4b-heretic_fp8_e4m3fn.safetensors" if nsfw else "qwen3vl_4b_fp8_scaled.safetensors"
+
+
+def _measured_mp(input_image: str) -> float | None:
+    if not Path(input_image).is_file():
+        return None
+    with Image.open(input_image) as im:
+        return im.width * im.height / 1_000_000
+
+
+def _factor_for_target(input_image: str, target_mp: float) -> float:
+    """How much longer each side must get. An earlier stage draws about 1 MP; a source picture is measured."""
+    source_mp = _measured_mp(input_image)
+    if source_mp:
+        return min(4.0, max(1.0, round(math.sqrt(target_mp / source_mp), 2)))
+    return min(4.0, max(2.0, round(math.sqrt(target_mp), 2)))
 
 
 def _build_moss_t2i_stage(
@@ -297,10 +312,11 @@ def _build_krea2_refine_stage(
     img_ref: list[Any] = [img, 0]
 
     tiled = use_sr_4x or (scale_by >= 1.8)
-    if use_sr_4x and target_mp > 4.0:
+    # A source above 4 MP goes in tiles too: the other path would shrink it to the target.
+    if use_sr_4x and max(target_mp, _measured_mp(input_image) or 0) > 4.0:
         # 12GB-safe true 4K/6K path: RealESRGAN 4x + tiled Krea 2 USDU refine prevents quadratic DiT attention OOM
         up_loader = g.add("UpscaleModelLoader", {"model_name": "RealESRGAN_x4plus.pth"}, "4x SR Model")
-        scale_factor = min(4.0, max(2.0, round(math.sqrt(target_mp), 2)))
+        scale_factor = _factor_for_target(input_image, target_mp)
         usdu = g.add(
             "UltimateSDUpscale",
             {
@@ -841,7 +857,8 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
 
     seed = int(recipe.get("seed", 42))
     nsfw = bool(recipe.get("nsfw", False))
-    loras = list(recipe.get("loras") or [])
+    # Five of the person's own; the LoRAs a pipeline needs itself come on top and never push one out.
+    loras = list(recipe.get("loras") or [])[:5]
     aspect = recipe.get("aspect") or ("sheet" if mode == "sheet" else "1:1")
     megapixels = float(recipe.get("megapixels", 1.0))
     auto_src = recipe.get("source_image") if (mode == "edit" and not recipe.get("source_image_b") and not recipe.get("width") and not recipe.get("height")) else None
@@ -864,6 +881,7 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
         height=height,
         grounding_px=grounding_px,
         catalog=catalog,
+        sheet_notes=str(recipe.get("sheet_notes") or ""),
     )
 
     p_en = compiled_prompt["prompt_en"]

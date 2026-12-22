@@ -11,7 +11,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from . import __version__
 from .data_move import default_data_dir
@@ -163,23 +163,42 @@ class StudioService:
             raise KeyError(f"Unknown sample '{sample_id}'. Valid: {list(SAMPLES.keys())}")
         spec = SAMPLES[sample_id]
         proj = self.create_project(name=spec["name"], mode=spec["mode"], config={"sample_id": sample_id, "last_recipe": spec["recipe"]})
-        # Run one deterministic fixture render so the user immediately sees a rich workspace
-        art = self.run_recipe(proj["id"], spec["recipe"], force_fixture=(self._effective_backend() == "fixture"))
+        # Always the demo renderer: a sample must work without models, and some samples have no source picture.
+        art = self.run_recipe(proj["id"], spec["recipe"], force_fixture=True)
         return {"project": self.store.get_project(proj["id"]), "artifact": art}
 
-    def import_image_to_project(self, project_id: str, source_path: Path | str, role: str = "source") -> dict[str, Any]:
-        proj = self.store.get_project(project_id)
-        if not proj:
-            raise KeyError(f"Project not found: {project_id}")
+    @staticmethod
+    def check_image(source_path: Path | str) -> Path:
+        """Refuse a missing or broken picture before anything is created for it."""
         src = Path(source_path).expanduser().resolve()
         if not src.exists():
             raise FileNotFoundError(f"Image not found: {src}")
+        try:
+            with Image.open(src) as im:
+                im.load()
+        except (OSError, SyntaxError) as exc:
+            raise ValueError(f"Not a readable image: {src.name}") from exc
+        return src
+
+    def import_image_to_project(self, project_id: str, source_path: Path | str, role: str = "source", *, make_active: bool = True) -> dict[str, Any]:
+        proj = self.store.get_project(project_id)
+        if not proj:
+            raise KeyError(f"Project not found: {project_id}")
+        src = self.check_image(source_path)
         inputs_dir = Path(proj["workspace_dir"]) / "inputs"
         inputs_dir.mkdir(parents=True, exist_ok=True)
         dst = inputs_dir / f"{role}_{uuid.uuid4().hex[:6]}_{src.name}"
-        shutil.copy2(src, dst)
-        with Image.open(dst) as im:
-            w, h = im.size
+        with Image.open(src) as im:
+            if im.getexif().get(0x0112, 1) == 1:
+                shutil.copy2(src, dst)
+                w, h = im.size
+            else:
+                # Turn phone photos upright once, so the brush and every model see the same picture.
+                upright = ImageOps.exif_transpose(im)
+                kind = "JPEG" if im.format == "MPO" else im.format
+                options = {"quality": 95} if kind in ("JPEG", "WEBP") else {}
+                upright.save(dst, format=kind, icc_profile=im.info.get("icc_profile"), **options)
+                w, h = upright.size
         art = self.store.record_artifact(
             project_id=project_id,
             mode="import",
@@ -192,7 +211,8 @@ class StudioService:
             compiled={},
             qa={"total_score": 100.0, "passed": True, "issues": []},
         )
-        self.store.update_project(project_id, active_source_artifact_id=art["id"])
+        if make_active:
+            self.store.update_project(project_id, active_source_artifact_id=art["id"])
         return art
 
     def save_mask_data_url(self, project_id: str, data_url: str) -> str:
@@ -210,6 +230,16 @@ class StudioService:
         out.write_bytes(raw)
         return str(out)
 
+    def load_mask_data_url(self, project_id: str, mask_path: str) -> str:
+        """Give a saved mask of this project back to the brush."""
+        proj = self.store.get_project(project_id)
+        if not proj:
+            raise KeyError(f"Project not found: {project_id}")
+        path = Path(mask_path).resolve()
+        if path.parent != (Path(proj["workspace_dir"]) / "masks").resolve():
+            raise ValueError("The mask does not belong to this project")
+        return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+
     def chain_artifact(self, project_id: str, artifact_id: str, target_mode: str) -> dict[str, Any]:
         art = self.store.get_artifact(artifact_id)
         if not art or art["project_id"] != project_id:
@@ -226,6 +256,7 @@ class StudioService:
         parent_artifact_id: str | None = None,
         output_path: Path | str | None = None,
         force_fixture: bool = False,
+        remember: bool = True,
     ) -> dict[str, Any]:
         proj = self.store.get_project(project_id)
         if not proj:
@@ -233,7 +264,8 @@ class StudioService:
 
         # Resolve chained source artifact automatically if source_image wasn't explicitly set
         eff_recipe = dict(recipe)
-        if not eff_recipe.get("source_image") and proj.get("active_source_artifact_id"):
+        # An empty string means "deliberately none", so the active source stays out of runs that do not use it.
+        if eff_recipe.get("source_image") is None and proj.get("active_source_artifact_id"):
             parent = self.store.get_artifact(proj["active_source_artifact_id"])
             if parent:
                 eff_recipe["source_image"] = parent["image_path"]
@@ -361,7 +393,8 @@ class StudioService:
             qa=qa,
             extras=extras,
         )
-        self.store.update_project(project_id, active_mode=compiled["mode"], config={"last_recipe": eff_recipe})
+        if remember:
+            self.store.update_project(project_id, active_mode=compiled["mode"], config={"last_recipe": eff_recipe})
         return art
 
     def run_batch(
@@ -385,6 +418,9 @@ class StudioService:
                 r["prompt_zh"] = prompts_zh[idx].strip()
             r["seed"] = base_seed + idx
             results.append(self.run_recipe(project_id, r))
+        if results:
+            # Remember the batch as it was asked for, not its last line.
+            self.store.update_project(project_id, config={"last_recipe": {**base_recipe, "batch_prompts": prompts}})
         return results
 
     def prepare_runtime(self, runtime_dir: Path | str | None = None, install_requirements: bool = True) -> dict[str, Any]:
@@ -523,6 +559,7 @@ class StudioService:
             "width": 768,
             "height": 768,
             "seed": int(seed),
+            "source_image": "",
         }
         if fam == "moss":
             common["fast_8step"] = True
@@ -534,7 +571,7 @@ class StudioService:
         elif fam == "zimage":
             common["fast_8step"] = True
 
-        art_base = self.run_recipe(project_id, {**common, "loras": []})
+        art_base = self.run_recipe(project_id, {**common, "loras": []}, remember=False)
         art_lora = self.run_recipe(
             project_id,
             {
@@ -550,6 +587,7 @@ class StudioService:
                 ],
             },
             parent_artifact_id=art_base["id"],
+            remember=False,
         )
 
         with Image.open(art_base["image_path"]) as ia, Image.open(art_lora["image_path"]) as ib:

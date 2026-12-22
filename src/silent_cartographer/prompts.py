@@ -86,6 +86,7 @@ def compile_prompt_spec(
     height: int = 1024,
     grounding_px: int | None = None,
     catalog: StyleCatalog | None = None,
+    sheet_notes: str = "",
 ) -> dict[str, Any]:
     """Compile bilingual positive/negative prompts, inject trigger words, and flag conflicts."""
     cat = catalog or StyleCatalog()
@@ -125,6 +126,8 @@ def compile_prompt_spec(
             "Convert the character in the image to a Character Sheet showing a face close-up, "
             "front full body, side full body and back full body views on pure white background."
         )
+        if sheet_notes.strip():
+            en_parts.append(sheet_notes.strip())
     compiled_en = ", ".join(p for p in en_parts if p)
 
     # Build Chinese / primary semantic track (for MOSS-Image & Z-Image)

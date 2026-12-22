@@ -267,6 +267,99 @@ class TestServiceWorkerAndCLI(unittest.TestCase):
             self.assertTrue(Path(kit["config_yaml"]).exists())
             self.assertEqual(kit["image_count"], 1)
 
+    def test_importing_a_second_image_keeps_the_main_source(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            svc = StudioService(data_dir=Path(td) / "data", models_dir=Path(td) / "models", backend="fixture")
+            files = [Path(td) / "a.png", Path(td) / "b.png"]
+            for file in files:
+                Image.new("RGB", (64, 48), "red").save(file)
+            pid = svc.create_project("Two images", mode="edit")["id"]
+            call = lambda params: dispatch(svc, "project.importImage", {"project_id": pid, **params})
+            first = call({"path": str(files[0])})
+            second = call({"path": str(files[1]), "role": "source_b", "make_active": False})
+            self.assertEqual(second["state"]["active_project"]["active_source_artifact_id"], first["artifact"]["id"])
+            self.assertTrue(Path(second["artifact"]["image_path"]).exists())
+            # Without the option an import still becomes the main source, as before.
+            third = call({"path": str(files[1])})
+            self.assertEqual(third["state"]["active_project"]["active_source_artifact_id"], third["artifact"]["id"])
+
+    def test_import_refuses_broken_pictures_and_turns_photos_upright(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            svc = StudioService(data_dir=Path(td) / "data", models_dir=Path(td) / "models", backend="fixture")
+            broken = Path(td) / "broken.png"
+            broken.write_bytes(b"not a picture")
+            with self.assertRaises(ValueError):
+                dispatch(svc, "project.importImage", {"path": str(broken), "name": "broken"})
+            self.assertEqual(svc.store.list_projects(), [])
+
+            photo = Path(td) / "photo.jpg"
+            exif = Image.Exif()
+            exif[0x0112] = 6
+            Image.new("RGB", (80, 40), "red").save(photo, exif=exif)
+            res = dispatch(svc, "project.importImage", {"path": str(photo), "name": "photo"})
+            self.assertEqual((res["artifact"]["width"], res["artifact"]["height"]), (40, 80))
+            with Image.open(res["artifact"]["image_path"]) as im:
+                self.assertEqual((im.size, im.getexif().get(0x0112, 1)), ((40, 80), 1))
+            self.assertEqual(res["state"]["active_project"]["name"], "photo")
+
+    def test_quick_test_and_unused_source_leave_the_work_alone(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            svc = StudioService(data_dir=Path(td) / "data", models_dir=Path(td) / "models", backend="fixture")
+            src = Path(td) / "a.png"
+            Image.new("RGB", (512, 512), "red").save(src)
+            pid = svc.create_project("Edit", mode="edit")["id"]
+            svc.import_image_to_project(pid, src)
+            svc.run_recipe(pid, {"mode": "edit", "prompt": "Make the hair red"})
+            lora = _make_dummy_safetensors(Path(td) / "ink.safetensors", ["diffusion_model.blocks.0.attn.qkv.lora_A.weight"])
+            res = svc.quick_test_lora(pid, svc.import_local_lora(lora)["id"])
+            self.assertIsNone(res["baseline_artifact"]["parent_artifact_id"])
+            proj = svc.store.get_project(pid)
+            self.assertEqual((proj["active_mode"], proj["config"]["last_recipe"]["prompt"]), ("edit", "Make the hair red"))
+
+            alone = svc.run_recipe(pid, {"mode": "concept", "prompt": "A harbour", "source_image": ""})
+            self.assertIsNone(alone["parent_artifact_id"])
+            # Leaving the key out still chains, as the CLI relies on.
+            self.assertTrue(svc.run_recipe(pid, {"mode": "edit", "prompt": "x"})["parent_artifact_id"])
+
+    def test_batch_is_remembered_whole(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            svc = StudioService(data_dir=Path(td) / "data", models_dir=Path(td) / "models", backend="fixture")
+            pid = svc.create_project("Batch")["id"]
+            svc.run_batch(pid, {"mode": "concept", "prompt": "", "seed": 42}, ["A mill", "A tower"])
+            last = svc.store.get_project(pid)["config"]["last_recipe"]
+            self.assertEqual((last["batch_prompts"], last["seed"]), (["A mill", "A tower"], 42))
+
+    def test_mask_loads_only_from_its_own_project(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            svc = StudioService(data_dir=Path(td) / "data", models_dir=Path(td) / "models", backend="fixture")
+            pid = svc.create_project("Mask")["id"]
+            url = "data:image/png;base64,aGVsbG8="
+            path = svc.save_mask_data_url(pid, url)
+            self.assertEqual(svc.load_mask_data_url(pid, path), url)
+            with self.assertRaises(ValueError):
+                svc.load_mask_data_url(svc.create_project("Other")["id"], path)
+
+    def test_sheet_notes_join_the_instruction(self) -> None:
+        text = compile_recipe({"mode": "sheet", "sheet_notes": "keep the cape"})["compiled_prompt"]["prompt_en"]
+        self.assertIn("Character Sheet", text)
+        self.assertTrue(text.endswith("keep the cape"))
+
+    def test_five_own_loras_all_load_next_to_the_pipeline_ones(self) -> None:
+        own = [{"filename": f"own{i}.safetensors", "family": "krea2"} for i in range(5)]
+        for mode in ("edit", "sheet", "style", "pixel"):
+            graph = json.dumps(compile_recipe({"mode": mode, "prompt": "x", "loras": own})["stages"])
+            for item in own:
+                self.assertIn(item["filename"], graph, mode)
+
+    def test_upscale_target_counts_from_the_real_source_size(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            for side, target, factor in ((512, 12, 4.0), (2000, 12, 1.73), (3000, 4, 1.0)):
+                src = Path(td) / f"{side}.png"
+                Image.new("RGB", (side, side)).save(src)
+                stage = compile_recipe({"mode": "upscale", "source_image": str(src), "target_mp": target})["stages"][0]
+                node = next(n for n in stage["graph"].values() if n["class_type"] == "UltimateSDUpscale")
+                self.assertEqual(node["inputs"]["upscale_by"], factor)
+
     def test_cli_json_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)

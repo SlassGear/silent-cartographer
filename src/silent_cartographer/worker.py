@@ -30,8 +30,14 @@ def dispatch(service: StudioService, method: str, params: dict[str, Any]) -> Any
         service.store.update_project(params["project_id"], active_mode=params["mode"])
         return service.get_state(project_id=params["project_id"])
     if method == "project.importImage":
-        art = service.import_image_to_project(params["project_id"], params["path"], role=params.get("role", "source"))
-        return {"artifact": art, "state": service.get_state(params["project_id"])}
+        pid = params.get("project_id")
+        if not pid:
+            service.check_image(params["path"])
+            pid = service.create_project(name=params.get("name") or "Untitled Project", mode=params.get("mode", "concept"))["id"]
+        art = service.import_image_to_project(pid, params["path"], role=params.get("role", "source"), make_active=bool(params.get("make_active", True)))
+        return {"artifact": art, "state": service.get_state(pid)}
+    if method == "mask.load":
+        return {"data_url": service.load_mask_data_url(params["project_id"], str(params["path"]))}
     if method == "mask.save":
         mask_path = service.save_mask_data_url(params["project_id"], params["data_url"])
         return {"mask_path": mask_path}
