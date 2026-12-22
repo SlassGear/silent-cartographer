@@ -283,7 +283,8 @@ class TestServiceWorkerAndCLI(unittest.TestCase):
                 "-o", str(out_img),
                 "--json",
             ]
-            res = subprocess.run(cmd, capture_output=True, text=True, check=True)
+            res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(res.returncode, 0, res.stderr)
             payload = json.loads(res.stdout)
             self.assertTrue(out_img.exists())
             self.assertEqual(payload["width"], 64)
