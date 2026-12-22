@@ -1,50 +1,28 @@
 import React, { useState } from 'react';
-import { Badge } from '@/components/ui/badge';
-import { assetUrl } from './types';
+import type { Translate } from '@/components/advanced-settings';
+import { assetUrl, type ArtifactRecord } from './types';
 
-interface CompareSliderProps {
-  beforePath: string;
-  afterPath: string;
-  beforeLabel?: string;
-  afterLabel?: string;
-}
-
-export const CompareSlider: React.FC<CompareSliderProps> = ({
-  beforePath,
-  afterPath,
-  beforeLabel = 'Before / Source',
-  afterLabel = 'After / Output',
-}) => {
+/** The range input covers the picture, so the divider follows the pointer anywhere and the arrow keys work too. */
+export function CompareSlider({ t, before, after }: { t: Translate; before: ArtifactRecord; after: ArtifactRecord }) {
   const [split, setSplit] = useState(50);
-
   return (
-    <div className="flex flex-col items-center gap-3 w-full max-w-3xl">
-      <div className="relative w-full aspect-[4/3] max-h-[540px] rounded-xl overflow-hidden border border-border checker-bg select-none">
-        <img src={assetUrl(afterPath)} alt="After" className="absolute inset-0 w-full h-full object-contain" />
-        <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}>
-          <img src={assetUrl(beforePath)} alt="Before" className="w-full h-full object-contain" />
-        </div>
-        <div className="absolute top-0 bottom-0 w-0.5 bg-foreground pointer-events-none" style={{ left: `${split}%` }} />
-        <Badge variant="secondary" className="absolute top-2 left-2 bg-card/90 backdrop-blur">
-          {beforeLabel}
-        </Badge>
-        <Badge variant="default" className="absolute top-2 right-2">
-          {afterLabel}
-        </Badge>
-      </div>
-      <div className="flex items-center gap-3 w-full max-w-md text-xs text-muted-foreground">
-        <span>{beforeLabel}</span>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          value={split}
-          onChange={e => setSplit(Number(e.target.value))}
-          data-testid="compare-slider"
-          className="flex-1 accent-primary"
-        />
-        <span>{afterLabel}</span>
-      </div>
+    <div className="compare-frame checker-bg" style={{ '--ar': after.width / after.height } as React.CSSProperties}>
+      <img src={assetUrl(after.image_path)} alt="" />
+      <img src={assetUrl(before.image_path)} alt="" style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }} />
+      <span className="compare-label left-2">{t('stage.before')}</span>
+      <span className="compare-label right-2">{t('stage.after')}</span>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={0.5}
+        value={split}
+        onChange={e => setSplit(Number(e.target.value))}
+        aria-label={t('stage.split')}
+        title={t('stage.split')}
+        data-testid="compare-slider"
+      />
+      <i className="compare-divider" style={{ left: `${split}%` }} />
     </div>
   );
-};
+}

@@ -225,6 +225,8 @@ export interface StudioBridge {
   reveal: (target: string) => Promise<void>;
   openExternal: (url: string) => Promise<void>;
   openSlassgear: (pathSuffix: string) => Promise<void>;
+  /** Path of a dropped file; empty when it has none (dragged out of a browser, for example). */
+  getDroppedFilePath: (file: File) => string;
 }
 
 declare global {

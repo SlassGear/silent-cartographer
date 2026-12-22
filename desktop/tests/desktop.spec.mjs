@@ -59,7 +59,7 @@ test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode c
     await page.waitForLoadState('domcontentloaded');
 
     // 1. Verify Zero-GPU Fixture badge and onboarding sample launch
-    await expect(page.getByTestId('backend-badge')).toContainText('Fixture');
+    await expect(page.getByTestId('backend-badge')).toHaveAttribute('data-backend', 'fixture');
     await page.getByTestId('sample-concept-dual').click();
     await expect(page.getByTestId('stage-preview-img')).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId('qa-badge')).toContainText('QA');
@@ -73,7 +73,8 @@ test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode c
     await firstStyle.click();
     await expect(page.getByTestId('style-modal')).toBeHidden();
 
-    // 3. Dry-run graph compile inspection
+    // 3. Dry-run graph compile inspection, kept under Advanced
+    await page.getByTestId('advanced-toggle').click();
     await page.getByTestId('dry-compile-btn').click();
     await expect(page.getByTestId('compiled-graph-json')).toContainText('moss+krea2');
 
@@ -84,7 +85,7 @@ test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode c
     await page.getByTestId('view-panels').click();
     await expect(page.getByTestId('sheet-panels-grid')).toBeVisible();
 
-    // 5. Chain -> Edit & Inpaint, paint on interactive MaskCanvas, apply mask, run edit, and inspect A/B compare
+    // 5. Chain -> Edit & Inpaint, paint on interactive MaskCanvas (saved on release), run edit, and inspect A/B compare
     await page.getByTestId('chain-to-edit').click();
     await expect(page.getByTestId('mask-canvas')).toBeVisible();
     const box = await page.getByTestId('mask-canvas').boundingBox();
@@ -93,7 +94,8 @@ test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode c
     await page.mouse.down();
     await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.6);
     await page.mouse.up();
-    await page.getByTestId('apply-mask-btn').click();
+    await expect(page.getByTestId('mask-canvas')).toHaveAttribute('data-painted', 'true');
+    await page.getByTestId('prompt-input').fill('Make the cape red');
     await page.getByTestId('generate-btn').click();
     await expect(page.getByTestId('view-compare')).toBeVisible({ timeout: 15000 });
     await page.getByTestId('view-compare').click();
@@ -144,27 +146,25 @@ test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode c
     await expect(installedCard).toBeVisible();
     await page.locator('[data-testid^="quick-test-"]').first().click();
     await expect(page.getByTestId('quick-test-result-card')).toBeVisible({ timeout: 15000 });
-    await expect(page.getByTestId('quick-test-result-card')).toContainText('RGB Delta');
+    await expect(page.getByTestId('quick-test-result-card')).toContainText(/\d%/);
     await snap('03_lora_library_quick_ab');
 
     // Load LoRA straight into Workbench Concept tab and confirm Smart LoRA Stack (1/5)
     await page.locator('[data-testid^="use-lora-"]').first().click();
-    await expect(page.getByTestId('lora-stack-section')).toContainText('LoRA Stack (1/5)');
+    await expect(page.getByTestId('lora-stack-section')).toContainText(/1\/5|1 of 5/);
     await snap('04_workbench_smart_stack');
 
-    // 7d. Base Models tab + System-locale-aware Language toggle (zh-CN <-> en) + ComfyUI mode toggle
+    // 7d. Base Models tab + System-locale-aware Language toggle (zh-CN <-> en)
     await page.getByTestId('tab-loras').click();
     await page.getByTestId('lora-subtab-models').click();
     await expect(page.getByTestId('lora-models-panel')).toBeVisible();
     const beforeLangText = (await page.getByTestId('tab-concept').textContent())?.trim() || '';
-    const startedInZh = beforeLangText.includes('概念 / 文生图');
-    expect(startedInZh || beforeLangText.includes('Concept & T2I')).toBeTruthy();
+    const startedInZh = beforeLangText.includes('概念图');
+    expect(startedInZh || beforeLangText.includes('Concept')).toBeTruthy();
     await page.getByTestId('lang-toggle').click();
-    await expect(page.getByTestId('tab-concept')).toContainText(startedInZh ? 'Concept & T2I' : '概念 / 文生图');
+    await expect(page.getByTestId('tab-concept')).toContainText(startedInZh ? 'Concept' : '概念图');
     await page.getByTestId('lang-toggle').click();
-    await expect(page.getByTestId('tab-concept')).toContainText(startedInZh ? '概念 / 文生图' : 'Concept & T2I');
-    await page.getByTestId('comfy-mode-toggle').click();
-    await expect(page.getByTestId('comfy-mode-toggle')).toContainText(startedInZh ? '原生 ComfyUI' : 'Native ComfyUI');
+    await expect(page.getByTestId('tab-concept')).toContainText(startedInZh ? '概念图' : 'Concept');
   } finally {
     await app.close();
     server.close();

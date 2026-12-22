@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld(
   'studio',
@@ -9,5 +9,12 @@ contextBridge.exposeInMainWorld(
     reveal: target => ipcRenderer.invoke('studio:reveal', target),
     openExternal: url => ipcRenderer.invoke('studio:openExternal', url),
     openSlassgear: pathSuffix => ipcRenderer.invoke('studio:openSlassgear', pathSuffix),
+    getDroppedFilePath: file => {
+      try {
+        return webUtils.getPathForFile(file);
+      } catch {
+        return '';
+      }
+    },
   })
 );

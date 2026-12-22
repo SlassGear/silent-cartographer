@@ -22,8 +22,8 @@
 </div>
 
 <p align="center">
-  <img src="docs/screenshots/01-workspace-slassgear.png" alt="Concept workspace, SlassGear dark theme" width="49%" />
-  <img src="docs/screenshots/02-workbench-light.png" alt="Pixel art result with artifact lineage, light theme" width="49%" />
+  <img src="docs/screenshots/01-workspace-slassgear.png" alt="Brushing the part to change, SlassGear dark theme" width="49%" />
+  <img src="docs/screenshots/02-workbench-light.png" alt="Pixel art result with its history, light theme" width="49%" />
 </p>
 <p align="center">
   <img src="docs/screenshots/03-about-nameplate.png" alt="SG-05 The Silent Cartographer unit nameplate" width="49%" />
@@ -34,6 +34,15 @@
 
 **简体中文** — The Silent Cartographer（SG-05 安静制图机）是用本地图像模型做游戏美术和概念设计的桌面应用和命令行工具。写提示词或导入参考图后，可以出概念图、迁移风格、把角色做成四视图、编辑和局部重绘、迁移姿势、锻造像素精灵，或放大到 4K/6K，并把任何结果一键送进下一个模式。底层通过 ComfyUI 在本机 GPU 上运行 **Krea 2（Raw/Turbo）**、**MOSS-Image（Base/SFT）** 和 **Z-Image（Base/Turbo）**，按 12 GB 显存调优，图片不上传。内置零 GPU 示例后端，下载权重前就能把每个模式走一遍。
 
+## Finding your way
+
+The app shows what a job needs first: a picture or a description, then **Generate**. Everything else sits in **Advanced**, closed until you want it.
+
+- **Create** and **Refine** group the seven functions; **LoRA & models** is on the right. Start by writing a sentence, or drop a picture on the function that should use it.
+- **Drag anywhere it lights up**: picture files and pictures from the history go into picture boxes or onto a function, `.safetensors` files go into the LoRA library, and loaded LoRAs can be reordered. Every drag also has a button.
+- **`Ctrl+K`** finds any setting by name, effect or CLI parameter, such as `ref_boost`, and takes you to it. Each setting says what it affects, and can go back to its default.
+- The line above **Generate** says what will run, or what is still missing and where to fix it.
+
 ## The eight modes
 
 Domain boundaries and vocabulary live in [CONTEXT.md](CONTEXT.md).
@@ -41,11 +50,11 @@ Domain boundaries and vocabulary live in [CONTEXT.md](CONTEXT.md).
 1. **Concept & T2I (`concept`)** — single-pass (`krea2`, `moss`, `zimage`) and dual-pass (`moss+krea2` composition lock + stylization, `zimage+krea2` East-Asian portrait + 4K texture, `krea2+zimage` strong style + face refinement), **397 curated bilingual style presets**, 5-slot LoRA stacking, and an opt-in NSFW profile.
 2. **Style Transfer (`style`)** — zero-shot `krea2_style_reference.safetensors` or MOSS + Krea 2 LoRA transfer for style-consistent character lineups.
 3. **Character Sheet (`sheet`)** — one reference → `2000×1200` four-view turnaround (`QuadView_krea2_v1` / `Krea2 Identity Edit V2`) sliced into `portrait`, `front`, `side`, `back`, ready for SG-01 Rift Frame.
-4. **Edit & Inpaint (`edit`)** — single- and dual-image instruction editing (`Krea2 Edit V2` non-commercial or Apache-2.0 `MOSS-Image-Edit`), canvas mask brush, and mask inpainting.
+4. **Edit & Inpaint (`edit`)** — single- and dual-image instruction editing (`Krea2 Edit V2` non-commercial or Apache-2.0 `MOSS-Image-Edit`), a brush that saves the area as you paint, and mask inpainting.
 5. **Pose Transfer (`pose`)** — reference pose control (`Z-Image-Turbo-Fun-Controlnet-Union-2.1` or MOSS-Image color/depth control) with an optional Krea 2 stylization pass.
-6. **Pixel Art Forge (`pixel`)** — `Krea 2 + k2-pixel32/64/128` with border cutout, alpha-weighted downsampling, `<=32`-color palette quantization and hard binary alpha.
+6. **Pixel Art Forge (`pixel`)** — `Krea 2 + k2-pixel32/64/128` from a description, with border cutout, alpha-weighted downsampling, `<=32`-color palette quantization and hard binary alpha.
 7. **4K / 6K Super-Resolution (`upscale`)** — `4x SR + Tiled VAE + Krea 2 3-step`, Krea 2 dual-pass `bislerp 1.5x`, and `Ultimate SD Upscale`, with MKL ColorMatch and an A/B split slider.
-8. **LoRA & Model Lab (`loras`)** — 7 model groups with `.safetensors` validation, `~/Models/shared` reuse (existing weights are never downloaded again), license badges, a Studio/Native ComfyUI toggle, offline bundles and an `ai-toolkit` dataset exporter.
+8. **LoRA & Model Lab (`loras`)** — 7 model groups with `.safetensors` validation, `~/Models/shared` reuse (existing weights are never downloaded again), license badges, offline bundles and an `ai-toolkit` dataset exporter.
 
 ## Quick start
 

@@ -13,6 +13,7 @@ const ALLOWED_OPS = new Set([
   'project.open',
   'project.setMode',
   'project.importImage',
+  'mask.load',
   'mask.save',
   'styles.search',
   'recipe.compile',
@@ -172,8 +173,8 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1520,
     height: 940,
-    minWidth: 1120,
-    minHeight: 720,
+    minWidth: 960,
+    minHeight: 680,
     backgroundColor: '#fafafa',
     title: APP_NAME,
     icon: path.join(__dirname, 'branding', 'icons', '512x512.png'),
@@ -183,6 +184,11 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+  // A file dropped outside a drop zone must not replace the app with that file.
+  win.webContents.on('will-navigate', event => {
+    if (event.url !== win.webContents.getURL()) event.preventDefault();
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
     win.loadURL(devUrl);
@@ -194,7 +200,7 @@ function createWindow() {
 app.whenReady().then(() => {
   protocol.handle('studio-asset', request => {
     const url = new URL(request.url);
-    const filePath = decodeURIComponent(url.searchParams.get('path') || '');
+    const filePath = url.searchParams.get('path') || '';
     if (!filePath || !existsSync(filePath) || !statSync(filePath).isFile()) {
       return new Response('Not found', { status: 404 });
     }

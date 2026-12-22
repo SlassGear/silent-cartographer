@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -31,7 +30,7 @@ export const StyleBrowserModal: React.FC<StyleBrowserModalProps> = ({
     if (!open) return;
     let active = true;
     window.studio
-      .call<{ styles: StyleItem[]; total: number }>('styles.search', { query, category: category || null, limit: 120 })
+      .call<{ styles: StyleItem[]; total: number }>('styles.search', { query, category: category || null, limit: 400 })
       .then(res => {
         if (!active) return;
         setStyles(res.styles);
@@ -48,7 +47,7 @@ export const StyleBrowserModal: React.FC<StyleBrowserModalProps> = ({
       <DialogContent className="sm:max-w-5xl max-h-[84vh] flex flex-col p-0 overflow-hidden" data-testid="style-modal">
         <DialogHeader className="px-5 py-4 border-b border-border">
           <DialogTitle>
-            {lang === 'zh-CN' ? `397 种双语美术风格扩展库（共 ${total} 种）` : `397 Bilingual Art Style Library (${total} Presets)`}
+            {lang === 'zh-CN' ? `画风预设（${total} 种）` : `Style presets (${total})`}
           </DialogTitle>
         </DialogHeader>
 
@@ -65,7 +64,7 @@ export const StyleBrowserModal: React.FC<StyleBrowserModalProps> = ({
           </div>
           <div className="flex flex-wrap gap-1.5">
             <Button type="button" size="xs" variant={!category ? 'default' : 'outline'} onClick={() => setCategory('')}>
-              {lang === 'zh-CN' ? '全部 (397)' : 'All (397)'}
+              {lang === 'zh-CN' ? '全部' : 'All'}
             </Button>
             {categories.map(c => (
               <Button
@@ -94,15 +93,13 @@ export const StyleBrowserModal: React.FC<StyleBrowserModalProps> = ({
               className="text-left p-3 rounded-lg bg-card hover:bg-muted border border-border transition flex flex-col gap-1"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-foreground truncate">{s.label_zh}</span>
-                <Badge variant="secondary" className="text-[10px] shrink-0">
-                  {s.recommended_pipeline}
-                </Badge>
+                <span className="text-xs font-semibold text-foreground truncate">{lang === 'zh-CN' ? s.label_zh : s.label_en}</span>
               </div>
-              <span className="text-[11px] text-muted-foreground font-medium">{s.label_en}</span>
+              <span className="text-[11px] text-muted-foreground font-medium">{lang === 'zh-CN' ? s.label_en : s.label_zh}</span>
               <p className="text-[11px] text-muted-foreground line-clamp-2">{s.prompt_en}</p>
             </button>
           ))}
+          {styles.length === 0 && <p className="text-xs text-muted-foreground">{lang === 'zh-CN' ? '没有找到，换个词试试。' : 'Nothing found. Try another word.'}</p>}
         </div>
       </DialogContent>
     </Dialog>

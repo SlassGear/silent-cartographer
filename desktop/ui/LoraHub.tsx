@@ -69,15 +69,27 @@ interface LoraHubProps {
   state: StudioState | null;
   lang: Lang;
   busy: boolean;
-  initialSubtab?: LoraHubSubtab;
+  subtab: LoraHubSubtab;
+  onSubtabChange: (subtab: LoraHubSubtab) => void;
   onRefreshState: (projectId?: string) => Promise<void>;
   onUseLora: (lora: LoraRecord) => void;
   onDownloadGroup: (groupId: string) => Promise<void>;
   onImportLocalLora: () => Promise<void>;
 }
 
+const CATEGORIES: Record<string, { 'zh-CN': string; en: string }> = {
+  style: { 'zh-CN': '画风', en: 'Style' },
+  pixel: { 'zh-CN': '像素', en: 'Pixel art' },
+  realistic: { 'zh-CN': '写实', en: 'Realistic' },
+  anime: { 'zh-CN': '动漫', en: 'Anime' },
+  character: { 'zh-CN': '角色', en: 'Character' },
+  sensual: { 'zh-CN': '性感', en: 'Sensual' },
+  speed: { 'zh-CN': '加速', en: 'Speed' },
+};
+
+const errorText = (error: any) => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+
 const FAMILY_LABELS: Record<string, string> = {
-  all: 'All',
   krea2: 'Krea 2',
   zimage: 'Z-Image',
   moss: 'MOSS',
@@ -87,14 +99,14 @@ export const LoraHub: React.FC<LoraHubProps> = ({
   state,
   lang,
   busy,
-  initialSubtab = 'library',
+  subtab,
+  onSubtabChange: setSubtab,
   onRefreshState,
   onUseLora,
   onDownloadGroup,
   onImportLocalLora,
 }) => {
   const zh = lang === 'zh-CN';
-  const [subtab, setSubtab] = useState<LoraHubSubtab>(initialSubtab);
   const [localError, setLocalError] = useState('');
   const [localStatus, setLocalStatus] = useState('');
 
@@ -149,10 +161,6 @@ export const LoraHub: React.FC<LoraHubProps> = ({
   const itemLabel = (item: RegistryLoraItem) =>
     (zh ? item.name_zh || item.name || item.name_en : item.name_en || item.name || item.name_zh) || item.filename;
 
-  useEffect(() => {
-    setSubtab(initialSubtab);
-  }, [initialSubtab]);
-
   const loadRegistry = async (refresh = false, customUrl?: string) => {
     setStoreLoading(true);
     setLocalError('');
@@ -167,7 +175,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
         setRegistryUrl(res.registry_url);
       }
     } catch (e: any) {
-      setLocalError(String(e?.message || e));
+      setLocalError(errorText(e));
     } finally {
       setStoreLoading(false);
     }
@@ -228,7 +236,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
       });
       await onRefreshState(state?.active_project?.id);
     } catch (e: any) {
-      setLocalError(String(e?.message || e));
+      setLocalError(errorText(e));
     }
   };
 
@@ -257,7 +265,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
       await onRefreshState(state?.active_project?.id);
       setLocalStatus(zh ? '已更新 LoRA 参数与元数据' : 'Updated LoRA metadata');
     } catch (e: any) {
-      setLocalError(String(e?.message || e));
+      setLocalError(errorText(e));
     }
   };
 
@@ -273,7 +281,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
           : `Removed ${lora.display_name || lora.filename} from library (cached file kept)`
       );
     } catch (e: any) {
-      setLocalError(String(e?.message || e));
+      setLocalError(errorText(e));
     }
   };
 
@@ -289,11 +297,11 @@ export const LoraHub: React.FC<LoraHubProps> = ({
       await onRefreshState(state?.active_project?.id);
       setLocalStatus(
         zh
-          ? `A/B 快测完成：${lora.display_name || lora.filename} · RGB Delta ${res.delta_pct}%`
-          : `Quick A/B complete: ${lora.display_name || lora.filename} · RGB Delta ${res.delta_pct}%`
+          ? `A/B 快测完成：${lora.display_name || lora.filename} · 画面差异 ${res.delta_pct}%`
+          : `Quick A/B complete: ${lora.display_name || lora.filename} · difference ${res.delta_pct}%`
       );
     } catch (e: any) {
-      setLocalError(String(e?.message || e));
+      setLocalError(errorText(e));
     } finally {
       setTestingId(null);
     }
@@ -319,7 +327,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
           : `Installed ${itemLabel(item)} (via ${src})`
       );
     } catch (e: any) {
-      setLocalError(String(e?.message || e));
+      setLocalError(errorText(e));
     } finally {
       setInstallingId(null);
     }
@@ -349,7 +357,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
       );
     } catch (e: any) {
       setResolved(null);
-      setLocalError(String(e?.message || e));
+      setLocalError(errorText(e));
     } finally {
       setResolving(false);
     }
@@ -383,7 +391,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
           : `Installed & audited LoRA: ${res.lora.display_name || res.lora.filename}`
       );
     } catch (e: any) {
-      setLocalError(String(e?.message || e));
+      setLocalError(errorText(e));
     } finally {
       setInstallingUrl(false);
     }
@@ -431,7 +439,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
   };
 
   return (
-    <main className="flex-1 overflow-y-auto p-6 max-w-6xl mx-auto w-full flex flex-col gap-5" data-testid="lora-model-lab">
+    <main className="flex-1 min-w-0 overflow-y-auto p-6 max-w-6xl mx-auto w-full flex flex-col gap-5" data-testid="lora-model-lab">
       {/* Top 4-Subtab Hub Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -498,6 +506,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                 setLocalStatus('');
               }}
               className="text-muted-foreground hover:text-foreground"
+              aria-label={zh ? '关闭' : 'Close'}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -519,15 +528,15 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                       {zh ? '⚡ A/B 快测结果' : '⚡ Quick A/B Result'}: {quickTest.lora.display_name || quickTest.lora.filename}
                     </CardTitle>
                     <Badge variant={quickTest.effective_shift ? 'default' : 'destructive'}>
-                      RGB Delta {quickTest.delta_pct}% {quickTest.effective_shift ? '✓' : '(Weak/0%)'}
+                      {zh ? '画面差异' : 'Difference'} {quickTest.delta_pct}%{!quickTest.effective_shift && (zh ? '，几乎没有效果' : ', hardly any effect')}
                     </Badge>
-                    <Badge variant="outline">Seed {quickTest.seed}</Badge>
+                    <Badge variant="outline">{zh ? '种子' : 'Seed'} {quickTest.seed}</Badge>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <Button type="button" size="xs" onClick={() => onUseLora(quickTest.lora)}>
                       <Plus className="w-3 h-3" /> {zh ? '加载到工作台' : 'Load to Workbench'}
                     </Button>
-                    <Button type="button" size="icon-xs" variant="ghost" onClick={() => setQuickTest(null)}>
+                    <Button type="button" size="icon-xs" variant="ghost" onClick={() => setQuickTest(null)} aria-label={zh ? '关闭' : 'Close'}>
                       <X className="w-3.5 h-3.5" />
                     </Button>
                   </div>
@@ -550,7 +559,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                 <div className="border border-border rounded-lg p-2 bg-muted/30 flex flex-col gap-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-medium">
-                      + {quickTest.lora.display_name || quickTest.lora.filename} (str={quickTest.lora.recommended_strength})
+                      + {quickTest.lora.display_name || quickTest.lora.filename} ({zh ? '强度' : 'strength'} {quickTest.lora.recommended_strength})
                     </span>
                     <Badge variant="secondary" className="text-[10px]">
                       QA {quickTest.lora_artifact.qa?.total_score ?? 100}/100
@@ -597,7 +606,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                     variant={libFamily === fam ? 'secondary' : 'ghost'}
                     onClick={() => setLibFamily(fam)}
                   >
-                    {FAMILY_LABELS[fam]}
+                    {fam === 'all' ? (zh ? '全部' : 'All') : FAMILY_LABELS[fam]}
                   </Button>
                 ))}
               </div>
@@ -732,8 +741,8 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                                 onChange={e => setEditDraft({ ...editDraft, base_variant: e.target.value })}
                                 className="w-full mt-0.5"
                               >
-                                <option value="default">default</option>
-                                <option value="turbo">turbo (Z-Image-Turbo 8-step)</option>
+                                <option value="default">{zh ? '默认' : 'Default'}</option>
+                                <option value="turbo">{zh ? 'Turbo（改用 Z-Image-Turbo，8 步）' : 'Turbo (uses Z-Image-Turbo, 8 steps)'}</option>
                                 <option value="raw">raw</option>
                               </NativeSelect>
                             </div>
@@ -769,14 +778,14 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                       ) : (
                         <>
                           <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                            <span>{l.category}</span>
+                            <span>{CATEGORIES[l.category]?.[lang] ?? l.category}</span>
                             <span>·</span>
-                            <span>str={l.recommended_strength}</span>
+                            <span>{zh ? '强度' : 'Strength'} {l.recommended_strength}</span>
                             <span>·</span>
                             <span>{l.license}</span>
                             {l.trigger_word && (
                               <Badge variant="outline" className="font-mono text-[10px]">
-                                trigger: {l.trigger_word}
+                                {zh ? '触发词' : 'Trigger'}: {l.trigger_word}
                               </Badge>
                             )}
                           </div>
@@ -867,18 +876,21 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                 </Button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <Label className="text-xs text-muted-foreground shrink-0">Registry URL</Label>
+              <details className="text-xs">
+                <summary className="cursor-pointer text-muted-foreground w-fit">{zh ? '高级：换一个目录地址' : 'Advanced: use another catalogue address'}</summary>
+                <div className="flex flex-wrap items-center gap-2 pt-2">
                 <Input
                   value={registryUrl}
                   onChange={e => setRegistryUrl(e.target.value)}
                   className="h-8 text-xs font-mono flex-1 min-w-[260px]"
+                  aria-label={zh ? '目录地址' : 'Catalogue address'}
                   data-testid="registry-url-input"
                 />
                 <Button type="button" size="xs" variant="secondary" disabled={storeLoading} onClick={() => loadRegistry(true, registryUrl)}>
-                  {zh ? '加载来源' : 'Load Feed'}
+                  {zh ? '读取' : 'Load'}
                 </Button>
-              </div>
+                </div>
+              </details>
             </CardContent>
           </Card>
 
@@ -904,7 +916,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                   variant={storeFamily === fam ? 'secondary' : 'ghost'}
                   onClick={() => setStoreFamily(fam)}
                 >
-                  {FAMILY_LABELS[fam]}
+                  {fam === 'all' ? (zh ? '全部' : 'All') : FAMILY_LABELS[fam]}
                 </Button>
               ))}
             </div>
@@ -996,7 +1008,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                         </p>
                         {item.trigger_word && (
                           <div className="text-[11px] font-mono bg-muted/60 rounded px-1.5 py-0.5 truncate" title={item.trigger_word}>
-                            trigger: {item.trigger_word}
+                            {zh ? '触发词' : 'Trigger'}: {item.trigger_word}
                           </div>
                         )}
                       </div>
@@ -1069,7 +1081,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                 <Input
                   value={urlInput}
                   onChange={e => setUrlInput(e.target.value)}
-                  placeholder="https://huggingface.co/owner/repo 或 https://.../style.safetensors"
+                  placeholder={zh ? 'https://huggingface.co/owner/repo 或 https://.../style.safetensors' : 'https://huggingface.co/owner/repo or https://.../style.safetensors'}
                   className="font-mono text-xs flex-1"
                   data-testid="lora-url-input"
                   onKeyDown={e => e.key === 'Enter' && handleResolveUrl()}
@@ -1145,13 +1157,11 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                   <div>
                     <Label className="text-xs">{zh ? '分类' : 'Category'}</Label>
                     <NativeSelect size="sm" value={urlCategory} onChange={e => setUrlCategory(e.target.value)} className="w-full mt-1">
-                      <option value="style">style</option>
-                      <option value="pixel">pixel</option>
-                      <option value="realistic">realistic</option>
-                      <option value="anime">anime</option>
-                      <option value="character">character</option>
-                      <option value="sensual">sensual</option>
-                      <option value="speed">speed</option>
+                      {Object.entries(CATEGORIES).map(([id, label]) => (
+                        <option key={id} value={id}>
+                          {label[lang]}
+                        </option>
+                      ))}
                     </NativeSelect>
                   </div>
                   <div>
@@ -1165,8 +1175,8 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                   <div>
                     <Label className="text-xs">{zh ? '基模变体 (Variant)' : 'Base Variant'}</Label>
                     <NativeSelect size="sm" value={urlVariant} onChange={e => setUrlVariant(e.target.value)} className="w-full mt-1">
-                      <option value="default">default</option>
-                      <option value="turbo">turbo (自动切 Z-Image-Turbo 8 步)</option>
+                      <option value="default">{zh ? '默认' : 'Default'}</option>
+                      <option value="turbo">{zh ? 'Turbo（改用 Z-Image-Turbo，8 步）' : 'Turbo (uses Z-Image-Turbo, 8 steps)'}</option>
                       <option value="raw">raw</option>
                     </NativeSelect>
                   </div>
@@ -1271,10 +1281,10 @@ export const LoraHub: React.FC<LoraHubProps> = ({
               </div>
               <div className="flex items-center gap-2">
                 <Badge variant="outline">
-                  GPU: {state?.models.hardware.gpu_name || 'N/A'}
+                  {zh ? '显卡' : 'GPU'}: {state?.models.hardware.gpu_name || (zh ? '未检测到' : 'none found')}
                   {state?.models.hardware.vram_mib ? ` (${state.models.hardware.vram_mib} MiB)` : ''}
                 </Badge>
-                <Badge variant="outline">RAM: {state?.models.hardware.ram_gib ?? 0} GiB</Badge>
+                <Badge variant="outline">{zh ? '内存' : 'RAM'}: {state?.models.hardware.ram_gib ?? 0} GiB</Badge>
               </div>
             </CardHeader>
           </Card>
@@ -1286,7 +1296,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                   <div>
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <CardTitle className="text-sm">{zh ? grp.label_zh : grp.label}</CardTitle>
-                      {grp.nsfw && <Badge variant="destructive">NSFW Opt-In</Badge>}
+                      {grp.nsfw && <Badge variant="destructive">{zh ? '成人内容，按需下载' : 'Adult content, opt-in'}</Badge>}
                       {grp.reused_count > 0 && (
                         <Badge variant="secondary">
                           {zh ? `已复用 ${grp.reused_count} 个文件` : `Reused ${grp.reused_count}`}
@@ -1332,8 +1342,8 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                 <CardTitle>{zh ? '视频中未在 HuggingFace 找到的第三方网盘权重（已标记）' : 'Video 3rd-Party Weights Not Found on HuggingFace'}</CardTitle>
                 <CardDescription>
                   {zh
-                    ? '为确保安全仅信任 HuggingFace / 国内镜像来源；下列网盘专有文件已明确标记为 not_found_on_hf 并提供可信替代方案'
-                    : 'Marked as not_found_on_hf with trusted open-source alternatives (or import manually as verified .safetensors)'}
+                    ? '为确保安全仅信任 HuggingFace / 国内镜像来源；下列网盘专有文件没有可信来源，旁边列出了替代方案'
+                    : 'No trusted source; the alternative is listed next to each (or import manually as verified .safetensors)'}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-1.5">
@@ -1342,7 +1352,6 @@ export const LoraHub: React.FC<LoraHubProps> = ({
                     <div className="flex items-center gap-2">
                       <Badge variant="outline">{item.video_ref}</Badge>
                       <span className="font-mono">{item.name}</span>
-                      <Badge variant="secondary">not_found_on_hf</Badge>
                     </div>
                     <span className="text-[11px] text-muted-foreground">→ {item.alternative}</span>
                   </div>
