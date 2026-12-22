@@ -28,6 +28,7 @@ class ComfyUIClient:
     def __init__(self, base_url: str = "http://127.0.0.1:8188", studio_key: str | None = None) -> None:
         self.base_url = base_url.rstrip("/")
         self.studio_key = studio_key
+        self._alive: tuple[float, bool] | None = None
 
     def _headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
         h = {"User-Agent": "silent-cartographer"}
@@ -37,13 +38,22 @@ class ComfyUIClient:
             h.update(extra)
         return h
 
+    ALIVE_TTL = 3.0
+
     def is_alive(self, timeout: float = 2.0) -> bool:
+        # One state refresh asks several times. On Windows a refused local connection takes about
+        # two seconds, so reuse a fresh answer instead of probing again.
+        now = time.monotonic()
+        if self._alive and now - self._alive[0] < self.ALIVE_TTL:
+            return self._alive[1]
         try:
             req = urllib.request.Request(f"{self.base_url}/system_stats", headers=self._headers())
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return resp.status == 200
+                alive = resp.status == 200
         except Exception:
-            return False
+            alive = False
+        self._alive = (time.monotonic(), alive)
+        return alive
 
     def object_info(self, timeout: float = 15.0) -> dict[str, Any]:
         req = urllib.request.Request(f"{self.base_url}/object_info", headers=self._headers())
