@@ -429,19 +429,58 @@ def _candidate_download_urls(spec: dict[str, Any], model_store: ModelStore) -> l
     return list(dict.fromkeys(u for u in urls if u))
 
 
+class _StripAuthOnCrossHostRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new_req is None:
+            return None
+        old_host = urllib.parse.urlparse(req.full_url).netloc.lower()
+        new_host = urllib.parse.urlparse(newurl).netloc.lower()
+        if old_host != new_host:
+            new_req.remove_header("Authorization")
+            new_req.unredirected_hdrs.pop("Authorization", None)
+        return new_req
+
+
+def _load_civitai_token() -> str:
+    env_tok = os.environ.get("CIVITAI_API_KEY", "").strip()
+    if env_tok:
+        return env_tok
+    tok_path = Path.home() / ".config" / "civitai" / "token"
+    try:
+        if tok_path.exists() and tok_path.is_file():
+            return tok_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        pass
+    return ""
+
+
 def _download_with_mirrors(urls: list[str], dest: Path) -> str:
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(dest.suffix + ".part")
     last_err: Exception | None = None
+    opener = urllib.request.build_opener(_StripAuthOnCrossHostRedirect)
     for u in urls:
         try:
-            req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 silent-cartographer"})
-            with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as f:
-                while True:
-                    chunk = resp.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    f.write(chunk)
+            headers = {"User-Agent": "Mozilla/5.0 silent-cartographer"}
+            host = urllib.parse.urlparse(u).netloc.lower()
+            if host in ("civitai.com", "www.civitai.com", "civitai.red", "www.civitai.red"):
+                tok = _load_civitai_token()
+                if tok:
+                    headers["Authorization"] = f"Bearer {tok}"
+            req = urllib.request.Request(u, headers=headers)
+            with opener.open(req, timeout=180) as resp:
+                ct = (resp.headers.get("Content-Type") or "").lower()
+                if "text/html" in ct:
+                    raise RuntimeError(
+                        "Remote host returned HTML instead of .safetensors (if Civitai, place your API token in ~/.config/civitai/token with chmod 600 or CIVITAI_API_KEY)."
+                    )
+                with tmp.open("wb") as f:
+                    while True:
+                        chunk = resp.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        f.write(chunk)
             tmp.replace(dest)
             return u
         except Exception as exc:
@@ -542,12 +581,22 @@ def install_lora_from_spec(
     prod_dir = model_store.primary_dir / "loras"
     prod_dir.mkdir(parents=True, exist_ok=True)
     dest = prod_dir / fname
-    staged_cand = prod_dir / "candidates" / fname
+    staged_cand = next(
+        (
+            p
+            for p in (
+                prod_dir / "candidates" / fname,
+                prod_dir / "candidates" / "civitai_pixel" / fname,
+            )
+            if p.exists() and p.stat().st_size > 100_000
+        ),
+        None,
+    )
 
     used_source = "existing"
     if dest.exists() and dest.stat().st_size > 100_000:
         used_source = "existing"
-    elif staged_cand.exists() and staged_cand.stat().st_size > 100_000:
+    elif staged_cand is not None:
         try:
             os.link(staged_cand, dest)
             used_source = "hardlinked_cache"
