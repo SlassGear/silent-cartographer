@@ -13,7 +13,9 @@
   </p>
 
   <p>
+    <a href="https://github.com/SlassGear/silent-cartographer-releases/releases"><img src="https://img.shields.io/badge/download-0.2.0-3B82F6" alt="Download The Silent Cartographer 0.2.0" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3B82F6.svg" alt="MIT License" /></a>
+    <img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64-252A34.svg" alt="Windows x64 and Linux x64" />
     <img src="https://img.shields.io/badge/VRAM-12%20GB-252A34.svg" alt="Built for 12 GB VRAM" />
     <img src="https://img.shields.io/badge/runs-100%25%20local-252A34.svg" alt="Runs locally" />
   </p>
@@ -47,7 +49,9 @@ Domain boundaries and vocabulary live in [CONTEXT.md](CONTEXT.md).
 
 ## Quick start
 
-There are no installers yet; run it from source.
+Installers for Windows x64 and Linux x64 are on [SlassGear/silent-cartographer-releases](https://github.com/SlassGear/silent-cartographer-releases/releases). They bring their own Python and a `silent-cartographer` CLI under `resources/studio/bin`. GPU generation goes through a ComfyUI server you already run (default `http://127.0.0.1:8188`, or `SILENT_CARTOGRAPHER_COMFY_URL`); without one, the app runs the zero-GPU sample backend.
+
+From source:
 
 ```bash
 # Desktop app in zero-GPU fixture mode
@@ -88,7 +92,11 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v   # Python tests, no GPU
 npm --prefix desktop run build                            # typecheck + Vite bundle
 npm --prefix desktop test                                 # headless Electron E2E (Xvfb on Linux)
 python3 desktop/branding/build_icons.py                   # desktop icons from the SG-05 cartridge pixels
+python3 desktop/package.py desktop                        # stage the bundled Python, wheels and source
+npm --prefix desktop run pack                             # installers in desktop/release
 ```
+
+Pushing a `v*` tag builds and tests the Windows and Linux installers in CI and attaches them to a draft release.
 
 ## License
 

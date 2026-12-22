@@ -92,30 +92,36 @@ function contentTypeFor(file) {
 }
 
 function resolvePythonExecutable(repo) {
+  // Installers carry their own Python; a stray interpreter on PATH must not replace it.
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, 'studio', 'python', process.platform === 'win32' ? 'python.exe' : 'bin/python3');
+  }
   // An explicit interpreter is used as given, so a wrong path shows up as a failed start.
   if (process.env.SILENT_CARTOGRAPHER_PYTHON) return process.env.SILENT_CARTOGRAPHER_PYTHON;
-  const candidates = [
-    path.join(repo, '.venv', 'bin', 'python'),
-    path.join(repo, '.venv', 'Scripts', 'python.exe'),
-    'python3.12',
-    'python3',
-  ].filter(Boolean);
-  for (const c of candidates) {
-    if (c.includes(path.sep) && existsSync(c)) return c;
-    if (!c.includes(path.sep)) return c;
-  }
-  return 'python3';
+  const venvPy = path.join(repo, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  if (existsSync(venvPy)) return venvPy;
+  return process.platform === 'win32' ? 'python' : 'python3.12';
 }
 
 function startWorker() {
   if (worker) return worker;
   const repo = path.resolve(__dirname, '..');
   const py = resolvePythonExecutable(repo);
-  const env = {
-    ...process.env,
-    PYTHONPATH: [path.join(repo, 'src'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
-  };
-  worker = spawn(py, ['-m', 'silent_cartographer.worker'], { cwd: repo, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const env = { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' };
+  let args = ['-m', 'silent_cartographer.worker'];
+  let cwd = repo;
+  if (app.isPackaged) {
+    // The bundled Python ignores user site-packages so a stray pip install cannot shadow its locked wheels.
+    const bundle = path.join(process.resourcesPath, 'studio');
+    env.PYTHONPATH = path.join(bundle, 'source');
+    env.PYTHONNOUSERSITE = '1';
+    delete env.PYTHONHOME;
+    args = ['-s', '-B', ...args];
+    cwd = bundle;
+  } else {
+    env.PYTHONPATH = [path.join(repo, 'src'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter);
+  }
+  worker = spawn(py, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   // A missing Python reports here instead of as an exit; fail the pending calls so the window can show it.
   worker.on('error', err => {
     for (const entry of pending.values()) entry.reject(new Error(`Backend worker could not start: ${err.message}`));

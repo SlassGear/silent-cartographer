@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { launchOptions } from './app.mjs';
 
 function makeSyntheticSafetensorsBuffer() {
   const headerObj = {
@@ -44,17 +45,14 @@ test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode c
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
 
-  const app = await electron.launch({
-    args: [path.resolve('main.cjs')],
-    env: {
-      ...process.env,
-      XDG_CONFIG_HOME: configDir,
+  const app = await electron.launch(
+    launchOptions(configDir, {
       SILENT_CARTOGRAPHER_TEST_BACKEND: 'fixture',
       SILENT_CARTOGRAPHER_DATA_DIR: dataDir,
       SILENT_CARTOGRAPHER_MODELS_DIR: modelsDir,
       SILENT_CARTOGRAPHER_LORA_REGISTRY_URL: `http://127.0.0.1:${port}/offline-fallback-trigger.json`,
-    },
-  });
+    }),
+  );
 
   try {
     const page = await app.firstWindow();

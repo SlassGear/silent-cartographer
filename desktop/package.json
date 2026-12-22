@@ -48,10 +48,25 @@
       "main.cjs",
       "preload.cjs",
       "package.json",
-      "branding/icons/**",
+      "branding/icons/512x512.png",
       "!node_modules/**"
     ],
+    "extraResources": [
+      { "from": "resources", "to": "studio" }
+    ],
+    "win": {
+      "icon": "branding/icon.ico",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
     "linux": {
+      "syncDesktopName": true,
       "target": [
         { "target": "AppImage", "arch": ["x64"] },
         { "target": "tar.gz", "arch": ["x64"] }
