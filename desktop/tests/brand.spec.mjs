@@ -1,6 +1,6 @@
 import { test, expect, _electron as electron } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { launchOptions, packagedExecutable } from './app.mjs';
@@ -180,7 +180,8 @@ test('first start moves Krea Image Studio data and profile and opens the old pro
     await page.getByTestId('project-select').selectOption(project.id);
     await expect(page.getByTestId('stage-preview-img')).toBeVisible({ timeout: 15000 });
     const src = await page.getByTestId('stage-preview-img').getAttribute('src');
-    expect(decodeURIComponent(src)).toContain(newData);
+    // The app stores resolved paths: long names on Windows, where the temp folder may be an 8.3 short name.
+    expect(decodeURIComponent(src)).toContain(realpathSync.native(newData));
   } finally {
     await app.close();
     rmSync(box.root, { recursive: true, force: true });
