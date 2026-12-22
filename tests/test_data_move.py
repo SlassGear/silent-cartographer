@@ -51,9 +51,15 @@ class DataMoveTests(unittest.TestCase):
         with closing(sqlite3.connect(root / "studio.sqlite")) as conn:
             rows = []
             for (table,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"):
-                rows += [json.dumps(row, ensure_ascii=False) for row in conn.execute(f'SELECT * FROM "{table}"')]
+                rows += [str(cell) for row in conn.execute(f'SELECT * FROM "{table}"') for cell in row]
         files = [p.read_text(encoding="utf-8") for p in root.rglob("*.json") if "runtime" not in p.relative_to(root).parts[:1]]
         return "\n".join(rows + files)
+
+    @staticmethod
+    def _forms(folder: Path) -> set[str]:
+        """A folder as it can appear in stored text: plain, or inside JSON (backslashes doubled, non-ASCII maybe escaped)."""
+        text = str(folder)
+        return {text, json.dumps(text)[1:-1], json.dumps(text, ensure_ascii=False)[1:-1]}
 
     def test_fresh_install_moves_nothing(self) -> None:
         self.assertEqual(move_old_data(self.share, self.app_data), "none")
@@ -62,7 +68,7 @@ class DataMoveTests(unittest.TestCase):
     def test_old_folder_is_renamed_once_and_paths_follow(self) -> None:
         pid, first = self._old_project()
         old_text = self._stored_text(self.old)
-        self.assertTrue(str(self.old) in old_text or json.dumps(str(self.old))[1:-1] in old_text)
+        self.assertTrue(any(form in old_text for form in self._forms(self.old)))
 
         svc = StudioService(models_dir=self.models, backend="fixture")
         self.assertEqual(svc.data_dir, self.new.resolve())
@@ -71,7 +77,7 @@ class DataMoveTests(unittest.TestCase):
         self.assertIn("Moved", (self.new / data_move.MOVE_LOG).read_text(encoding="utf-8"))
 
         stored = self._stored_text(self.new)
-        for needle in {str(self.old), json.dumps(str(self.old))[1:-1]}:
+        for needle in self._forms(self.old):
             self.assertNotIn(needle, stored)
         state = dispatch(svc, "state", {"project_id": pid})
         self.assertEqual(len(state["artifacts"]), 2)

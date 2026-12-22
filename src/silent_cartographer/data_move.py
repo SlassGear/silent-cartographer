@@ -108,7 +108,8 @@ def move_old_data(share: Path, app_data: Path) -> str:
     marker = old / MOVE_MARKER
     wrote = False
     if not marker.exists():
-        marker.write_text(json.dumps({"from": str(old)}, ensure_ascii=False) + "\n", encoding="utf-8")
+        # Stored paths use the resolved folder (long names on Windows, symlinks followed), so record that form.
+        marker.write_text(json.dumps({"from": str(old.resolve())}, ensure_ascii=False) + "\n", encoding="utf-8")
         wrote = True
     for attempt in range(5):
         try:
