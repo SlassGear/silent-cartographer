@@ -24,6 +24,7 @@ import {
   SlidersHorizontal,
   Moon,
   Sun,
+  Mountain,
   Globe,
   Link2,
 } from 'lucide-react';
@@ -35,6 +36,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
+import { AboutDialog } from './about-dialog';
+import { BrandLockup } from './brand';
+import { CartridgeLoading } from './cartridge-loading';
 import { CompareSlider } from './CompareSlider';
 import { LoraHub } from './LoraHub';
 import { MaskCanvas } from './MaskCanvas';
@@ -63,10 +67,24 @@ const TABS: Array<{ id: StudioTab; icon: React.FC<{ className?: string }> }> = [
 ];
 
 type ViewKind = 'preview' | 'compare' | 'mask' | 'panels' | 'graph';
+type Theme = 'light' | 'dark' | 'slassgear';
+
+const THEME_KEY = 'silent-cartographer.theme';
+const THEME_ORDER: Theme[] = ['light', 'dark', 'slassgear'];
+
+function savedTheme(): Theme {
+  try {
+    const value = localStorage.getItem(THEME_KEY);
+    return value === 'dark' || value === 'slassgear' ? value : 'light';
+  } catch {
+    return 'light';
+  }
+}
 
 export const App: React.FC = () => {
   const [lang, setLang] = useState<Lang>(() => detectSystemLang());
-  const [dark, setDark] = useState(false);
+  const [theme, setTheme] = useState<Theme>(savedTheme);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [state, setState] = useState<StudioState | null>(null);
   const [tab, setTab] = useState<StudioTab>('concept');
   const [loraSubtab, setLoraSubtab] = useState<LoraHubSubtab>('library');
@@ -104,8 +122,16 @@ export const App: React.FC = () => {
   const [dryCompile, setDryCompile] = useState<any>(null);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark);
-  }, [dark]);
+    // The SlassGear theme is a dark theme too, so Tailwind's dark: variants apply to it.
+    document.documentElement.classList.toggle('dark', theme !== 'light');
+    if (theme === 'slassgear') document.documentElement.dataset.theme = 'slassgear';
+    else delete document.documentElement.dataset.theme;
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // Private storage may be unavailable; the theme then lasts for this window only.
+    }
+  }, [theme]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -494,19 +520,35 @@ export const App: React.FC = () => {
 
   const availablePipelines = tab === 'loras' ? [] : state?.pipelines[tab] ?? [];
 
+  if (!state) {
+    const failed = Boolean(errorMsg);
+    return (
+      <div className="h-screen w-screen flex flex-col bg-background text-foreground overflow-hidden">
+        <div className="boot-screen">
+          <div className="grid justify-items-center gap-3">
+            <CartridgeLoading
+              state={failed ? 'failed' : 'loading'}
+              label={t(failed ? 'failedTitle' : 'loadingTitle', lang)}
+              detail={failed ? errorMsg.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : t('loadingDetail', lang)}
+            />
+            {failed && (
+              <Button type="button" size="sm" variant="outline" data-testid="boot-retry" onClick={() => { setErrorMsg(''); loadState(undefined, { syncTab: true }); }}>
+                {t('retry', lang)}
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-screen w-screen flex flex-col bg-background text-foreground overflow-hidden">
       {/* Top Header (ShadcnUI Zinc Default) */}
       <header className="h-12 shrink-0 border-b border-border bg-card px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="w-7 h-7 rounded-md bg-primary text-primary-foreground flex items-center justify-center font-bold text-xs">
-              K2
-            </div>
-            <div className="leading-tight">
-              <div className="text-sm font-semibold tracking-tight">Krea Image Studio</div>
-              <div className="text-[11px] text-muted-foreground">Krea 2 + MOSS + Z-Image</div>
-            </div>
+          <div className="shrink-0">
+            <BrandLockup onOpenAbout={() => setAboutOpen(true)} aboutLabel={t('aboutOpen', lang)} />
           </div>
 
           <div className="h-5 w-px bg-border mx-1" />
@@ -542,8 +584,17 @@ export const App: React.FC = () => {
             <ExternalLink className="w-3 h-3" />
           </Button>
 
-          <Button type="button" size="icon-sm" variant="outline" onClick={() => setDark(d => !d)} data-testid="theme-toggle" title="Toggle Theme">
-            {dark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="outline"
+            onClick={() => setTheme(current => THEME_ORDER[(THEME_ORDER.indexOf(current) + 1) % THEME_ORDER.length])}
+            data-testid="theme-toggle"
+            data-theme-value={theme}
+            title={t(theme === 'light' ? 'themeLight' : theme === 'dark' ? 'themeDark' : 'themeSlassgear', lang)}
+            aria-label={t(theme === 'light' ? 'themeLight' : theme === 'dark' ? 'themeDark' : 'themeSlassgear', lang)}
+          >
+            {theme === 'light' ? <Sun className="w-3.5 h-3.5" /> : theme === 'dark' ? <Moon className="w-3.5 h-3.5" /> : <Mountain className="w-3.5 h-3.5" />}
           </Button>
 
           <Button type="button" size="sm" variant="outline" onClick={() => setLang(l => (l === 'zh-CN' ? 'en' : 'zh-CN'))} data-testid="lang-toggle">
@@ -552,6 +603,8 @@ export const App: React.FC = () => {
           </Button>
         </div>
       </header>
+
+      <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} lang={lang} />
 
       {/* Option A: 8 Modular Top Workbench Mode Tabs */}
       <nav className="h-11 shrink-0 border-b border-border bg-muted/40 px-4 flex items-center gap-1 overflow-x-auto">

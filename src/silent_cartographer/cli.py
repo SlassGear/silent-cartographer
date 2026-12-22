@@ -1,4 +1,4 @@
-"""Unified CLI (`krea-studio`) with structured --json output for humans and AI Agent Skills."""
+"""Unified CLI (`silent-cartographer`) with structured --json output for humans and AI Agent Skills."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from typing import Any
 from .graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
 from .qa import evaluate_artifact
 from .server import run_http_server
+from .data_move import DataMoveError
 from .service import StudioService
 
 
@@ -88,8 +89,8 @@ def _args_to_recipe(args: argparse.Namespace, mode: str) -> dict[str, Any]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="krea-studio", description="Krea Image Studio unified CLI")
-    parser.add_argument("--data-dir", default=None, help="Override Studio state directory")
+    parser = argparse.ArgumentParser(prog="silent-cartographer", description="The Silent Cartographer unified CLI")
+    parser.add_argument("--data-dir", default=None, help="Data folder (default: $SILENT_CARTOGRAPHER_DATA_DIR or ~/.local/share/silent-cartographer)")
     parser.add_argument("--models-dir", default=None, help="Override primary shared models directory")
     parser.add_argument("--comfy-url", default=None, help="ComfyUI server URL (default http://127.0.0.1:8188)")
     parser.add_argument("--backend", choices=["auto", "comfyui", "fixture"], default=None)
@@ -264,7 +265,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    svc = StudioService(data_dir=args.data_dir, models_dir=args.models_dir, comfy_url=args.comfy_url, backend=args.backend)
+    try:
+        svc = StudioService(data_dir=args.data_dir, models_dir=args.models_dir, comfy_url=args.comfy_url, backend=args.backend)
+    except DataMoveError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
 
     if args.cmd == "doctor":
         _emit(svc.doctor(), args.as_json)

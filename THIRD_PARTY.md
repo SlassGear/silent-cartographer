@@ -1,6 +1,6 @@
 # Third-Party Notices & Model Licenses
 
-`krea-image-studio` source code is licensed under MIT. Third-party models and ComfyUI custom nodes remain under their respective licenses and are never bundled into this repository:
+`silent-cartographer` source code is licensed under MIT. Third-party models and ComfyUI custom nodes remain under their respective licenses and are never bundled into this repository:
 
 | Component | Source Repository | License | Notes |
 | :--- | :--- | :--- | :--- |

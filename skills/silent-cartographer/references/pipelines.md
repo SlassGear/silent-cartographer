@@ -9,7 +9,7 @@
 | `concept` | `zimage+krea2` | Z-Image-Base INT8 (Chinese prompt) | 4x SR → 12MP → Tiled VAE → Krea 2 3-step (`start=6/9`) | Pixel (`ae` → `qwen_image_vae`) | MKL ColorMatch (0.65) | East-Asian portraits at crisp 4K texture |
 | `concept` | `krea2+zimage` | Krea 2 Turbo + Conditioning Rebalance (NSFW/Style) | Z-Image Face/Detail Refine (`denoise=0.35`) | Pixel (`qwen_image_vae` → `ae`) | MKL ColorMatch (0.50) | NSFW or high-impact style with refined East-Asian faces |
 | `style` | `krea2_style_ref` | Krea 2 + `krea2_style_reference.safetensors` + `TextEncodeQwenImageEditPlus` | — | `qwen_image_vae` | — | Zero-shot style transfer from anchor art |
-| `sheet` | `krea2_quadview` | Krea 2 + `QuadView_krea2_v1` + `comfyui-krea2edit` (`grounding_px=0`, `2000x1200`) | — | `qwen_image_vae` | Auto 4-Panel Slice | Turnaround sheets for `h3-character-studio` |
+| `sheet` | `krea2_quadview` | Krea 2 + `QuadView_krea2_v1` + `comfyui-krea2edit` (`grounding_px=0`, `2000x1200`) | — | `qwen_image_vae` | Auto 4-Panel Slice | Turnaround sheets for SG-01 Rift Frame |
 | `edit` | `krea2_edit_v2` | Krea 2 + `krea2_identity_edit_v2` / `general_edit_v2` (`ref_boost=4`, `grounding_px=1024`) | — | `qwen_image_vae` | — | Single/dual-image outfit swap, restaging, mask edit (Non-Commercial) |
 | `edit` | `moss_edit` | MOSS-SFT + `moss_image_edit_lora` + `TextEncodeMOSSImageEdit` | — | `flux2-vae` | — | Commercial-safe Apache-2.0 instruction editing & mask inpaint |
 | `edit` | `krea2_inpaint` | Krea 2 + `krea2_inpaint_edit_v2_17500` + `ref_boost_mask` | — | `qwen_image_vae` | — | Dedicated freehand mask inpainting |

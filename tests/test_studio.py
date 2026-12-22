@@ -1,4 +1,4 @@
-"""Comprehensive unit & integration tests for Krea Image Studio (zero GPU required)."""
+"""Comprehensive unit & integration tests for The Silent Cartographer (zero GPU required)."""
 
 from __future__ import annotations
 
@@ -12,18 +12,18 @@ from pathlib import Path
 
 from PIL import Image
 
-from krea_image_studio.graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
-from krea_image_studio.lora_lab import (
+from silent_cartographer.graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
+from silent_cartographer.lora_lab import (
     audit_lora_safetensors,
     export_lora_training_kit,
     parse_lora_url,
 )
-from krea_image_studio.models import ModelStore, inspect_safetensors_header
-from krea_image_studio.postprocess import compile_pixel_art, composite_face_roi, mkl_color_match, slice_character_sheet
-from krea_image_studio.prompts import StyleCatalog, compile_prompt_spec
-from krea_image_studio.qa import evaluate_artifact
-from krea_image_studio.service import StudioService
-from krea_image_studio.worker import dispatch
+from silent_cartographer.models import ModelStore, inspect_safetensors_header
+from silent_cartographer.postprocess import compile_pixel_art, composite_face_roi, mkl_color_match, slice_character_sheet
+from silent_cartographer.prompts import StyleCatalog, compile_prompt_spec
+from silent_cartographer.qa import evaluate_artifact
+from silent_cartographer.service import StudioService
+from silent_cartographer.worker import dispatch
 
 
 def _make_dummy_safetensors(path: Path, keys: list[str], metadata: dict[str, str] | None = None) -> Path:
@@ -272,7 +272,7 @@ class TestServiceWorkerAndCLI(unittest.TestCase):
             t = Path(tmp)
             out_img = t / "out.png"
             cmd = [
-                sys.executable, "-m", "krea_image_studio",
+                sys.executable, "-m", "silent_cartographer",
                 "--data-dir", str(t / "data"),
                 "--models-dir", str(t / "models"),
                 "--backend", "fixture",
@@ -327,7 +327,7 @@ class TestUniversalLoraEcosystem(unittest.TestCase):
         self.assertEqual(ms_repo["platform"], "modelscope")
         self.assertEqual(ms_repo["repo"], "OpenMOSS-Team/MOSS-Image-DMD-LoRA")
 
-        direct = parse_lora_url("https://slassgear.com/krea-studio/loras/my_style.safetensors")
+        direct = parse_lora_url("https://slassgear.com/silent-cartographer/loras/my_style.safetensors")
         self.assertEqual(direct["platform"], "direct")
         self.assertEqual(direct["file"], "my_style.safetensors")
 
@@ -465,7 +465,7 @@ class TestUniversalLoraEcosystem(unittest.TestCase):
                 # 6. CLI loras resolve-url check
                 cli_res = subprocess.run(
                     [
-                        sys.executable, "-m", "krea_image_studio",
+                        sys.executable, "-m", "silent_cartographer",
                         "--data-dir", str(t / "data"),
                         "--models-dir", str(t / "models"),
                         "--backend", "fixture",

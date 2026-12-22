@@ -13,6 +13,8 @@ from typing import Any
 
 from PIL import Image
 
+from . import __version__
+from .data_move import default_data_dir
 from .comfy_runtime import ComfyUIClient, prepare_runtime, write_extra_model_paths
 from .fixture import render_fixture_image
 from .graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
@@ -87,7 +89,7 @@ class StudioService:
         comfy_url: str | None = None,
         backend: str | None = None,
     ) -> None:
-        self.data_dir = Path(data_dir or os.environ.get("KREA_STUDIO_DATA_DIR") or (Path.home() / ".local" / "share" / "krea-image-studio")).expanduser().resolve()
+        self.data_dir = Path(data_dir).expanduser().resolve() if data_dir else default_data_dir()
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.projects_root = self.data_dir / "projects"
         self.projects_root.mkdir(parents=True, exist_ok=True)
@@ -95,8 +97,8 @@ class StudioService:
         self.store = StudioStore(self.data_dir / "studio.sqlite")
         self.models = ModelStore(primary_dir=models_dir)
         self.styles = StyleCatalog()
-        self.comfy_url = comfy_url or os.environ.get("KREA_STUDIO_COMFY_URL") or "http://127.0.0.1:8188"
-        self.backend = (backend or os.environ.get("KREA_STUDIO_TEST_BACKEND") or "auto").lower()
+        self.comfy_url = comfy_url or os.environ.get("SILENT_CARTOGRAPHER_COMFY_URL") or "http://127.0.0.1:8188"
+        self.backend = (backend or os.environ.get("SILENT_CARTOGRAPHER_TEST_BACKEND") or "auto").lower()
         self.comfy_mode = "studio"  # "studio" | "native"
         self.client = ComfyUIClient(self.comfy_url)
 
@@ -113,7 +115,7 @@ class StudioService:
         loras = scan_local_loras(self.models, self.store)
         extra_paths = write_extra_model_paths(self.runtime_dir, self.models)
         return {
-            "version": "0.1.0",
+            "version": __version__,
             "data_dir": str(self.data_dir),
             "backend_configured": self.backend,
             "backend_effective": self._effective_backend(),

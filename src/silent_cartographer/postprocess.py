@@ -147,7 +147,7 @@ def compile_pixel_art(
 
     meta = {
         "schema_version": 1,
-        "compatible_with": ["pixel-asset-studio", "h3-character-studio"],
+        "compatible_with": ["pixel-asset-studio", "rift-frame"],
         "target_size": [target_size, target_size],
         "preview_scale": scale,
         "color_count": len(palette_hex),
@@ -163,7 +163,7 @@ def compile_pixel_art(
 
 
 def slice_character_sheet(sheet_path: Path | str, output_dir: Path | str) -> dict[str, Any]:
-    """Slice a 4-panel (portrait + front + side + back) turnaround sheet for h3-character-studio handoff."""
+    """Slice a 4-panel (portrait + front + side + back) turnaround sheet for SG-01 Rift Frame handoff."""
     src = Path(sheet_path)
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -187,7 +187,7 @@ def slice_character_sheet(sheet_path: Path | str, output_dir: Path | str) -> dic
         "source_sheet": str(src),
         "sheet_size": [w, h],
         "panels": panels,
-        "h3_handoff_hint": "Import front.png / side.png / back.png into h3-character-studio masters/ for 4/8-direction animation.",
+        "h3_handoff_hint": "Import front.png / side.png / back.png into SG-01 Rift Frame masters/ for 4/8-direction animation.",
     }
     (out_dir / "sheet_manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return manifest

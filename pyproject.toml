@@ -3,8 +3,8 @@ requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "krea-image-studio"
-version = "0.1.0"
+name = "silent-cartographer"
+version = "0.2.0"
 description = "Unified local AI Image Studio fusing Krea 2, MOSS-Image, and Z-Image workflows: Concept Design, Style Transfer, Character Turnaround, Inpainting/Edit, Pose Transfer, Pixel Art, and 4K/6K Upscaling"
 requires-python = ">=3.12,<3.14"
 license = "MIT"
@@ -16,10 +16,10 @@ dependencies = [
 ]
 
 [project.scripts]
-krea-studio = "krea_image_studio.cli:main"
+silent-cartographer = "silent_cartographer.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-krea_image_studio = ["data/*.json"]
+silent_cartographer = ["data/*.json"]

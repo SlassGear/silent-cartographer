@@ -1,12 +1,12 @@
-# Krea Image Studio — Domain & Architecture Context
+# The Silent Cartographer — Domain & Architecture Context
 
-`krea-image-studio` is a unified standalone local AI Image Studio fusing **Krea 2 (Raw/Turbo)**, **MOSS-Image (Base/SFT)**, and **Z-Image (Base/Turbo)** into one Desktop App + CLI + Agent Skill workbench, optimized for **RTX 4070 SUPER (12GB VRAM)**.
+SG-05 The Silent Cartographer (`silent-cartographer`, formerly Krea Image Studio) is a unified standalone local AI image studio fusing **Krea 2 (Raw/Turbo)**, **MOSS-Image (Base/SFT)**, and **Z-Image (Base/Turbo)** into one Desktop App + CLI + Agent Skill workbench, optimized for **RTX 4070 SUPER (12GB VRAM)**.
 
 ## Bounded Contexts (8 Studio Modes)
 
 1. **Concept & T2I (`concept`)**: Single-pass (`krea2`, `moss`, `zimage`) and Joint Dual-Pass (`moss+krea2` composition-locked stylization, `zimage+krea2` East-Asian portrait + 4K texture, `krea2+zimage` NSFW/strong-style + face refinement), 397+ bilingual style presets, 5-slot LoRA stacking, and opt-in NSFW profile (`Qwen3-VL-4b-Heretic-fp8` + `MOSS-NSFW`).
 2. **Style Transfer (`style`)**: Zero-shot `krea2_style_reference.safetensors` image style reference or MOSS composition + Krea 2 style LoRA transfer for concept art lineups.
-3. **Character Sheet (`sheet`)**: Single reference to `2000x1200` 4-view turnaround (`QuadView_krea2_v1` / `Krea2 Identity Edit V2`, `grounding_px=0`), automatic 4-panel slicing (`portrait`, `front`, `side`, `back`), and `h3-character-studio`-ready export.
+3. **Character Sheet (`sheet`)**: Single reference to `2000x1200` 4-view turnaround (`QuadView_krea2_v1` / `Krea2 Identity Edit V2`, `grounding_px=0`), automatic 4-panel slicing (`portrait`, `front`, `side`, `back`), and SG-01 Rift Frame-ready export.
 4. **Edit & Inpaint (`edit`)**: Single-image & dual-image instruction editing (`Krea2 Edit V2` with `ref_boost`/`ref_position`/`ref_boost_mask` or Apache-2.0 `MOSS-Image-Edit`), interactive HTML5 canvas mask painting, and dedicated inpainting (`krea2-inpaint-edit` / `krea2-anypaint` / `SetLatentNoiseMask`).
 5. **Pose Transfer (`pose`)**: Reference pose extraction + `Z-Image-Turbo-Fun-Controlnet-Union-2.1` or `MOSSImageControl` depth/color guidance, with optional Krea 2 stylization pass.
 6. **Pixel Art Forge (`pixel`)**: `Krea 2 + k2-pixel32/64/128` (MIT) + deterministic grid snapping, alpha-weighted BOX downsampling, `<=32`-color palette quantization, ToonOut cutout (`~/Models/shared/toonout`), and `pixel-asset-studio` export.
@@ -17,4 +17,4 @@
 
 - Every generated artifact is recorded in `studio.sqlite` (WAL mode) with full parent lineage (`parent_artifact_id`), frozen recipe, compiled ComfyUI API graph, and SHA-256 digest.
 - Any output artifact can be routed in one click to `style`, `sheet`, `edit`, `pose`, `pixel`, or `upscale`.
-- Setting `KREA_STUDIO_TEST_BACKEND=fixture` runs all 8 modes, postprocessing, pixel quantization, 4-view slicing, MKL ColorMatch, QA scoring, and desktop E2E tests deterministically without a GPU.
+- Setting `SILENT_CARTOGRAPHER_TEST_BACKEND=fixture` runs all 8 modes, postprocessing, pixel quantization, 4-view slicing, MKL ColorMatch, QA scoring, and desktop E2E tests deterministically without a GPU.

@@ -1,11 +1,11 @@
 ---
-name: krea-image-studio
-description: Generate, restyle, edit, inpaint, pose-transfer, pixelize, and 4K-upscale local AI image assets using Krea Image Studio (Krea 2 + MOSS-Image + Z-Image). Use when replacing GPT Image or Nano Banana for concept design, style-consistent character lineups, 4-view turnaround sheets, local mask inpainting, 32/64/128 pixel art sprites, 4K/6K renders, or local NSFW artwork.
+name: silent-cartographer
+description: Generate, restyle, edit, inpaint, pose-transfer, pixelize, and 4K-upscale local AI image assets using The Silent Cartographer (Krea 2 + MOSS-Image + Z-Image). Use when replacing GPT Image or Nano Banana for concept design, style-consistent character lineups, 4-view turnaround sheets, local mask inpainting, 32/64/128 pixel art sprites, 4K/6K renders, or local NSFW artwork.
 ---
 
-# Krea Image Studio — Agent Skill
+# The Silent Cartographer — Agent Skill
 
-Use `krea-studio` (or `PYTHONPATH=src python3.12 -m krea_image_studio`) to compile, execute, and objectively QA-verify local Krea 2 + MOSS-Image + Z-Image workflows without cloud APIs.
+Use `silent-cartographer` (or `PYTHONPATH=src python3.12 -m silent_cartographer`) to compile, execute, and objectively QA-verify local Krea 2 + MOSS-Image + Z-Image workflows without cloud APIs.
 
 ## Quick Reference
 
@@ -18,7 +18,7 @@ Use `krea-studio` (or `PYTHONPATH=src python3.12 -m krea_image_studio`) to compi
 
 Run:
 ```bash
-krea-studio doctor --json
+silent-cartographer doctor --json
 ```
 Inspect:
 - `backend_effective`: `"comfyui"` when a live ComfyUI server is reachable (`--comfy-url`, default `http://127.0.0.1:8188`), or `"fixture"` for deterministic zero-GPU verification.
@@ -28,15 +28,15 @@ Inspect:
 
 Search styles and inspect installed local LoRAs:
 ```bash
-krea-studio styles search --query "gothic" --limit 10 --json
-krea-studio loras list --json
+silent-cartographer styles search --query "gothic" --limit 10 --json
+silent-cartographer loras list --json
 ```
 
 **Model selection rules (source-verified for 12GB RTX 4070 SUPER):**
 - **Concept Design & Complex Poses (replaces GPT Image)**: use `gen --pipeline moss+krea2` with `--prompt-zh` (composition/layout for MOSS) + `--prompt` (English style/textures for Krea 2).
 - **East-Asian Photorealistic Portraits + 4K**: use `gen --pipeline zimage+krea2` (Z-Image handles facial aesthetics in Pass 1; Krea 2 adds 4K micro-texture in 3 steps).
 - **Style-Anchored Lineups (concept-design-allure-lab workflow)**: generate anchor `01` first, then generate `02..N` via `style-transfer --pipeline krea2_style_ref --source <anchor.png>`.
-- **Character Turnaround Sheet (for h3-character-studio)**: use `character-sheet --pipeline krea2_quadview --source <portrait.png> --grounding-px 0` (auto-slices `portrait/front/side/back`).
+- **Character Turnaround Sheet (for SG-01 Rift Frame)**: use `character-sheet --pipeline krea2_quadview --source <portrait.png> --grounding-px 0` (auto-slices `portrait/front/side/back`).
 - **Editing & Local Inpainting**:
   - Apache-2.0 commercial editing: `edit --pipeline moss_edit --source <img.png>`
   - High-likeness single/dual-image restaging or outfit swap (personal/non-commercial): `edit --pipeline krea2_edit_v2 --source <char.png> --source-b <outfit.png> --ref-boost 4.0 --ref-boost-a 1.0`
@@ -49,7 +49,7 @@ krea-studio loras list --json
 
 Always dry-run complex multi-LoRA or joint pipelines first:
 ```bash
-krea-studio compile \
+silent-cartographer compile \
   --mode concept \
   --pipeline moss+krea2 \
   --style 067-mj-concept-mj-epic-concept-keyframe \
@@ -63,7 +63,7 @@ Done when `compiled_prompt.has_errors` is `false` and `stages` / `vram_flush_bar
 ### Step 4 — Generate & Export
 
 ```bash
-krea-studio gen \
+silent-cartographer gen \
   --pipeline moss+krea2 \
   --style 067-mj-concept-mj-epic-concept-keyframe \
   --prompt "silver-haired swordswoman holding a longsword with both hands" \
@@ -77,6 +77,6 @@ krea-studio gen \
 
 Inspect `qa` in the generation JSON or run standalone QA:
 ```bash
-krea-studio qa outputs/swordswoman.png --mode concept --json
+silent-cartographer qa outputs/swordswoman.png --mode concept --json
 ```
 Done when `passed: true` (`total_score >= 85.0`). For pixel sprites (`--mode pixel`), verify `semi_transparent_pixels == 0` and `unique_colors <= max_colors`. If QA fails, adjust `--seed`, tighten `--style` / `--lora` strengths (`0.6–0.85`), or refine the region via `inpaint`.

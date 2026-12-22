@@ -1,4 +1,4 @@
-"""Lightweight stdlib local HTTP API server (`krea-studio serve`) for external tooling & web hooks."""
+"""Lightweight stdlib local HTTP API server (`silent-cartographer serve`) for external tooling & web hooks."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def run_http_server(service: StudioService, host: str = "127.0.0.1", port: int =
             pass
 
     srv = ThreadingHTTPServer((host, port), Handler)
-    print(f"Krea Image Studio HTTP server listening on http://{host}:{port}", flush=True)
+    print(f"The Silent Cartographer HTTP server listening on http://{host}:{port}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

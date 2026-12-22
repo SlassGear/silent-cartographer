@@ -26,8 +26,10 @@ function makeSyntheticSafetensorsBuffer() {
 }
 
 test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode chaining, mask inpaint, pixel art, 4K compare, and LoRA Hub', async () => {
-  const dataDir = mkdtempSync(path.join(tmpdir(), 'krea-studio-e2e-'));
-  const modelsDir = mkdtempSync(path.join(tmpdir(), 'krea-studio-models-e2e-'));
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'silent-cartographer-e2e-'));
+  const modelsDir = mkdtempSync(path.join(tmpdir(), 'silent-cartographer-models-e2e-'));
+  // Keep Electron's profile (and the one-time Krea Image Studio profile move) away from the real ~/.config.
+  const configDir = mkdtempSync(path.join(tmpdir(), 'silent-cartographer-config-e2e-'));
 
   const sfBytes = makeSyntheticSafetensorsBuffer();
   const server = http.createServer((req, res) => {
@@ -46,10 +48,11 @@ test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode c
     args: [path.resolve('main.cjs')],
     env: {
       ...process.env,
-      KREA_STUDIO_TEST_BACKEND: 'fixture',
-      KREA_STUDIO_DATA_DIR: dataDir,
-      KREA_STUDIO_MODELS_DIR: modelsDir,
-      KREA_STUDIO_LORA_REGISTRY_URL: `http://127.0.0.1:${port}/offline-fallback-trigger.json`,
+      XDG_CONFIG_HOME: configDir,
+      SILENT_CARTOGRAPHER_TEST_BACKEND: 'fixture',
+      SILENT_CARTOGRAPHER_DATA_DIR: dataDir,
+      SILENT_CARTOGRAPHER_MODELS_DIR: modelsDir,
+      SILENT_CARTOGRAPHER_LORA_REGISTRY_URL: `http://127.0.0.1:${port}/offline-fallback-trigger.json`,
     },
   });
 
@@ -108,7 +111,7 @@ test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode c
     await page.getByTestId('tab-loras').click();
     await expect(page.getByTestId('lora-model-lab')).toBeVisible();
 
-    const capDir = process.env.KREA_STUDIO_CAPTURE_DIR;
+    const capDir = process.env.SILENT_CARTOGRAPHER_CAPTURE_DIR;
     const snap = async name => {
       if (capDir) await page.screenshot({ path: path.join(capDir, `${name}.png`), fullPage: false });
     };
@@ -169,5 +172,6 @@ test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode c
     server.close();
     rmSync(dataDir, { recursive: true, force: true });
     rmSync(modelsDir, { recursive: true, force: true });
+    rmSync(configDir, { recursive: true, force: true });
   }
 });

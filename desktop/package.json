@@ -1,10 +1,10 @@
 {
-  "name": "krea-image-studio-desktop",
-  "version": "0.1.0",
+  "name": "silent-cartographer-desktop",
+  "version": "0.2.0",
   "private": true,
-  "description": "Unified local AI Image Studio fusing Krea 2, MOSS-Image, and Z-Image workflows",
-  "desktopName": "io.github.winkidney.krea-image-studio.desktop",
-  "author": "Krea Image Studio contributors",
+  "description": "SG-05 The Silent Cartographer: local image and style workshop for games and concept art",
+  "desktopName": "io.github.slassgear.silent-cartographer.desktop",
+  "author": "SlassGear (winkidney)",
   "license": "MIT",
   "main": "main.cjs",
   "scripts": {
@@ -37,9 +37,9 @@
     "vite": "8.4.0"
   },
   "build": {
-    "appId": "io.github.winkidney.krea-image-studio",
-    "productName": "Krea Image Studio",
-    "artifactName": "Krea-Image-Studio-${version}-${os}-${arch}.${ext}",
+    "appId": "io.github.slassgear.silent-cartographer",
+    "productName": "The Silent Cartographer",
+    "artifactName": "Silent-Cartographer-${version}-${os}-${arch}.${ext}",
     "directories": {
       "output": "release"
     },
@@ -48,6 +48,7 @@
       "main.cjs",
       "preload.cjs",
       "package.json",
+      "branding/icons/**",
       "!node_modules/**"
     ],
     "linux": {
@@ -55,7 +56,9 @@
         { "target": "AppImage", "arch": ["x64"] },
         { "target": "tar.gz", "arch": ["x64"] }
       ],
-      "category": "Graphics"
+      "category": "Graphics",
+      "icon": "branding/icons",
+      "maintainer": "SlassGear (winkidney)"
     }
   }
 }

@@ -30,9 +30,9 @@ class ComfyUIClient:
         self.studio_key = studio_key
 
     def _headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
-        h = {"User-Agent": "krea-image-studio/0.1.0"}
+        h = {"User-Agent": "silent-cartographer"}
         if self.studio_key:
-            h["X-Krea-Studio-Key"] = self.studio_key
+            h["X-Silent-Cartographer-Key"] = self.studio_key
         if extra:
             h.update(extra)
         return h
@@ -132,7 +132,7 @@ class ComfyUIClient:
         return str(info["name"])
 
     def submit_graph(self, graph: dict[str, Any], timeout_s: float = 900.0) -> list[dict[str, Any]]:
-        client_id = f"krea-studio-{uuid.uuid4().hex[:8]}"
+        client_id = f"silent-cartographer-{uuid.uuid4().hex[:8]}"
         payload = json.dumps({"prompt": graph, "client_id": client_id}).encode("utf-8")
         req = urllib.request.Request(
             f"{self.base_url}/prompt",
@@ -249,13 +249,13 @@ class ComfyUIClient:
 def write_extra_model_paths(runtime_dir: Path, model_store: ModelStore) -> Path:
     """Write ComfyUI extra_model_paths.yaml pointing directly at ~/Models/shared (zero weight duplication)."""
     runtime_dir.mkdir(parents=True, exist_ok=True)
-    lines = ["krea_image_studio_shared:"]
+    lines = ["silent_cartographer_shared:"]
     lines.append(f"  base_path: {model_store.primary_dir}")
     for sub in ("checkpoints", "diffusion_models", "loras", "text_encoders", "vae", "upscale_models", "model_patches", "controlnet"):
         lines.append(f"  {sub}: {sub}")
     for idx, extra in enumerate(model_store.extra_dirs):
         if extra.exists():
-            lines.append(f"krea_image_studio_extra_{idx}:")
+            lines.append(f"silent_cartographer_extra_{idx}:")
             lines.append(f"  base_path: {extra}")
             for sub in ("checkpoints", "diffusion_models", "loras", "text_encoders", "vae", "upscale_models", "model_patches"):
                 lines.append(f"  {sub}: {sub}")

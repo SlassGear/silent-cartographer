@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .graphs import compile_recipe
+from .data_move import DataMoveError
 from .service import StudioService
 
 
@@ -184,7 +185,12 @@ def dispatch(service: StudioService, method: str, params: dict[str, Any]) -> Any
 
 
 def main() -> int:
-    service = StudioService()
+    try:
+        service: StudioService | None = StudioService()
+        refused = ""
+    except DataMoveError as exc:
+        # Answer every request with the reason instead of exiting, so the window can show it.
+        service, refused = None, str(exc)
     for line in sys.stdin:
         line = line.strip()
         if not line:
@@ -193,6 +199,8 @@ def main() -> int:
         try:
             msg = json.loads(line)
             req_id = msg.get("id")
+            if service is None:
+                raise DataMoveError(refused)
             result = dispatch(service, msg["method"], msg.get("params") or {})
             out = {"id": req_id, "ok": True, "result": result}
         except Exception as exc:

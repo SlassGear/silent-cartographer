@@ -1,6 +1,6 @@
 const { app, BrowserWindow, dialog, ipcMain, protocol, shell } = require('electron');
 const { spawn } = require('node:child_process');
-const { createReadStream, existsSync, statSync } = require('node:fs');
+const { createReadStream, existsSync, readlinkSync, renameSync, statSync } = require('node:fs');
 const { Readable } = require('node:stream');
 const path = require('node:path');
 const readline = require('node:readline');
@@ -50,7 +50,32 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-app.setName('Krea Image Studio');
+const APP_NAME = 'The Silent Cartographer';
+const slassgearOrigin = 'https://slassgear.com';
+app.setName(APP_NAME);
+moveOldProfile();
+
+// The Electron profile of Krea Image Studio holds only Chromium caches (the studio data lives in
+// ~/.local/share and is moved by the Python side). Rename it once so no orphan folder stays behind;
+// leave it when the old app still runs or the new profile already exists.
+function moveOldProfile() {
+  if (process.argv.some(arg => arg.startsWith('--user-data-dir'))) return;
+  const appData = app.getPath('appData');
+  const oldDir = path.join(appData, 'Krea Image Studio');
+  const newDir = path.join(appData, APP_NAME);
+  if (!existsSync(oldDir) || existsSync(newDir)) return;
+  try {
+    readlinkSync(path.join(oldDir, 'SingletonLock'));
+    return; // Krea Image Studio is open (Linux and macOS); Windows makes the rename fail instead.
+  } catch {
+    // No lock: the old app is closed.
+  }
+  try {
+    renameSync(oldDir, newDir);
+  } catch (err) {
+    console.error('Could not move the old Krea Image Studio profile:', err.message);
+  }
+}
 
 let win = null;
 let worker = null;
@@ -67,8 +92,9 @@ function contentTypeFor(file) {
 }
 
 function resolvePythonExecutable(repo) {
+  // An explicit interpreter is used as given, so a wrong path shows up as a failed start.
+  if (process.env.SILENT_CARTOGRAPHER_PYTHON) return process.env.SILENT_CARTOGRAPHER_PYTHON;
   const candidates = [
-    process.env.KREA_STUDIO_PYTHON,
     path.join(repo, '.venv', 'bin', 'python'),
     path.join(repo, '.venv', 'Scripts', 'python.exe'),
     'python3.12',
@@ -89,7 +115,13 @@ function startWorker() {
     ...process.env,
     PYTHONPATH: [path.join(repo, 'src'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
   };
-  worker = spawn(py, ['-m', 'krea_image_studio.worker'], { cwd: repo, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  worker = spawn(py, ['-m', 'silent_cartographer.worker'], { cwd: repo, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  // A missing Python reports here instead of as an exit; fail the pending calls so the window can show it.
+  worker.on('error', err => {
+    for (const entry of pending.values()) entry.reject(new Error(`Backend worker could not start: ${err.message}`));
+    pending.clear();
+    worker = null;
+  });
   const rl = readline.createInterface({ input: worker.stdout });
   rl.on('line', line => {
     if (!line.trim()) return;
@@ -108,10 +140,12 @@ function startWorker() {
   worker.stderr.on('data', chunk => {
     console.error('[worker]', chunk.toString());
   });
+  worker.stdin.on('error', () => {}); // EPIPE after a failed start; the 'error' handler reports it.
+  const proc = worker;
   worker.on('exit', () => {
     for (const entry of pending.values()) entry.reject(new Error('Backend worker exited'));
     pending.clear();
-    worker = null;
+    if (worker === proc) worker = null;
   });
   return worker;
 }
@@ -135,7 +169,8 @@ function createWindow() {
     minWidth: 1120,
     minHeight: 720,
     backgroundColor: '#fafafa',
-    title: 'Krea Image Studio',
+    title: APP_NAME,
+    icon: path.join(__dirname, 'branding', 'icons', '512x512.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -191,6 +226,13 @@ app.whenReady().then(() => {
 
   ipcMain.handle('studio:openExternal', (_evt, url) => {
     if (typeof url === 'string' && /^https?:\/\//.test(url)) shell.openExternal(url);
+  });
+
+  // About nameplate links: only pages on slassgear.com.
+  ipcMain.handle('studio:openSlassgear', (_evt, pathSuffix) => {
+    if (typeof pathSuffix !== 'string' || !pathSuffix.startsWith('/') || pathSuffix.startsWith('//')) return;
+    const url = new URL(pathSuffix, slassgearOrigin);
+    if (url.origin === slassgearOrigin) shell.openExternal(url.href);
   });
 
   createWindow();

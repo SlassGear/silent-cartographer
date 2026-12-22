@@ -142,7 +142,7 @@ def _build_moss_t2i_stage(
     depth_image: str | None = None,
     control_strength: float = 0.85,
     checkpoint: str | None = None,
-    prefix: str = "krea_studio_moss",
+    prefix: str = "silent_cartographer_moss",
 ) -> dict[str, Any]:
     g = GraphBuilder()
     unet = g.add("UNETLoader", {"unet_name": checkpoint or "moss_image_sft_int8_convrot.safetensors", "weight_dtype": "default"}, "MOSS-Image UNET")
@@ -217,7 +217,7 @@ def _build_krea2_t2i_stage(
     nsfw: bool = False,
     use_conditioning_rebalance: bool = False,
     checkpoint: str | None = None,
-    prefix: str = "krea_studio_krea2",
+    prefix: str = "silent_cartographer_krea2",
 ) -> dict[str, Any]:
     g = GraphBuilder()
     unet = g.add("UNETLoader", {"unet_name": checkpoint or "krea2_turbo_int8_convrot.safetensors", "weight_dtype": "default"}, "Krea 2 UNET")
@@ -283,7 +283,7 @@ def _build_krea2_refine_stage(
     target_mp: float = 12.0,
     nsfw: bool = False,
     checkpoint: str | None = None,
-    prefix: str = "krea_studio_krea2_refine",
+    prefix: str = "silent_cartographer_krea2_refine",
 ) -> dict[str, Any]:
     """P1 & P5/P6 Pixel-Space Handoff -> Optional 4x SR or 2x Latent Upscale -> Krea 2 Low-Step Refine."""
     g = GraphBuilder()
@@ -407,7 +407,7 @@ def _build_zimage_t2i_stage(
     pose_image: str | None = None,
     control_strength: float = 0.85,
     checkpoint: str | None = None,
-    prefix: str = "krea_studio_zimage",
+    prefix: str = "silent_cartographer_zimage",
 ) -> dict[str, Any]:
     g = GraphBuilder()
     unet = g.add("UNETLoader", {"unet_name": checkpoint or "z_image_int8_convrot.safetensors", "weight_dtype": "default"}, "Z-Image-Base UNET")
@@ -477,7 +477,7 @@ def _build_krea2_style_ref_stage(
     *,
     nsfw: bool = False,
     checkpoint: str | None = None,
-    prefix: str = "krea_studio_style_ref",
+    prefix: str = "silent_cartographer_style_ref",
 ) -> dict[str, Any]:
     """Official Comfy-Org Krea 2 Style Reference graph."""
     g = GraphBuilder()
@@ -525,7 +525,7 @@ def _build_krea2_edit_stage(
     edit_lora: str = "krea2_identity_edit_v2_r64.safetensors",
     nsfw: bool = False,
     checkpoint: str | None = None,
-    prefix: str = "krea_studio_krea2_edit",
+    prefix: str = "silent_cartographer_krea2_edit",
 ) -> dict[str, Any]:
     """P3 (QuadView Turnaround) & P4 (Single/Dual/Mask Edit) via comfyui-krea2edit."""
     g = GraphBuilder()
@@ -625,7 +625,7 @@ def _build_moss_edit_stage(
     source_image_b: str | None = None,
     mask_image: str | None = None,
     fast_8step: bool = False,
-    prefix: str = "krea_studio_moss_edit",
+    prefix: str = "silent_cartographer_moss_edit",
 ) -> dict[str, Any]:
     """Official Apache-2.0 Comfy-Org MOSS-Image-Edit graph (commercial-safe alternative)."""
     g = GraphBuilder()
@@ -692,7 +692,7 @@ def _build_usdu_stage(
     loras: list[dict[str, Any]],
     *,
     nsfw: bool = False,
-    prefix: str = "krea_studio_usdu_4k",
+    prefix: str = "silent_cartographer_usdu_4k",
 ) -> dict[str, Any]:
     """P6 Ultimate SD Upscale (low-VRAM tiled 4K/6K)."""
     g = GraphBuilder()
@@ -758,7 +758,7 @@ def _build_krea2_dual_pass_stage(
     source_image: str | None = None,
     scale_by: float = 1.5,
     nsfw: bool = False,
-    prefix: str = "krea_studio_dual_pass",
+    prefix: str = "silent_cartographer_dual_pass",
 ) -> dict[str, Any]:
     """P2 Krea 2 Dual-Pass High-Res (7-step + bislerp 1.5x + 10-step start=4)."""
     g = GraphBuilder()
@@ -971,7 +971,7 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
             ref_boost=float(recipe.get("ref_boost", 1.2)),
             ref_position="beside (right of target)",
             grounding_px=int(grounding_px),
-            edit_lora=edit_lora, nsfw=nsfw, prefix="krea_studio_sheet",
+            edit_lora=edit_lora, nsfw=nsfw, prefix="silent_cartographer_sheet",
         ))
         postprocess["sheet_slice"] = bool(recipe.get("auto_slice", True))
 
@@ -1010,7 +1010,7 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
                 fast_8step=bool(recipe.get("fast_8step", False)),
                 depth_image=src_a,
                 control_strength=float(recipe.get("control_strength", 0.85)),
-                nsfw=nsfw, prefix="krea_studio_moss_pose",
+                nsfw=nsfw, prefix="silent_cartographer_moss_pose",
             ))
         else:
             stages.append(_build_zimage_t2i_stage(
@@ -1022,7 +1022,7 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
                 pose_image=src_a,
                 control_strength=float(recipe.get("control_strength", 0.75)),
                 checkpoint=recipe.get("checkpoint") or "z_image_turbo_int8_convrot.safetensors",
-                prefix="krea_studio_pose",
+                prefix="silent_cartographer_pose",
             ))
             if pipeline == "zimage_pose+krea2":
                 stages.append(_build_krea2_refine_stage(
@@ -1038,7 +1038,7 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
         eff_loras = [{"filename": pixel_lora, "strength": float(recipe.get("pixel_lora_strength", 0.95))}] + loras
         stages.append(_build_krea2_t2i_stage(
             p_en, neg_en, width=1024, height=1024, seed=seed, steps=int(recipe.get("steps", 8)), cfg=1.0,
-            loras=eff_loras, nsfw=nsfw, prefix=f"krea_studio_pixel{grid}",
+            loras=eff_loras, nsfw=nsfw, prefix=f"silent_cartographer_pixel{grid}",
         ))
         postprocess["pixel"] = {
             "target_size": grid,
@@ -1066,7 +1066,7 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
                 src_a, p_en, neg_en, seed, loras,
                 use_sr_4x=True, target_mp=float(recipe.get("target_mp", 12.0)),
                 steps=9, start_at_step=6, sampler_name="euler_ancestral", scheduler="simple", nsfw=nsfw,
-                prefix="krea_studio_4k_refine",
+                prefix="silent_cartographer_4k_refine",
             ))
             postprocess["color_match"] = {"method": "mkl", "strength": 0.65}
 

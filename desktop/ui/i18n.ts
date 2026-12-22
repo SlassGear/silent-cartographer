@@ -77,6 +77,23 @@ const STRINGS: Record<string, { 'zh-CN': string; en: string }> = {
   viewGraph: { 'zh-CN': 'ComfyUI 图检查', en: 'Compiled Graph' },
   comfyStudio: { 'zh-CN': 'Studio 模式', en: 'Studio Mode' },
   comfyNative: { 'zh-CN': '原生 ComfyUI', en: 'Native ComfyUI' },
+  appSubtitle: { 'zh-CN': '安静制图机', en: 'Image & style workshop' },
+  close: { 'zh-CN': '关闭', en: 'Close' },
+  aboutOpen: { 'zh-CN': '关于 The Silent Cartographer', en: 'About The Silent Cartographer' },
+  aboutSubtitle: { 'zh-CN': 'SG-05 安静制图机 · 本地图像与风格逆向工坊', en: 'SG-05 local image and style-reverse workshop for games and concept art' },
+  aboutEngine: { 'zh-CN': '底层为本地图像模型：Krea 2、MOSS-Image、Z-Image，可两段联合渲染', en: 'Runs local image models: Krea 2, MOSS-Image and Z-Image, alone or in two-pass renders' },
+  aboutArchive: {
+    'zh-CN': '从黑玻璃废墟里放飞的倾转涵道侦察机，没有屏幕，也不出声。机鼻下的球形云台向地面投出钴蓝扇形激光，把地形一条条画成等高线；机背三枚引擎核心筒轮流供能，换一种画风也不用换一台机器。',
+    en: 'A tilt-duct scout launched from the black-glass ruins, with no screen and no sound. The ball turret under its nose fans cobalt laser across the ground and draws the terrain as contour lines; three engine cores along its back take turns, so a new style needs no new machine.',
+  },
+  aboutSuite: { 'zh-CN': 'SlassGear 六机', en: 'The six SlassGear units' },
+  loadingTitle: { 'zh-CN': '正在插入卡带…', en: 'Inserting the cartridge…' },
+  loadingDetail: { 'zh-CN': '启动本地后台服务', en: 'Starting the local background service' },
+  failedTitle: { 'zh-CN': '后台服务没有启动', en: 'The background service did not start' },
+  retry: { 'zh-CN': '重试', en: 'Retry' },
+  themeLight: { 'zh-CN': '浅色主题', en: 'Light theme' },
+  themeDark: { 'zh-CN': '深色主题', en: 'Dark theme' },
+  themeSlassgear: { 'zh-CN': 'SlassGear 暗色主题', en: 'SlassGear dark theme' },
 };
 
 export function t(key: string, lang: Lang): string {

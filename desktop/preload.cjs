@@ -8,5 +8,6 @@ contextBridge.exposeInMainWorld(
     saveAs: options => ipcRenderer.invoke('studio:saveAs', options),
     reveal: target => ipcRenderer.invoke('studio:reveal', target),
     openExternal: url => ipcRenderer.invoke('studio:openExternal', url),
+    openSlassgear: pathSuffix => ipcRenderer.invoke('studio:openSlassgear', pathSuffix),
   })
 );

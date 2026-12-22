@@ -1,4 +1,4 @@
-"""Studio ownership and Studio/Native mode gate for a managed ComfyUI server (aligned with h3-character-studio)."""
+"""Studio ownership and Studio/Native mode gate for a managed ComfyUI server (same ownership scheme as SG-01 Rift Frame)."""
 
 from __future__ import annotations
 
@@ -23,10 +23,10 @@ def install_bridge(server, identity: str, key: str):
         if request.method != "POST" or request.path not in ("/prompt", "/api/prompt"):
             return await handler(request)
         async with admission:
-            authorized = matches(request.headers.get("X-Krea-Studio-Key"))
+            authorized = matches(request.headers.get("X-Silent-Cartographer-Key"))
             if mode == "shutdown" or (mode == "studio") != authorized:
                 return web.json_response(
-                    {"error": "Switch between Studio and Native mode from Krea Image Studio"},
+                    {"error": "Switch between Studio and Native mode from The Silent Cartographer"},
                     status=409,
                 )
             return await handler(request)
@@ -60,7 +60,7 @@ def install_bridge(server, identity: str, key: str):
             return web.json_response({"closing": True})
 
     server.app.middlewares.append(prompt_gate)
-    server.app.router.add_get("/krea-studio/identity", get_identity)
-    server.app.router.add_post("/krea-studio/mode", set_mode)
-    server.app.router.add_post("/krea-studio/shutdown", shutdown)
+    server.app.router.add_get("/silent-cartographer/identity", get_identity)
+    server.app.router.add_post("/silent-cartographer/mode", set_mode)
+    server.app.router.add_post("/silent-cartographer/shutdown", shutdown)
     return server

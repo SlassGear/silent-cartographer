@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "provider": "slassgear.com",
-  "registry_url": "https://slassgear.com/krea-studio/loras-registry.json",
+  "registry_url": "https://slassgear.com/silent-cartographer/loras-registry.json",
   "updated_at": "2026-12-21",
   "count": 60,
   "categories": [

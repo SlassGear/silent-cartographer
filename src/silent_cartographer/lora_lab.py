@@ -18,7 +18,7 @@ import yaml
 from .models import ModelStore, detect_hardware, inspect_safetensors_header, sha256_file
 from .store import StudioStore
 
-DEFAULT_REGISTRY_URL = "https://slassgear.com/krea-studio/loras-registry.json"
+DEFAULT_REGISTRY_URL = "https://slassgear.com/silent-cartographer/loras-registry.json"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LOCAL_SEED_REGISTRY_PATH = REPO_ROOT / "registry" / "loras-registry.json"
 
@@ -307,7 +307,7 @@ def resolve_lora_url(url: str, *, allow_hf_fallback: bool = True, timeout: float
         meta_json = None
         for base in api_bases:
             try:
-                req = urllib.request.Request(f"{base}/api/models/{repo}", headers={"User-Agent": "Mozilla/5.0 krea-image-studio"})
+                req = urllib.request.Request(f"{base}/api/models/{repo}", headers={"User-Agent": "Mozilla/5.0 silent-cartographer"})
                 with urllib.request.urlopen(req, timeout=timeout) as resp:
                     meta_json = json.loads(resp.read().decode("utf-8"))
                 resolved_via = base
@@ -341,7 +341,7 @@ def resolve_lora_url(url: str, *, allow_hf_fallback: bool = True, timeout: float
         try:
             req = urllib.request.Request(
                 f"https://modelscope.cn/api/v1/models/{repo}/repo/files?Recursive=True",
-                headers={"User-Agent": "Mozilla/5.0 krea-image-studio"},
+                headers={"User-Agent": "Mozilla/5.0 silent-cartographer"},
             )
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
@@ -435,7 +435,7 @@ def _download_with_mirrors(urls: list[str], dest: Path) -> str:
     last_err: Exception | None = None
     for u in urls:
         try:
-            req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 krea-image-studio/0.1.0"})
+            req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 silent-cartographer"})
             with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as f:
                 while True:
                     chunk = resp.read(1024 * 1024)
@@ -460,7 +460,7 @@ def fetch_remote_registry(
     timeout: float = 8.0,
 ) -> dict[str, Any]:
     """Fetch the remote LoRA store catalog from slassgear.com with local caching and offline preview fallback."""
-    url = (registry_url or os.environ.get("KREA_STUDIO_LORA_REGISTRY_URL") or DEFAULT_REGISTRY_URL).strip()
+    url = (registry_url or os.environ.get("SILENT_CARTOGRAPHER_LORA_REGISTRY_URL") or DEFAULT_REGISTRY_URL).strip()
     cache_path = Path(data_dir) / "lora_registry_cache.json"
     cache_ttl_s = 3600.0
 
@@ -481,7 +481,7 @@ def fetch_remote_registry(
 
     if payload is None:
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 krea-image-studio/0.1.0"})
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 silent-cartographer"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 payload = json.loads(resp.read().decode("utf-8"))
             payload["registry_url"] = url

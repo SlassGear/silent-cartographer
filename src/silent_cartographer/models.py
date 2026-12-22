@@ -13,8 +13,11 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
+from . import __version__
+
 DATA_DIR = Path(__file__).resolve().parent / "data"
 LOCK_FILE = DATA_DIR / "models.lock.json"
+BUNDLE_TYPE = "silent-cartographer-offline-bundle/1"
 
 DEFAULT_PRIMARY_MODEL_DIR = Path.home() / "Models" / "shared"
 DEFAULT_CHINA_MIRRORS = [
@@ -162,15 +165,15 @@ class ModelStore:
         mirrors: list[str] | None = None,
         allow_hf_fallback: bool | None = None,
     ) -> None:
-        self.primary_dir = Path(primary_dir or os.environ.get("KREA_STUDIO_MODELS_DIR") or DEFAULT_PRIMARY_MODEL_DIR).expanduser()
+        self.primary_dir = Path(primary_dir or os.environ.get("SILENT_CARTOGRAPHER_MODELS_DIR") or DEFAULT_PRIMARY_MODEL_DIR).expanduser()
         self.extra_dirs = [Path(d).expanduser() for d in (extra_dirs if extra_dirs is not None else _default_secondary_dirs())]
         self.lock = load_lockfile()
         if mirrors is not None:
             self.mirrors = [m.rstrip("/") for m in mirrors if m.strip()]
         elif hf_mirror:
             self.mirrors = [hf_mirror.rstrip("/")]
-        elif os.environ.get("KREA_STUDIO_MIRRORS"):
-            self.mirrors = [m.strip().rstrip("/") for m in os.environ["KREA_STUDIO_MIRRORS"].split(",") if m.strip()]
+        elif os.environ.get("SILENT_CARTOGRAPHER_MIRRORS"):
+            self.mirrors = [m.strip().rstrip("/") for m in os.environ["SILENT_CARTOGRAPHER_MIRRORS"].split(",") if m.strip()]
         elif os.environ.get("HF_ENDPOINT"):
             env_ep = os.environ["HF_ENDPOINT"].rstrip("/")
             self.mirrors = [env_ep] + [m for m in DEFAULT_CHINA_MIRRORS if m != env_ep]
@@ -180,7 +183,7 @@ class ModelStore:
         self.allow_hf_fallback = (
             allow_hf_fallback
             if allow_hf_fallback is not None
-            else os.environ.get("KREA_STUDIO_ALLOW_HF_FALLBACK", "1").lower() in ("1", "true", "yes")
+            else os.environ.get("SILENT_CARTOGRAPHER_ALLOW_HF_FALLBACK", "1").lower() in ("1", "true", "yes")
         )
 
     def search_dirs(self) -> list[Path]:
@@ -323,7 +326,7 @@ class ModelStore:
             for url in urls:
                 try:
                     existing = part.stat().st_size if part.exists() else 0
-                    headers = {"User-Agent": "Mozilla/5.0 krea-image-studio/0.1.0"}
+                    headers = {"User-Agent": "Mozilla/5.0 silent-cartographer"}
                     if existing > 0:
                         headers["Range"] = f"bytes={existing}-"
                     req = urllib.request.Request(url, headers=headers)
@@ -428,11 +431,11 @@ class ModelStore:
             })
         manifest = {
             "schema_version": 1,
-            "bundle_type": "krea-image-offline-bundle/1",
+            "bundle_type": BUNDLE_TYPE,
             "groups": sorted(selected_groups),
             "models": manifest_models,
         }
-        manifest_path = out / "krea-image-offline-v0.1.0.json"
+        manifest_path = out / f"silent-cartographer-offline-v{__version__}.json"
         manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         (out / "SHA256SUMS.txt").write_text("\n".join(checksum_lines) + ("\n" if checksum_lines else ""), encoding="utf-8")
         return {"manifest": str(manifest_path), "model_count": len(manifest_models), "output_dir": str(out)}
@@ -440,6 +443,11 @@ class ModelStore:
     def verify_offline_bundle(self, manifest_path: Path | str) -> dict[str, Any]:
         mp = Path(manifest_path).expanduser().resolve()
         data = json.loads(mp.read_text(encoding="utf-8"))
+        if data.get("bundle_type") != BUNDLE_TYPE:
+            raise ValueError(
+                f"{mp.name} is not a The Silent Cartographer offline bundle (bundle_type {data.get('bundle_type')!r}). "
+                "Krea Image Studio bundles (krea-image-offline-*.json) are not accepted; use a silent-cartographer-offline-*.json bundle."
+            )
         root = mp.parent
         ok = True
         issues = []

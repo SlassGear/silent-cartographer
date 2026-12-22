@@ -40,7 +40,7 @@ import {
   type StudioState,
 } from './types';
 
-const DEFAULT_REGISTRY_URL = 'https://slassgear.com/krea-studio/loras-registry.json';
+const DEFAULT_REGISTRY_URL = 'https://slassgear.com/silent-cartographer/loras-registry.json';
 
 const EXAMPLE_URLS = [
   {
@@ -61,7 +61,7 @@ const EXAMPLE_URLS = [
   {
     label_zh: '直连 .safetensors',
     label_en: 'Direct .safetensors',
-    url: 'https://slassgear.com/krea-studio/loras/example_style.safetensors',
+    url: 'https://slassgear.com/silent-cartographer/loras/example_style.safetensors',
   },
 ];
 

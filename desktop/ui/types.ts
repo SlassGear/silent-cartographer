@@ -224,6 +224,7 @@ export interface StudioBridge {
   saveAs: (options?: { defaultPath?: string }) => Promise<string | null>;
   reveal: (target: string) => Promise<void>;
   openExternal: (url: string) => Promise<void>;
+  openSlassgear: (pathSuffix: string) => Promise<void>;
 }
 
 declare global {

@@ -1,5 +1,5 @@
 PYTHON ?= python3.12
-SKILL_DST ?= $(HOME)/.agents/skills/krea-image-studio
+SKILL_DST ?= $(HOME)/.agents/skills/silent-cartographer
 .PHONY: bootstrap install test wheel dev desktop-build desktop-test install-skill
 
 bootstrap: install
@@ -19,12 +19,12 @@ desktop-build:
 	npm --prefix desktop run build
 
 desktop-test: desktop-build
-	KREA_STUDIO_TEST_BACKEND=fixture npm --prefix desktop test
+	SILENT_CARTOGRAPHER_TEST_BACKEND=fixture npm --prefix desktop test
 
 dev: desktop-build
 	npm --prefix desktop start
 
 install-skill:
 	mkdir -p "$(dir $(SKILL_DST))"
-	ln -sfn "$(CURDIR)/skills/krea-image-studio" "$(SKILL_DST)"
+	ln -sfn "$(CURDIR)/skills/silent-cartographer" "$(SKILL_DST)"
 	@echo "Linked Agent Skill to $(SKILL_DST)"

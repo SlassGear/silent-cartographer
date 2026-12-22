@@ -1,7 +1,7 @@
-# Krea Image Studio CLI Schema Reference
+# The Silent Cartographer CLI Schema Reference
 
 All commands accept global flags before the subcommand:
-`krea-studio [--data-dir PATH] [--models-dir PATH] [--comfy-url URL] [--backend auto|comfyui|fixture] <command>`
+`silent-cartographer [--data-dir PATH] [--models-dir PATH] [--comfy-url URL] [--backend auto|comfyui|fixture] <command>`
 
 ## Subcommands
 

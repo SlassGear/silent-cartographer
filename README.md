@@ -1,50 +1,110 @@
-# Krea Image Studio
+<div align="center">
+  <p>
+    <img src="docs/assets/sg-05-cart-256.png" alt="SG-05 The Silent Cartographer cartridge" width="128" height="128" />
+    &nbsp;&nbsp;&nbsp;&nbsp;
+    <img src="docs/assets/sg-05-unit-256.png" alt="SG-05 The Silent Cartographer unit" width="128" height="128" />
+  </p>
 
-Unified local AI Image Studio fusing **Krea 2 (Raw/Turbo)**, **MOSS-Image (Base/SFT)**, and **Z-Image (Base/Turbo)** into a single **Desktop App + CLI + Agent Skill**, engineered for **RTX 4070 SUPER (12GB VRAM)** and seamlessly sharing `~/Models/shared` with `h3-character-studio`, `h3-video-studio`, and `pixel-asset-studio`.
+  <h1>SG-05 The Silent Cartographer</h1>
 
-## Capabilities (8 Modular Workbench Tabs)
+  <p>
+    <strong>Local image and style workshop for games and concept art</strong> · Krea 2, MOSS-Image and Z-Image in one desktop app, CLI and agent Skill<br />
+    <sub>SG-05 安静制图机 · Part of <a href="https://slassgear.com">SlassGear</a> · Formerly <em>Krea Image Studio</em></sub>
+  </p>
 
-1. **Concept & T2I (`concept`)**: Single-pass (`krea2`, `moss`, `zimage`) and Joint Dual-Pass (`moss+krea2` composition lock + stylization, `zimage+krea2` East-Asian portrait + 4K texture, `krea2+zimage` NSFW/strong-style + face refinement), **397 curated bilingual style presets**, 5-slot LoRA stacking, and opt-in NSFW mode (`Qwen3-VL-4b-Heretic-fp8` + `MOSS-NSFW`).
-2. **Style Transfer (`style`)**: Official zero-shot `krea2_style_reference.safetensors` style transfer or MOSS+Krea2 LoRA transfer for style-consistent character lineups.
-3. **Character Sheet (`sheet`)**: Single reference → `2000×1200` 4-view turnaround (`QuadView_krea2_v1` / `Krea2 Identity Edit V2`, `grounding_px=0`) with automatic 4-panel slicing (`portrait`, `front`, `side`, `back`) ready for `h3-character-studio`.
-4. **Edit & Inpaint (`edit`)**: Single-image & dual-image instruction editing (`Krea2 Edit V2` personal/non-commercial OR `MOSS-Image-Edit` Apache-2.0 commercial), interactive HTML5 Canvas mask brush editor, and dedicated mask inpainting (`krea2-inpaint-edit`).
-5. **Pose Transfer (`pose`)**: Reference pose/skeleton control (`Z-Image-Turbo-Fun-Controlnet-Union-2.1` or `MOSS-Image Color/Depth Control`) with optional Krea 2 stylization pass.
-6. **Pixel Art Forge (`pixel`)**: `Krea 2 + k2-pixel32/64/128` (MIT) + deterministic border cutout, alpha-weighted `BOX` downsampling, `<=32`-color median-cut or explicit palette quantization, hard binary alpha, and `pixel-asset-studio` export.
-7. **4K / 6K Super-Resolution (`upscale`)**: `4x SR + Tiled VAE (512/64) + Krea 2 3-step`, `Krea 2 Dual-Pass bislerp 1.5x`, and `Ultimate SD Upscale` (`denoise=0.12`), all protected by pure-CPU **MKL ColorMatch** and interactive **A/B split-slider comparison**.
-8. **LoRA & Model Lab (`loras`)**: 7 modular model groups with strict `.safetensors` validation, automatic `~/Models/shared` deduplication (never re-downloads existing weights), license badges, Studio/Native ComfyUI bridge toggle, offline bundles (`SHA256SUMS.txt`), and `ai-toolkit` training dataset + YAML config exporter.
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3B82F6.svg" alt="MIT License" /></a>
+    <img src="https://img.shields.io/badge/VRAM-12%20GB-252A34.svg" alt="Built for 12 GB VRAM" />
+    <img src="https://img.shields.io/badge/runs-100%25%20local-252A34.svg" alt="Runs locally" />
+  </p>
+</div>
 
-## Quickstart
+<p align="center">
+  <img src="docs/screenshots/01-workspace-slassgear.png" alt="Concept workspace, SlassGear dark theme" width="49%" />
+  <img src="docs/screenshots/02-workbench-light.png" alt="Pixel art result with artifact lineage, light theme" width="49%" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/03-about-nameplate.png" alt="SG-05 The Silent Cartographer unit nameplate" width="49%" />
+  <img src="docs/screenshots/04-cartridge-loading.png" alt="Cartridge loading: insert, power on, survey rays" width="49%" />
+</p>
+
+**English** — The Silent Cartographer is a desktop app and CLI for making game and concept art with local image models. Write a prompt or bring a reference, then generate concepts, transfer a style, turn a character into a four-view sheet, edit and inpaint, transfer a pose, forge pixel sprites, or upscale to 4K/6K, and route any result straight into the next mode. It runs **Krea 2 (Raw/Turbo)**, **MOSS-Image (Base/SFT)** and **Z-Image (Base/Turbo)** through ComfyUI on your own GPU, tuned for 12 GB of VRAM; nothing is uploaded. A zero-GPU fixture backend lets you try every mode before downloading any weights.
+
+**简体中文** — The Silent Cartographer（SG-05 安静制图机）是用本地图像模型做游戏美术和概念设计的桌面应用和命令行工具。写提示词或导入参考图后，可以出概念图、迁移风格、把角色做成四视图、编辑和局部重绘、迁移姿势、锻造像素精灵，或放大到 4K/6K，并把任何结果一键送进下一个模式。底层通过 ComfyUI 在本机 GPU 上运行 **Krea 2（Raw/Turbo）**、**MOSS-Image（Base/SFT）** 和 **Z-Image（Base/Turbo）**，按 12 GB 显存调优，图片不上传。内置零 GPU 示例后端，下载权重前就能把每个模式走一遍。
+
+## The eight modes
+
+Domain boundaries and vocabulary live in [CONTEXT.md](CONTEXT.md).
+
+1. **Concept & T2I (`concept`)** — single-pass (`krea2`, `moss`, `zimage`) and dual-pass (`moss+krea2` composition lock + stylization, `zimage+krea2` East-Asian portrait + 4K texture, `krea2+zimage` strong style + face refinement), **397 curated bilingual style presets**, 5-slot LoRA stacking, and an opt-in NSFW profile.
+2. **Style Transfer (`style`)** — zero-shot `krea2_style_reference.safetensors` or MOSS + Krea 2 LoRA transfer for style-consistent character lineups.
+3. **Character Sheet (`sheet`)** — one reference → `2000×1200` four-view turnaround (`QuadView_krea2_v1` / `Krea2 Identity Edit V2`) sliced into `portrait`, `front`, `side`, `back`, ready for SG-01 Rift Frame.
+4. **Edit & Inpaint (`edit`)** — single- and dual-image instruction editing (`Krea2 Edit V2` non-commercial or Apache-2.0 `MOSS-Image-Edit`), canvas mask brush, and mask inpainting.
+5. **Pose Transfer (`pose`)** — reference pose control (`Z-Image-Turbo-Fun-Controlnet-Union-2.1` or MOSS-Image color/depth control) with an optional Krea 2 stylization pass.
+6. **Pixel Art Forge (`pixel`)** — `Krea 2 + k2-pixel32/64/128` with border cutout, alpha-weighted downsampling, `<=32`-color palette quantization and hard binary alpha.
+7. **4K / 6K Super-Resolution (`upscale`)** — `4x SR + Tiled VAE + Krea 2 3-step`, Krea 2 dual-pass `bislerp 1.5x`, and `Ultimate SD Upscale`, with MKL ColorMatch and an A/B split slider.
+8. **LoRA & Model Lab (`loras`)** — 7 model groups with `.safetensors` validation, `~/Models/shared` reuse (existing weights are never downloaded again), license badges, a Studio/Native ComfyUI toggle, offline bundles and an `ai-toolkit` dataset exporter.
+
+## Quick start
+
+There are no installers yet; run it from source.
 
 ```bash
-# 1. Run Python unit & CLI integration tests (zero GPU required)
-make test
+# Desktop app in zero-GPU fixture mode
+npm --prefix desktop install
+npm --prefix desktop run build
+SILENT_CARTOGRAPHER_TEST_BACKEND=fixture npm --prefix desktop start
 
-# 2. Build & launch Desktop App in Zero-GPU Fixture mode
-make desktop-build
-KREA_STUDIO_TEST_BACKEND=fixture npm --prefix desktop start
-
-# 3. Run Headless Electron Playwright E2E test suite
-make desktop-test
-
-# 4. Install Agent Skill into ~/.agents/skills/krea-image-studio
-make install-skill
+# CLI: the same projects as the desktop app
+python3.12 -m pip install -e .
+silent-cartographer doctor --json
+silent-cartographer --backend fixture pixel --prompt "chibi demon queen" --pixel-grid 64 --max-colors 32 -o out/queen64.png --json
 ```
 
-## CLI Examples (`krea-studio`)
+Click **[SG-05]** in the top bar for the unit nameplate. The theme button in the top bar cycles light → dark → **SlassGear Dark**; the default theme is unchanged.
+
+### Coming from Krea Image Studio
+
+The Silent Cartographer used to be Krea Image Studio. The first start of the desktop app or the CLI moves the old data once: `~/.local/share/krea-image-studio` becomes `~/.local/share/silent-cartographer`, and the paths stored in projects follow. The desktop profile moves the same way (`Krea Image Studio` → `The Silent Cartographer` under the app data folder). Close Krea Image Studio first; if it is still running, the move is refused and nothing changes. Model weights stay in `~/Models/shared` and are not downloaded again.
+
+The old `krea-studio` command, the `KREA_STUDIO_*` variables and `krea-image-offline-*.json` bundles are no longer recognised: use `silent-cartographer`, `SILENT_CARTOGRAPHER_*` and a `silent-cartographer-offline-*.json` bundle.
+
+## CLI (`silent-cartographer`) & Agent Skill
+
+`silent-cartographer` exposes the desktop app's capabilities on the same project store (`--data-dir` or `SILENT_CARTOGRAPHER_DATA_DIR` picks the folder; stdout is one JSON document).
 
 ```bash
-# Inspect hardware, shared models (~Models/shared reuse), and ComfyUI readiness
-PYTHONPATH=src python3.12 -m krea_image_studio doctor --json
-
-# Search the 397 bilingual style catalog
-PYTHONPATH=src python3.12 -m krea_image_studio styles search --query "gothic" --json
-
-# Dry-run compile a MOSS + Krea 2 dual-pass graph (verifies cross-VAE handoff & VRAM barriers)
-PYTHONPATH=src python3.12 -m krea_image_studio compile --mode concept --pipeline moss+krea2 --prompt "two-handed sword" --json
-
-# Generate a 64x64 quantized pixel sprite (use --backend fixture without GPU, or auto with ComfyUI)
-PYTHONPATH=src python3.12 -m krea_image_studio --backend fixture pixel --prompt "chibi demon queen" --pixel-grid 64 --max-colors 32 -o out/queen64.png --json
-
-# Run 100-point objective QA check
-PYTHONPATH=src python3.12 -m krea_image_studio qa out/queen64.png --mode pixel --json
+silent-cartographer styles search --query "gothic" --json
+silent-cartographer compile --mode concept --pipeline moss+krea2 --prompt "two-handed sword" --json
+silent-cartographer qa out/queen64.png --mode pixel --json
 ```
+
+For agent workflows see [skills/silent-cartographer/SKILL.md](skills/silent-cartographer/SKILL.md); `make install-skill` links it into `~/.agents/skills/silent-cartographer`.
+
+## Development
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests -v   # Python tests, no GPU
+npm --prefix desktop run build                            # typecheck + Vite bundle
+npm --prefix desktop test                                 # headless Electron E2E (Xvfb on Linux)
+python3 desktop/branding/build_icons.py                   # desktop icons from the SG-05 cartridge pixels
+```
+
+## License
+
+[MIT](LICENSE) © winkidney. Model and LoRA licenses are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## The unit
+
+<p align="center"><img src="docs/assets/sg-05-3view.png" alt="SG-05 The Silent Cartographer orthographic views: front, side, back" width="88%" /></p>
+
+## More from SlassGear
+
+- **[SG-00 Magi Dock](https://github.com/SlassGear/magi-dock)** — 代理指挥台 · Multi-agent AI coding workbench (`#F59E0B`)
+- **[SG-01 Rift Frame](https://github.com/SlassGear/rift-frame)** — 像素角色工坊 · Pixel character animation workshop (`#F43F5E`)
+- **[SG-02 Null Matte](https://github.com/SlassGear/null-matte)** — 序列帧抠图工坊 · Browser-native sprite sheet chroma-key workbench (`#22D3EE`)
+- **[SG-03 Tape Deck](https://github.com/SlassGear/tape-deck)** — 本地作曲工坊 · Offline local AI music studio (`#4ADE80`)
+- **[SG-04 Shot Rail](https://slassgear.com/tools/shot-rail/)** — 视频导演台 · Local AI video director's desk (`#A855F7`)
+- **SG-05 The Silent Cartographer** *(this repo)* — 安静制图机 · Local image and style workshop (`#3B82F6`)
+
+<sub>Tool hangar & downloads: <a href="https://slassgear.com">slassgear.com</a> · Made by <b>winkidney</b></sub>
