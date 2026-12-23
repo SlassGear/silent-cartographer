@@ -95,6 +95,11 @@ SAMPLES: dict[str, dict[str, Any]] = {
 }
 
 
+def _flaws(cut: dict[str, Any]) -> int:
+    """What makes a cut part worth another drawing."""
+    return len(cut["fixed_axes"]) + int(cut["off_grid"])
+
+
 class StudioService:
     def __init__(
         self,
@@ -491,11 +496,11 @@ class StudioService:
         for stage in compiled["stages"]:
             part_id = stage["part"]
             cut, error = self._try_cut(draw(compiled, stage), part_id, look)
-            if cut is None or cut["fixed_axes"]:
-                # Mostly a matter of luck: another seed usually gives plain edges.
+            if cut is None or _flaws(cut):
+                # Mostly a matter of luck: another seed usually gives plain edges and an even pixel grid.
                 again = compile_recipe({**recipe, "ui_parts": [part_id], "seed": compiled["seed"] + 100}, catalog=self.styles)
                 second, error = self._try_cut(draw(again, again["stages"][0], "drawings_retry"), part_id, look)
-                if second and (cut is None or len(second["fixed_axes"]) < len(cut["fixed_axes"])):
+                if second and (cut is None or _flaws(second) < _flaws(cut)):
                     cut = second
             if cut is None:
                 raise RuntimeError(f"The {part_id} could not be cut out after two drawings: {error}")
