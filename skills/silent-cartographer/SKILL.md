@@ -48,7 +48,7 @@ silent-cartographer loras list --json
   - `--source <screen.png>` carries over colours, material and frames of a reference.
   - `--export-dir` writes the PNG files with `ui_kit.json` (`margins`, `stretch`, `states`). Scale pixel-look files by whole numbers with nearest-neighbour only.
   - Not happy with one part: `ui --from-kit <artifact id or folder> --parts button` redraws it and keeps the others.
-  - Icons: one `--items` per icon; `--prompt` is the shared style. They run on Krea 2, so its Community License applies; screens and kits run on Apache-2.0 MOSS.
+  - Icons: one `--items` per icon; `--prompt` is the shared style. English names run on Krea 2 (its Community License applies); a list with a Chinese name runs on MOSS, at 64 or 128 px only. Screens and kits run on Apache-2.0 MOSS.
 - **4K / 6K Super-Resolution**: use `upscale --pipeline sr4x_krea2_4k --source <img.png> --target-mp 12` (auto-enables 512/64 Tiled VAE + CPU MKL ColorMatch).
 - **Local NSFW Assets**: pass `--nsfw` (requires opt-in `pack-nsfw-uncensored` group; routes Krea 2 to `qwen3-vl-4b-heretic_fp8_e4m3fn.safetensors` and injects `moss_xvstyle` on MOSS). For NSFW + East-Asian face quality, use `gen --pipeline krea2+zimage --nsfw`.
 

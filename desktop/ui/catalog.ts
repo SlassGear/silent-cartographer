@@ -37,7 +37,7 @@ export const familyOf = (lora: { family?: string }) => (FAMILIES.includes(lora.f
 export function loraFamilies(mode: Mode, pipeline: string): string[] {
   if (pipeline === 'moss_edit') return [];
   if (pipeline === 'moss_depth') return ['moss'];
-  if (mode === 'ui') return [pipeline === 'ui_icons' ? 'krea2' : 'moss'];
+  if (mode === 'ui') return pipeline === 'ui_icons' ? ['krea2', 'moss'] : ['moss'];
   if (mode === 'concept' || mode === 'pose') return ['krea2', 'moss', 'zimage'].filter(family => pipeline.includes(family));
   return ['krea2'];
 }

@@ -35,7 +35,7 @@ from .postprocess import compile_pixel_art, mkl_color_match, slice_character_she
 from .prompts import StyleCatalog
 from .qa import evaluate_artifact
 from .store import StudioStore
-from .ui_kit import ICONS_MANIFEST, MANIFEST, PIXEL_LORA, check_kit, cut_part, snap_screen, write_icons, write_kit
+from .ui_kit import ICONS_MANIFEST, MANIFEST, PIXEL_LORA, check_kit, cut_part, has_chinese, parse_items, snap_screen, write_icons, write_kit
 
 SAMPLES: dict[str, dict[str, Any]] = {
     "concept-dual": {
@@ -97,7 +97,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
 
 def _flaws(cut: dict[str, Any]) -> int:
     """What makes a cut part worth another drawing."""
-    return len(cut["fixed_axes"]) + int(cut["off_grid"])
+    return len(cut["fixed_axes"]) + int(cut["off_grid"]) + 3 * int(cut["keyed_face"])
 
 
 class StudioService:
@@ -443,11 +443,14 @@ class StudioService:
             r["source_image"] = r.get("source_image") or ""
         if r.get("pipeline") == "ui_icons":
             r["source_image"] = ""
-        elif r.get("ui_look") == "pixel" and not demo:
+            needs_lora = has_chinese("".join(parse_items(r.get("ui_items")) or [str(r.get("prompt") or "")]))
+        else:
+            needs_lora = r.get("ui_look") == "pixel"
+        if needs_lora and not demo:
             found = self.models.find_lora(PIXEL_LORA)
             if not found:
                 raise ValueError(
-                    "The pixel look needs the LoRA 'MOSS Pixel Art' (civ_3024672_moss_pixelart). "
+                    "The pixel look and icons named in Chinese need the LoRA 'MOSS Pixel Art' (civ_3024672_moss_pixelart). "
                     "Install it from the LoRA page, or with: silent-cartographer loras install-registry civ_3024672_moss_pixelart"
                 )
             r["ui_pixel_lora"] = found
@@ -497,7 +500,7 @@ class StudioService:
             part_id = stage["part"]
             cut, error = self._try_cut(draw(compiled, stage), part_id, look)
             if cut is None or _flaws(cut):
-                # Mostly a matter of luck: another seed usually gives plain edges and an even pixel grid.
+                # Mostly a matter of luck: another seed usually gives plain edges, an even pixel grid and a clean face.
                 again = compile_recipe({**recipe, "ui_parts": [part_id], "seed": compiled["seed"] + 100}, catalog=self.styles)
                 second, error = self._try_cut(draw(again, again["stages"][0], "drawings_retry"), part_id, look)
                 if second and (cut is None or _flaws(second) < _flaws(cut)):
