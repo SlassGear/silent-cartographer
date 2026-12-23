@@ -25,6 +25,7 @@ All commands accept global flags before the subcommand:
 | `inpaint` | Dedicated mask inpainting (`krea2_inpaint`) | `--source`, `--mask`, `--prompt`, `-o` |
 | `pose` | Action/pose transfer (`zimage_pose`, `zimage_pose+krea2`, `moss_depth`) | `--source <pose.png>`, `--prompt`, `--prompt-zh`, `-o` |
 | `pixel` | Pixel art sprite + deterministic cutout + `<=32`-color quantization | `--pixel-grid 32\|64\|128`, `--max-colors 32`, `--prompt`, `-o` |
+| `ui` | Game UI: whole screen, kit of stretchable parts, or pixel icons | `--make screen\|kit\|icons`, `--look painted\|pixel`, `--prompt-zh`, `--source <reference>`, `--parts panel,title,button,tab,slot,close,bar`, `--items TEXT` (repeat) or `--items-file`, `--pixel-grid`, `--from-kit <artifact id\|folder>`, `--export-dir DIR`, `-o` |
 | `upscale` | 4K/6K super-resolution (`sr4x_krea2_4k`, `krea2_dual_15x`, `usdu_4k`) | `--source`, `--scale-by 1.5`, `--target-mp 12`, `-o` |
 | `qa` | Run 100-point objective QA check | `<image_path> --mode <mode> [--reference <ref.png>] [--max-colors 32] --json` |
 | `bundle create\|verify\|install` | Offline model bundle transfer with `SHA256SUMS.txt` | `--output`, `<manifest>`, `--mode reference\|copy` |
