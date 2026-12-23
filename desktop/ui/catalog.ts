@@ -150,16 +150,20 @@ export interface PictureRef {
   id?: string;
 }
 
+type PromptKey = Mode | 'ui_icons';
+/** Icons keep their own words: the description of a screen would draw its frame around every icon. */
+export const promptKey = (mode: Mode, pipeline: string): PromptKey => (pipeline === 'ui_icons' ? 'ui_icons' : mode);
+
 /** What the person has chosen in one project. A setting that is absent stands at its default. */
 export interface Form {
   values: Record<string, unknown>;
-  prompts: Partial<Record<Mode, string>>;
+  prompts: Partial<Record<PromptKey, string>>;
   style: StyleItem | null;
   sourceB: PictureRef | null;
   /** The brushed area belongs to one picture; it never applies to another. */
   mask: { sourceId: string; path: string; dataUrl: string } | null;
   /** Descriptions that came along with a picture, not typed by the person. */
-  filled: Partial<Record<Mode, string>>;
+  filled: Partial<Record<PromptKey, string>>;
   batch: boolean;
   batchText: string;
 }
@@ -180,7 +184,8 @@ export const batchLines = (form: Form) => textLines(form.batchText);
 /** Only what this mode and pipeline use goes into the recipe; the backend's defaults cover the rest. */
 export function buildRecipe(form: Form, mode: Mode, pipelines: Record<string, string[]>, source: ArtifactRecord | null): Record<string, unknown> {
   const pipeline = pipelineIn(form, mode, pipelines);
-  const recipe: Record<string, unknown> = { mode, pipeline, prompt: form.prompts[mode] ?? '', style_id: form.style?.id ?? null };
+  const words = promptKey(mode, pipeline);
+  const recipe: Record<string, unknown> = { mode, pipeline, prompt: form.prompts[words] ?? '', style_id: form.style?.id ?? null };
   for (const setting of settingsFor(mode, pipeline, pipelines[mode] ?? [])) {
     if (setting.param !== 'compile' && setting.param !== 'pipeline') recipe[setting.param] = valueOf(form, setting);
   }
@@ -190,7 +195,7 @@ export function buildRecipe(form: Form, mode: Mode, pipelines: Record<string, st
   if (recipe.loras) recipe.loras = stack.filter(lora => families.includes(lora.family));
   // Two notes for `formFromRecipe`; the backend ignores them.
   if (stack.some(lora => !families.includes(lora.family))) recipe.lora_stack = stack;
-  if (recipe.prompt && recipe.prompt === form.filled[mode]) recipe.prompt_from_picture = true;
+  if (recipe.prompt && recipe.prompt === form.filled[words]) recipe.prompt_from_picture = true;
   if (mode === 'sheet') {
     // A prompt would replace the backend's sheet instruction; notes are added to it.
     recipe.sheet_notes = recipe.prompt;
@@ -234,8 +239,8 @@ export function formFromRecipe(recipe: Record<string, any>, pipelines: Record<st
   return {
     ...EMPTY_FORM,
     values,
-    prompts: { [mode]: String(prompt) },
-    filled: recipe.prompt_from_picture ? { [mode]: String(prompt) } : {},
+    prompts: { [promptKey(mode, pipeline)]: String(prompt) },
+    filled: recipe.prompt_from_picture ? { [promptKey(mode, pipeline)]: String(prompt) } : {},
     batch: Array.isArray(recipe.batch_prompts),
     batchText: Array.isArray(recipe.batch_prompts) ? recipe.batch_prompts.join('\n') : '',
     style: styled ? styled.compiled.compiled_prompt.style : null,

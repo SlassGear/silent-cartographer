@@ -16,6 +16,7 @@ import {
   batchLines,
   buildRecipe,
   formFromRecipe,
+  iconLines,
   isMode,
   loraEntry,
   loraFamilies,
@@ -402,7 +403,8 @@ export const App: React.FC = () => {
     try {
       if (!(await maskReady())) return;
       const turn = maskTurn.current;
-      const words = currentForm().prompts[mode] ?? '';
+      const pipeline = pipelineIn(currentForm(), mode, pipelines);
+      const words = (pipeline === 'ui_icons' ? iconLines(currentForm())[0] : currentForm().prompts[mode]) ?? '';
       const project = await ensureProject(words || batchLines(currentForm())[0] || t(`mode.${mode}`), mode);
       const chosen = currentForm();
       const recipe = buildRecipe(chosen, mode, pipelines, source);
