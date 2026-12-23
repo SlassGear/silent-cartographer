@@ -521,6 +521,8 @@ test('game UI: a kit is stretched, corrected in one part and exported; icons and
   await byId('method-ui_icons').check();
   await expect(byId('source-slot')).toHaveCount(0);
   await expect(byId('action-blocked')).toBeVisible();
+  // The description of the screen would put its frame around every icon.
+  await expect(byId('prompt-input')).toHaveValue('');
   await byId('ui-items-input').fill('iron sword\n\nred potion');
   await expect(byId('action-blocked')).toHaveCount(0);
   await generate(3);
@@ -528,6 +530,7 @@ test('game UI: a kit is stretched, corrected in one part and exported; icons and
   await snap('ui-icons');
 
   await byId('method-ui_screen').check();
+  await expect(byId('prompt-input')).toHaveValue('Aged bronze frame, navy faces');
   await byId('ui-look-pixel').click();
   await generate(4);
   // Every drawn pixel covers the same whole number of screen pixels.

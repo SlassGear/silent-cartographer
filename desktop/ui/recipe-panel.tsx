@@ -4,7 +4,7 @@ import { AdvancedSettings, SettingRow, controlId, type AdvancedItem, type Settin
 import { NumberField } from '@/components/number-field';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { KIT_PARTS, loraFamilies, pipelineIn, settingsFor, sourceUse, usesSecondSource, valueOf, type Form, type Mode, type Setting } from './catalog';
+import { KIT_PARTS, loraFamilies, pipelineIn, promptKey, settingsFor, sourceUse, usesSecondSource, valueOf, type Form, type Mode, type Setting } from './catalog';
 import { Choice, Slider } from './controls';
 import { artifactName } from './history';
 import { PIPELINES, type Lang } from './i18n';
@@ -51,6 +51,7 @@ export function RecipePanel(props: RecipePanelProps) {
   const set = (setting: Setting, value: unknown) => onEdit(f => ({ ...f, values: { ...f.values, [setting.key]: value } }));
   const chinese = settings.find(s => s.param === 'prompt_zh');
   const batch = mode === 'concept' && form.batch;
+  const words = promptKey(mode, pipeline);
 
   const control = (setting: Setting): React.ReactNode => {
     const id = controlId(setting.id);
@@ -213,8 +214,8 @@ export function RecipePanel(props: RecipePanelProps) {
           <Textarea
             id={PROMPT_ID}
             rows={items ? 2 : 4}
-            value={form.prompts[mode] ?? ''}
-            onChange={e => onEdit(f => ({ ...f, prompts: { ...f.prompts, [mode]: e.target.value } }))}
+            value={form.prompts[words] ?? ''}
+            onChange={e => onEdit(f => ({ ...f, prompts: { ...f.prompts, [words]: e.target.value } }))}
             placeholder={promptText('prompt.placeholder')}
             data-testid="prompt-input"
           />
