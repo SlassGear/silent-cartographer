@@ -51,7 +51,7 @@ export function AboutDialog({
             <p className="about-engine font-mono">{t('aboutEngine', lang)}</p>
             <p className="about-archive">{t('aboutArchive', lang)}</p>
             <div className="about-tags font-mono">
-              <span>MIT</span>
+              <span>Free EULA</span>
               <span>Offline-First</span>
             </div>
           </div>
@@ -93,7 +93,7 @@ export function AboutDialog({
             })}
           </div>
           <footer className="about-footer font-mono">
-            <span>SlassGear · winkidney · MIT</span>
+            <span>SlassGear · winkidney · Free EULA</span>
             <button type="button" className="about-site-link" onClick={() => openUnit('/')}>
               slassgear.com
             </button>

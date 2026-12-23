@@ -1,6 +1,26 @@
 # Third-Party Notices & Model Licenses
 
-`silent-cartographer` source code is licensed under MIT. Third-party models and ComfyUI custom nodes remain under their respective licenses and are never bundled into this repository:
+Each component below stays under its own license; the no-redistribution terms of The Silent Cartographer (`LICENSE`) do not apply to them.
+
+## In the installers
+
+| Component | License |
+| :--- | :--- |
+| Electron, with Chromium | MIT; Chromium's notices ship as `LICENSES.chromium.html` (includes an LGPL-2.1 FFmpeg library) |
+| React, React DOM, Radix UI, shadcn/ui, Tailwind CSS, clsx, tailwind-merge, tw-animate-css | MIT |
+| class-variance-authority | Apache-2.0 |
+| Lucide | ISC |
+| CPython | PSF-2.0 |
+| NumPy | BSD-3-Clause |
+| Pillow | MIT-CMU |
+| PyYAML | MIT |
+| opencv-python-headless | Apache-2.0; its wheel carries LGPL-2.1 FFmpeg libraries |
+
+## Models, LoRAs and ComfyUI
+
+Never bundled. The app talks to ComfyUI and its custom nodes only over HTTP, as a separate process.
+
+**Commercial work:** the Krea 2 Edit weights (`krea2-identity-edit`) are for personal, non-commercial use only. Use `MOSS-Image-Edit` (Apache-2.0) to edit pictures for commercial projects.
 
 | Component | Source Repository | License | Notes |
 | :--- | :--- | :--- | :--- |
@@ -14,8 +34,8 @@
 | **Qwen3-VL-4B Heretic (Optional)** | `DreamFast/Qwen3-VL-4b-Heretic-ComfyUI` | Apache-2.0 | Opt-in NSFW/uncensored encoder |
 | **MOSS-Image NSFW LoRA (Optional)** | `axiomofmind/Moss-image-nsfw-uncensored-lora` | Apache-2.0 | Opt-in NSFW composition unlock |
 | **Krea 2 Identity / General Edit V2** | `conradlocke/krea2-identity-edit` | Personal / Non-Commercial | Commercial use requires author license; use `MOSS-Image-Edit` for Apache-2.0 commercial editing |
-| **Krea 2 Inpaint / AnyPaint** | `Cierpliwy/krea2-inpaint-edit`, `yijunwang2/krea2-anypaint` | Upstream Custom | Mask-based inpainting/outpainting |
-| **ComfyUI-Krea2Edit** | `lbouaraba/comfyui-krea2edit` | Open Source (GitHub) | Zero extra Python dependencies |
-| **ComfyUI-Krea2-Conditioning** | `huwhitememes/comfyui-krea2-conditioning` | Open Source (GitHub) | Per-layer RMS conditioning rebalance |
+| **Krea 2 Inpaint / AnyPaint** | `Cierpliwy/krea2-inpaint-edit`, `yijunwang2/krea2-anypaint` | Krea 2 Community License | Mask-based inpainting/outpainting |
+| **ComfyUI-Krea2Edit** | `lbouaraba/comfyui-krea2edit` | Apache-2.0 | Zero extra Python dependencies |
+| **ComfyUI-Krea2-Conditioning** | `huwhitememes/comfyui-krea2-conditioning` | Apache-2.0 | Per-layer RMS conditioning rebalance |
 | **ComfyUI_UltimateSDUpscale** | `ssitu/ComfyUI_UltimateSDUpscale` | GPL-3.0 | Optional low-VRAM tiled 4K/6K upscaling |
 | **ComfyUI** | `comfyanonymous/ComfyUI` | GPL-3.0 | Managed local runtime |

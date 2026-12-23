@@ -5,7 +5,7 @@
   "description": "SG-05 The Silent Cartographer: local image and style workshop for games and concept art",
   "desktopName": "io.github.slassgear.silent-cartographer.desktop",
   "author": "SlassGear (winkidney)",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "main": "main.cjs",
   "scripts": {
     "dev": "vite",

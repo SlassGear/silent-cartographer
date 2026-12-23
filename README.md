@@ -14,7 +14,7 @@
 
   <p>
     <a href="https://github.com/SlassGear/silent-cartographer-releases/releases"><img src="https://img.shields.io/badge/download-0.2.0-3B82F6" alt="Download The Silent Cartographer 0.2.0" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3B82F6.svg" alt="MIT License" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Free%20use%20%C2%B7%20No%20redistribution-3B82F6.svg" alt="License: free use, no redistribution" /></a>
     <img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64-252A34.svg" alt="Windows x64 and Linux x64" />
     <img src="https://img.shields.io/badge/VRAM-12%20GB-252A34.svg" alt="Built for 12 GB VRAM" />
     <img src="https://img.shields.io/badge/runs-100%25%20local-252A34.svg" alt="Runs locally" />
@@ -111,7 +111,11 @@ Pushing a `v*` tag builds and tests the Windows and Linux installers in CI and a
 
 ## License
 
-[MIT](LICENSE) © winkidney. Model and LoRA licenses are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+The Silent Cartographer is free for personal and commercial use; redistribution, mirroring, repackaging and resale are not allowed. See the [SlassGear EULA](LICENSE). It applies from v0.3.0; versions up to v0.2.0 were released under MIT and stay under MIT.
+
+个人和商业使用均免费，禁止二次分发、镜像搬运、重新打包和倒卖，条款见 [SlassGear EULA](LICENSE)。自 v0.3.0 起适用；v0.2.0 及更早版本已按 MIT 发布，仍按 MIT 授权。
+
+Models and LoRAs have their own licenses, and some are non-commercial; see [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## The unit
 
