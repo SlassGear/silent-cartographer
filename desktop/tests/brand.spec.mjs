@@ -49,13 +49,12 @@ async function snap(page, name) {
   }
 }
 
-test('topbar lockup, About nameplate with six units, and the SlassGear theme', async () => {
+test('topbar lockup, About nameplate with seven units, and the SlassGear theme', async () => {
   const box = sandbox();
   const { app, page } = await launch(box, { SILENT_CARTOGRAPHER_DATA_DIR: path.join(box.root, 'data') });
   try {
     await expect(page.getByTestId('backend-badge')).toBeVisible({ timeout: 20000 });
     const lockup = page.getByTestId('brand-lockup');
-    await expect(lockup.locator('svg.sc-cart-svg')).toBeVisible();
     await expect(lockup.getByRole('img', { name: 'The Silent Cartographer' })).toBeVisible();
     await expect(page.getByTestId('sg-about-trigger')).toHaveText('[SG-05]');
 
@@ -63,11 +62,12 @@ test('topbar lockup, About nameplate with six units, and the SlassGear theme', a
     const about = page.getByTestId('about-dialog');
     await expect(about).toBeVisible();
     await expect(about).toContainText('SG-05 The Silent Cartographer');
-    await expect(about.locator('.about-unit-chip')).toHaveCount(6);
+    await expect(about.locator('.about-unit-chip')).toHaveCount(7);
     await expect(about.locator('.about-unit-chip.current')).toContainText('SG-05');
-    const sprite = page.getByTestId('about-unit-sprite');
-    expect(await sprite.evaluate(img => [img.naturalWidth, img.offsetWidth])).toEqual([64, 128]);
+    // The machine draws itself once the nameplate has loaded.
+    await expect(page.getByTestId('about-unit-plate').locator('.sg-mech path').first()).toBeAttached();
     await expect(about).toContainText('v0.2.0');
+    await page.waitForTimeout(1500); // the nameplate's one-time entrance
     await snap(page, 'about-nameplate');
     await page.keyboard.press('Escape');
     await expect(about).toBeHidden();
@@ -92,7 +92,7 @@ test('topbar lockup, About nameplate with six units, and the SlassGear theme', a
     await page.reload();
     await expect(page.getByTestId('theme-toggle')).toHaveAttribute('data-theme-value', 'slassgear', { timeout: 20000 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    expect(await page.locator('.sc-cart-svg .sc-ray-1').evaluate(el => getComputedStyle(el).animationName)).toBe('none');
+    expect(await page.getByTestId('brand-lockup').locator('.c05-ray').first().evaluate(el => getComputedStyle(el).animationName)).toBe('none');
     await toggle.click();
     await expect(toggle).toHaveAttribute('data-theme-value', 'light');
   } finally {
@@ -113,8 +113,8 @@ test('the cartridge pops up and blinks red when the background service cannot st
     await expect(loading).toHaveAttribute('data-state', 'failed', { timeout: 15000 });
     await expect(loading).toContainText(/could not start|没有启动/);
     await expect(page.getByTestId('boot-retry')).toBeVisible();
-    const cart = await loading.locator('.sc-load-cart').evaluate(el => getComputedStyle(el).transform);
-    expect(cart).toBe('matrix(1, 0, 0, 1, 0, -3)');
+    const cart = loading.locator('.sg-l-cart');
+    await expect.poll(() => cart.evaluate(el => getComputedStyle(el).transform)).toBe('matrix(1, 0, 0, 1, 0, -14)');
     await snap(page, 'cartridge-failed');
   } finally {
     await app.close();
@@ -135,7 +135,7 @@ test('the cartridge loads while the service starts, then the workspace appears',
   try {
     const loading = page.getByTestId('cartridge-loading');
     await expect(loading).toHaveAttribute('data-state', 'loading');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2400);
     await snap(page, 'cartridge-loading');
     await expect(page.getByTestId('backend-badge')).toBeVisible({ timeout: 20000 });
     await expect(loading).toHaveCount(0);

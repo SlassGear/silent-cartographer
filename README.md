@@ -27,7 +27,7 @@
 </p>
 <p align="center">
   <img src="docs/screenshots/03-about-nameplate.png" alt="SG-05 The Silent Cartographer unit nameplate" width="49%" />
-  <img src="docs/screenshots/04-cartridge-loading.png" alt="Cartridge loading: insert, power on, survey rays" width="49%" />
+  <img src="docs/screenshots/04-cartridge-loading.png" alt="Cartridge loading: insert, power on, survey sweep" width="49%" />
 </p>
 
 **English** — The Silent Cartographer is a desktop app and CLI for making game and concept art with local image models. Write a prompt or bring a reference, then generate concepts, transfer a style, turn a character into a four-view sheet, edit and inpaint, transfer a pose, forge pixel sprites, or upscale to 4K/6K, and route any result straight into the next mode. It runs **Krea 2 (Raw/Turbo)**, **MOSS-Image (Base/SFT)** and **Z-Image (Base/Turbo)** through ComfyUI on your own GPU, tuned for 12 GB of VRAM; nothing is uploaded. A zero-GPU fixture backend lets you try every mode before downloading any weights.
