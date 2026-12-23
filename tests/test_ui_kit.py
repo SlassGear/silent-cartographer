@@ -148,6 +148,19 @@ class CuttingTest(unittest.TestCase):
             ui_kit.write_kit({"panel": cut}, self.dir / look, look=look)
             self.assertIn("panel: the face is hollow", ui_kit.check_kit(self.dir / look)["issues"][0])
 
+    def test_glare_of_the_backdrop_goes_and_real_colours_stay(self) -> None:
+        for key, glare in (("#00FF00", (10, 60, 10)), ("#FF00FF", (70, 15, 70))):
+            image = drawing("panel", key=key)
+            draw = ImageDraw.Draw(image)
+            draw.rectangle([480, 300, 540, 340], fill=glare)
+            draw.rectangle([480, 600, 540, 640], fill=(200, 40, 30))
+            image.save(self.dir / "g.png")
+            piece = ui_kit.key_out(np.asarray(image))
+            shades = {tuple(c) for c in (piece[piece[..., 3] == 1][:, :3] * 255 + 0.5).astype(int).tolist()}
+            self.assertIn((200, 40, 30), shades)
+            self.assertIn(COLOURS[0], shades)
+            self.assertNotIn(glare, shades)
+
     def test_reference_colours_reach_the_prompt(self) -> None:
         image = Image.new("RGB", (400, 300), (29, 26, 25))
         ImageDraw.Draw(image).rectangle([40, 30, 360, 270], outline=(184, 134, 60), width=8)

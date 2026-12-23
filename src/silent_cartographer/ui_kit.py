@@ -257,12 +257,10 @@ def key_out(rgb: np.ndarray, *, hard: bool = False) -> np.ndarray:
     if hard:
         alpha = (alpha >= 0.5).astype(np.float32)
 
-    # Tint of the backdrop near the edge is taken down to the piece's own colour.
-    near = cv2.dilate((alpha < 0.98).astype(np.uint8), np.ones((3, 3) if hard else (7, 7), np.uint8)) > 0
-    cap = a[..., ~high].max(axis=2)
-    colour = a.copy()
-    for channel in np.nonzero(high)[0]:
-        colour[..., channel] = np.where(near, np.minimum(colour[..., channel], cap), colour[..., channel])
+    # The backdrop is a colour the design does not use, so what is left of its hue is glare, also inside the piece.
+    # Only the part shared by all its channels goes: on magenta, red and gold must stay as they are.
+    glare = np.maximum(a[..., high].min(axis=2) - a[..., ~high].max(axis=2), 0)
+    colour = a - glare[..., None] * high
     core = alpha >= 0.98
     if not hard and core.any():
         # Soft pixels are a mix with the backdrop. Unmixing is unstable when faint, so they take the nearest solid colour.
