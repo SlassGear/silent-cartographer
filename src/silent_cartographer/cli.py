@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import sys
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,7 @@ from .qa import evaluate_artifact
 from .server import run_http_server
 from .data_move import DataMoveError
 from .service import StudioService
+from .ui_kit import LOOKS, PARTS
 
 
 def _emit(data: Any, as_json: bool) -> None:
@@ -85,6 +87,29 @@ def _args_to_recipe(args: argparse.Namespace, mode: str) -> dict[str, Any]:
             r[k] = val
     if args.negative is not None:
         r["negative_prompt"] = args.negative
+    return r
+
+
+def _args_to_ui_recipe(args: argparse.Namespace) -> dict[str, Any]:
+    if args.ui_from and not args.ui_parts:
+        raise ValueError("--from-kit needs --parts: name the parts to redo")
+    if args.export_dir and not args.ui_from and args.make == "screen" and args.ui_look != "pixel":
+        raise ValueError("A painted screen is one picture: use --output instead of --export-dir")
+    pipeline = "ui_kit" if args.ui_from else f"ui_{args.make}"
+    # The same seed would only draw the same part again.
+    seed = args.seed if args.seed is not None else random.randrange(2**31) if args.ui_from else 42
+    r = _args_to_recipe(args, "ui") | {"pipeline": pipeline, "seed": seed}
+    if (megapixels := r.pop("megapixels")) is not None:
+        r["ui_megapixels"] = megapixels
+    # Only a picture named here is a reference; the project's last source has nothing to do with this run.
+    if not args.source_image and not args.ui_from:
+        r["source_image"] = ""
+    items = list(args.ui_items or [])
+    if args.items_file:
+        items += Path(args.items_file).read_text(encoding="utf-8").splitlines()
+    for key, value in (("ui_look", args.ui_look), ("ui_parts", args.ui_parts), ("ui_items", items), ("ui_from", args.ui_from)):
+        if value:
+            r[key] = value
     return r
 
 
@@ -213,6 +238,17 @@ def build_parser() -> argparse.ArgumentParser:
     ]:
         pm = sub.add_parser(cmd_name, help=f"Run {mode} workflow ({cmd_name})")
         _add_common_gen_flags(pm, mode)
+
+    p_ui = sub.add_parser("ui", help="Design game UI: a whole screen, a kit of stretchable parts, or pixel icons")
+    _add_common_gen_flags(p_ui, "ui")
+    p_ui.add_argument("--make", choices=["screen", "kit", "icons"], default="screen")
+    p_ui.add_argument("--look", dest="ui_look", choices=list(LOOKS), default=None, help="For screen and kit (default: painted; with --from-kit, that kit's look)")
+    p_ui.add_argument("--parts", dest="ui_parts", default=None, help=f"Comma-separated kit parts (default: all of {', '.join(PARTS)})")
+    p_ui.add_argument("--items", dest="ui_items", action="append", default=None, help="One icon to draw, in English or Chinese; repeat for more")
+    p_ui.add_argument("--items-file", default=None, help="Text file with one icon per line")
+    p_ui.add_argument("--from-kit", dest="ui_from", default=None, help="Artifact ID or folder of a kit: redo only --parts and keep the rest")
+    p_ui.add_argument("--export-dir", default=None, help="Copy the kit, icon set or pixel screen with all its files into this folder")
+    p_ui.set_defaults(seed=None, megapixels=None)
 
     # qa
     p_qa = sub.add_parser("qa", help="Run 100-point objective QA check on an image artifact")
@@ -364,6 +400,20 @@ def main(argv: list[str] | None = None) -> int:
                 svc.store.create_project("CLI Default", svc.projects_root / "cli-default", active_mode=mode, project_id="cli-default")
             pid = "cli-default"
         art = svc.run_recipe(pid, recipe, output_path=args.output)
+        _emit(art, args.as_json)
+        return 0
+    if args.cmd == "ui":
+        try:
+            recipe = _args_to_ui_recipe(args)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        pid = args.project or "cli-default"
+        if not svc.store.get_project(pid):
+            svc.store.create_project("CLI Default", svc.projects_root / pid, active_mode="ui", project_id=pid)
+        art = svc.run_recipe(pid, recipe, output_path=args.output)
+        if args.export_dir:
+            art = {**art, "export": svc.export_folder(art["id"], args.export_dir)}
         _emit(art, args.as_json)
         return 0
     if args.cmd == "qa":

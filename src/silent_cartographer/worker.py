@@ -74,6 +74,8 @@ def dispatch(service: StudioService, method: str, params: dict[str, Any]) -> Any
         return service.get_state(project_id=params["project_id"])
     if method == "artifact.export":
         return service.export_artifact(params["artifact_id"], params["dest_path"])
+    if method == "artifact.exportFolder":
+        return service.export_folder(params["artifact_id"], params["dest_dir"], subfolder=True)
     if method == "models.inspect":
         return service.models.inspect()
     if method == "models.select":

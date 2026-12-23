@@ -9,6 +9,9 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw
 
+from .graphs import ASPECT_PRESETS
+from .ui_kit import PARTS, demo_part, key_for
+
 
 def _seed_palette(seed: int, tag: str) -> tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]:
     h = hashlib.sha256(f"{seed}:{tag}".encode("utf-8")).digest()
@@ -16,6 +19,67 @@ def _seed_palette(seed: int, tag: str) -> tuple[tuple[int, int, int], tuple[int,
     c2 = (80 + (h[3] % 150), 60 + (h[4] % 150), 90 + (h[5] % 140))
     c3 = (160 + (h[6] % 90), 120 + (h[7] % 110), 110 + (h[8] % 120))
     return c1, c2, c3
+
+
+_UI_THEMES = (
+    ((176, 134, 62), (38, 58, 98), (120, 30, 36)),
+    ((150, 158, 176), (96, 44, 52), (60, 80, 130)),
+    ((196, 152, 88), (74, 52, 100), (40, 90, 120)),
+)
+
+
+def render_ui_stage(compiled: dict[str, Any], stage: dict[str, Any], output_path: Path) -> Path:
+    """One UI drawing of the demo renderer. Parts lie on their backdrop, so cutting them runs the real code."""
+    look = compiled["postprocess"]["ui"]["look"]
+    colours = _UI_THEMES[int(compiled["seed"]) % len(_UI_THEMES)]
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    if stage.get("part"):
+        key = key_for(compiled["compiled_prompt"]["prompt_zh"])[1]
+        img = demo_part(stage["part"], *ASPECT_PRESETS[PARTS[stage["part"]].aspect], look, key, colours)
+    elif stage.get("item"):
+        img = _demo_icon(stage["item"], colours, int(compiled["postprocess"]["ui"]["grid"]))
+    else:
+        img = _demo_screen(min(compiled["width"], 1208), min(compiled["height"], 808), colours, look)
+    img.save(output_path)
+    return output_path
+
+
+def _demo_icon(item: str, colours: tuple[tuple[int, int, int], ...], grid: int) -> Image.Image:
+    """A potion bottle whose liquid differs from item to item."""
+    small = Image.new("RGB", (grid, grid), (212, 212, 214))
+    draw = ImageDraw.Draw(small)
+    u = grid / 32
+    liquid = _seed_palette(0, item)[2]
+    draw.ellipse([8 * u, 11 * u, 24 * u, 27 * u], fill=liquid, outline=(26, 22, 32), width=max(1, round(u)))
+    draw.rectangle([13 * u, 5 * u, 19 * u, 12 * u], fill=(228, 232, 240), outline=(26, 22, 32), width=max(1, round(u)))
+    draw.rectangle([14 * u, 3 * u, 18 * u, 6 * u], fill=colours[0])
+    draw.rectangle([12 * u, 15 * u, 14 * u, 18 * u], fill=(250, 250, 252))
+    return small.resize((1024, 1024), Image.Resampling.NEAREST)
+
+
+def _demo_screen(width: int, height: int, colours: tuple[tuple[int, int, int], ...], look: str) -> Image.Image:
+    """An inventory window: title, tabs, a grid of slots and two buttons."""
+    metal, face, accent = colours
+    unit = 8 if look == "pixel" else 1
+    w, h = width // unit, height // unit
+    dark = tuple(c // 4 for c in face)
+    img = Image.new("RGB", (w, h), tuple(c // 6 for c in face))
+    draw = ImageDraw.Draw(img)
+
+    def box(x: float, y: float, x2: float, y2: float, fill: tuple[int, ...]) -> None:
+        edge = max(1, round(w * 0.004))
+        draw.rectangle([int(x * w), int(y * h), int(x2 * w), int(y2 * h)], fill=fill, outline=metal, width=edge)
+
+    box(0.08, 0.08, 0.92, 0.92, dark)
+    box(0.36, 0.04, 0.64, 0.13, face)
+    for i in range(3):
+        box(0.12 + i * 0.13, 0.17, 0.23 + i * 0.13, 0.24, accent if i == 0 else face)
+    for row in range(4):
+        for column in range(8):
+            box(0.12 + column * 0.097, 0.28 + row * 0.13, 0.12 + column * 0.097 + 0.08, 0.28 + row * 0.13 + 0.115, tuple(c // 2 for c in face))
+    box(0.30, 0.83, 0.47, 0.895, face)
+    box(0.53, 0.83, 0.70, 0.895, accent)
+    return img.resize((w * unit, h * unit), Image.Resampling.NEAREST)
 
 
 def render_fixture_image(

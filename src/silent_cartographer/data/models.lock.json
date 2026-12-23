@@ -58,14 +58,14 @@
     "core-krea2": {
       "label": "Krea 2 Turbo Core (12GB INT8 + Style Reference)",
       "label_zh": "Krea 2 Turbo 核心组（12GB INT8 + 官方风格参考）",
-      "required_for": ["concept", "style", "pixel", "upscale"],
+      "required_for": ["concept", "style", "pixel", "ui", "upscale"],
       "optional": false,
       "nsfw": false
     },
     "core-moss": {
       "label": "MOSS-Image SFT Core (Apache-2.0, Edit + Control + 8-Step DMD)",
       "label_zh": "MOSS-Image SFT 核心组（Apache-2.0，含编辑、深度控制与 8 步加速）",
-      "required_for": ["concept", "style", "edit", "pose"],
+      "required_for": ["concept", "style", "edit", "pose", "ui"],
       "optional": false,
       "nsfw": false
     },
@@ -79,7 +79,7 @@
     "pack-pixel-art": {
       "label": "Krea 2 Pixel Art LoRAs (32/64/128, MIT)",
       "label_zh": "Krea 2 像素艺术 LoRA 组（32/64/128，MIT）",
-      "required_for": ["pixel"],
+      "required_for": ["pixel", "ui"],
       "optional": true,
       "nsfw": false
     },

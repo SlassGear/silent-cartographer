@@ -16,6 +16,7 @@ from typing import Any
 from PIL import Image
 
 from .prompts import StyleCatalog, compile_prompt_spec
+from .ui_kit import LOOKS, PARTS, PIXEL_LORA, icon_prompt, parse_items, parse_parts, part_prompt, screen_prompt
 
 ASPECT_PRESETS: dict[str, tuple[int, int]] = {
     "1:1": (1024, 1024),
@@ -28,7 +29,7 @@ ASPECT_PRESETS: dict[str, tuple[int, int]] = {
     "sheet": (2000, 1200),
 }
 
-SUPPORTED_MODES = ("concept", "style", "sheet", "edit", "pose", "pixel", "upscale")
+SUPPORTED_MODES = ("concept", "style", "sheet", "edit", "pose", "pixel", "ui", "upscale")
 
 SUPPORTED_PIPELINES: dict[str, list[str]] = {
     "concept": ["moss+krea2", "krea2", "moss", "zimage", "zimage+krea2", "krea2+zimage"],
@@ -37,6 +38,7 @@ SUPPORTED_PIPELINES: dict[str, list[str]] = {
     "edit": ["krea2_edit_v2", "moss_edit", "krea2_inpaint"],
     "pose": ["zimage_pose", "zimage_pose+krea2", "moss_depth"],
     "pixel": ["krea2_pixel"],
+    "ui": ["ui_screen", "ui_kit", "ui_icons"],
     "upscale": ["sr4x_krea2_4k", "krea2_dual_15x", "usdu_4k"],
 }
 
@@ -641,6 +643,7 @@ def _build_moss_edit_stage(
     source_image_b: str | None = None,
     mask_image: str | None = None,
     fast_8step: bool = False,
+    loras: list[dict[str, Any]] | None = None,
     prefix: str = "silent_cartographer_moss_edit",
 ) -> dict[str, Any]:
     """Official Apache-2.0 Comfy-Org MOSS-Image-Edit graph (commercial-safe alternative)."""
@@ -649,6 +652,7 @@ def _build_moss_edit_stage(
     eff_loras = [{"filename": "moss_image_edit_lora_rank_64_bf16.safetensors", "strength": 1.0}]
     if fast_8step:
         eff_loras.append({"filename": "moss_image_sft_8steps_dmd_lora.safetensors", "strength": 0.9})
+    eff_loras.extend(loras or [])
     model_ref = g.add_loras([unet, 0], eff_loras)
     slg = g.add("SkipLayerGuidanceDiTSimple", {"model": model_ref, "double_layers": "", "single_layers": "22", "start_percent": 0.0, "end_percent": 1.0}, "MOSS SLG L22")
     clip = g.add("CLIPLoader", {"clip_name": "qwen3.5_9b_w4a8_gptq.safetensors", "type": "moss_image", "device": "default"}, "MOSS Qwen3.5-9B")
@@ -844,6 +848,57 @@ def _build_krea2_dual_pass_stage(
     }
 
 
+PIXEL_LORAS = {32: "k2-pixel32.safetensors", 64: "k2-pixel64.safetensors", 128: "k2-pixel128.safetensors"}
+
+
+def _build_ui_stages(recipe: dict[str, Any], pipeline: str, spec: dict[str, Any], seed: int, nsfw: bool, loras: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Game UI: one whole screen, one drawing per part, or one per icon. Each stage stands alone."""
+    look = recipe.get("ui_look") or "painted"
+    if look not in LOOKS:
+        raise ValueError(f"Unknown UI look '{look}'. Choose from {LOOKS}")
+    if pipeline == "ui_icons":
+        grid = int(recipe.get("pixel_grid", 64))
+        if grid not in PIXEL_LORAS:
+            raise ValueError(f"Icons can be {', '.join(map(str, PIXEL_LORAS))} pixels, not {grid}")
+        items, style = parse_items(recipe.get("ui_items")), spec["prompt_en"]
+        if not items:
+            # A description without a list is itself the one thing to draw.
+            items, style = parse_items(style), ""
+        if not items:
+            raise ValueError("List at least one icon to draw")
+        lora = [{"filename": PIXEL_LORAS[grid], "strength": float(recipe.get("pixel_lora_strength", 0.95))}]
+        own = lora + [l for l in loras if l.get("family", "krea2") == "krea2"]
+        stages = [
+            {**_build_krea2_t2i_stage(icon_prompt(item, style), "", 1024, 1024, seed + i, 8, 1.0, own, nsfw=nsfw, prefix="silent_cartographer_ui_icon"), "name": f"icon_{i + 1:02d}", "item": item}
+            for i, item in enumerate(items)
+        ]
+        return stages, {"make": "icons", "look": "pixel", "grid": grid, "max_colors": int(recipe.get("max_colors", 32))}
+
+    own = [l for l in loras if l.get("family") == "moss"]
+    if look == "pixel":
+        own.insert(0, {"filename": recipe.get("ui_pixel_lora") or PIXEL_LORA, "strength": 1.0})
+    reference = recipe.get("source_image")
+
+    def draw(prompt: str, width: int, height: int, stage_seed: int, prefix: str) -> dict[str, Any]:
+        if reference:
+            return _build_moss_edit_stage(reference, prompt, spec["negative_zh"], width, height, stage_seed, 8, fast_8step=True, loras=own, prefix=prefix)
+        return _build_moss_t2i_stage(prompt, spec["negative_zh"], width, height, stage_seed, 8, 1.5, own, fast_8step=True, nsfw=nsfw, prefix=prefix)
+
+    description = spec["prompt_zh"]
+    if pipeline == "ui_screen":
+        width, height = resolve_dimensions(recipe.get("aspect") or "3:2", recipe.get("width"), recipe.get("height"), float(recipe.get("ui_megapixels", 3.9)))
+        stage = draw(screen_prompt(description, look, from_reference=bool(reference)), width, height, seed, "silent_cartographer_ui_screen")
+        return [{**stage, "name": "ui_screen"}], {"make": "screen", "look": look, "width": width, "height": height}
+    stages = []
+    order = list(PARTS)
+    for part_id in parse_parts(recipe.get("ui_parts")):
+        width, height = ASPECT_PRESETS[PARTS[part_id].aspect]
+        # The seed belongs to the part, so redoing one part does not depend on which others are drawn.
+        stage = draw(part_prompt(part_id, description, look, from_reference=bool(reference)), width, height, seed + order.index(part_id), "silent_cartographer_ui_part")
+        stages.append({**stage, "name": f"part_{part_id}", "part": part_id})
+    return stages, {"make": "kit", "look": look}
+
+
 def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) -> dict[str, Any]:
     """Compile a high-level Studio recipe into an executable multi-stage ComfyUI pipeline."""
     mode = recipe.get("mode", "concept")
@@ -892,7 +947,7 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
     src_b = recipe.get("source_image_b")
     mask_img = recipe.get("mask_image")
     stages: list[dict[str, Any]] = []
-    postprocess: dict[str, Any] = {"color_match": None, "pixel": None, "sheet_slice": False}
+    postprocess: dict[str, Any] = {"color_match": None, "pixel": None, "sheet_slice": False, "ui": None}
 
     if mode == "concept":
         if pipeline == "krea2":
@@ -1052,7 +1107,7 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
 
     elif mode == "pixel":
         grid = int(recipe.get("pixel_grid", 64))
-        pixel_lora = {32: "k2-pixel32.safetensors", 64: "k2-pixel64.safetensors", 128: "k2-pixel128.safetensors"}.get(grid, "k2-pixel64.safetensors")
+        pixel_lora = PIXEL_LORAS.get(grid, PIXEL_LORAS[64])
         eff_loras = [{"filename": pixel_lora, "strength": float(recipe.get("pixel_lora_strength", 0.95))}] + loras
         stages.append(_build_krea2_t2i_stage(
             p_en, neg_en, width=1024, height=1024, seed=seed, steps=int(recipe.get("steps", 8)), cfg=1.0,
@@ -1065,6 +1120,11 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
             "preview_scale": int(recipe.get("preview_scale", 4)),
             "palette": recipe.get("palette"),
         }
+
+    elif mode == "ui":
+        stages, postprocess["ui"] = _build_ui_stages(recipe, pipeline, compiled_prompt, seed, nsfw, loras)
+        first = next(n["inputs"] for n in stages[0]["graph"].values() if n["class_type"].startswith("Empty"))
+        width, height = first["width"], first["height"]
 
     elif mode == "upscale":
         if pipeline == "krea2_dual_15x":
@@ -1088,7 +1148,8 @@ def compile_recipe(recipe: dict[str, Any], catalog: StyleCatalog | None = None) 
             ))
             postprocess["color_match"] = {"method": "mkl", "strength": 0.65}
 
-    vram_flush_barriers = max(0, len(stages) - 1)
+    # Parts and icons of one run use the same models, so nothing is unloaded between them.
+    vram_flush_barriers = 0 if mode == "ui" else max(0, len(stages) - 1)
     return {
         "schema_version": 1,
         "mode": mode,
