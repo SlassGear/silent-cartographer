@@ -188,6 +188,18 @@ class UiRunTest(unittest.TestCase):
         self.assertEqual(kit["qa"]["issues"], ["tab: fixed"])
         self.assertTrue(kit["qa"]["passed"])
 
+    def test_a_part_off_its_pixel_grid_gets_the_better_of_two_drawings(self) -> None:
+        real, first = ui_kit.cut_part, []
+
+        def once_off(path, part_id, look):
+            cut = real(path, part_id, look)
+            first.append(part_id)
+            return {**cut, "off_grid": True, "warnings": ["off the grid"]} if len(first) == 1 else cut
+
+        with mock.patch("silent_cartographer.service.cut_part", once_off):
+            kit = self.run_ui("ui_kit", ui_look="pixel", ui_parts=["bar"])
+        self.assertEqual((len(first), kit["qa"]["issues"]), (2, []))
+
     def test_screen_and_icons(self) -> None:
         painted = self.run_ui("ui_screen")
         self.assertNotIn("folder", painted["extras"]["ui"])

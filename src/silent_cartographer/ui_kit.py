@@ -45,10 +45,10 @@ PARTS: dict[str, Part] = {
     for p in (
         Part("panel", "1:1", "xy", False, "单个空白的方形游戏窗口边框，四角有装饰，四条边是平直素边，边的中间没有任何装饰，内部平整"),
         Part("title", "3:2", "x", False, "单个空白的横向标题牌，左右两端有对称的装饰，中段是平直素边，牌面平整"),
-        Part("button", "3:2", "xy", True, "单个空白的横向长方形按钮，四角有小装饰，四条边平直，按钮面平整、颜色比边框醒目"),
+        Part("button", "3:2", "xy", True, "单个空白的横向长方形按钮，只有一层窄边框，四角有很小的装饰，四条边平直，边框以内整块都是平整的按钮面，颜色比边框醒目"),
         Part("tab", "3:2", "xy", True, "单个空白的横向页签按钮，窄边框，四角小切角，表面平整、颜色较暗"),
-        Part("slot", "1:1", "xy", True, "单个空的正方形物品格，细边框，四角有很小的角饰，内部平整的深色"),
-        Part("close", "1:1", "", True, "单个正方形关闭按钮，细边框，中间一个叉形符号"),
+        Part("slot", "1:1", "xy", True, "单个空的正方形物品格，只有一层细边框，四角有很小的角饰，边框以内整块都是平整的深色，没有内框"),
+        Part("close", "1:1", "", True, "单个小巧的正方形按钮，一层细边框，按钮面上只有一个粗大醒目的叉号 X，叉号居中并占满按钮面，没有其他装饰"),
         Part("bar", "3:2", "x", False, "单个空的横向细长进度条外框，两端有包边，槽内平整的深色"),
     )
 }
@@ -431,7 +431,7 @@ def cut_part(image_path: Path | str, part_id: str, look: str) -> dict[str, Any]:
     axes = "".join(a for a in part.stretch if a not in missing)
     if missing:
         warnings.append(f"{part_id}: no plain edge to repeat along {' and '.join(missing)}, so it keeps that size")
-    return {"piece": sliced, "margins": margins, "stretch": axes, "fixed_axes": missing, "drawn_size": [piece.shape[1], piece.shape[0]], "warnings": warnings}
+    return {"piece": sliced, "margins": margins, "stretch": axes, "fixed_axes": missing, "off_grid": hard and lock < GRID_LOCKED, "drawn_size": [piece.shape[1], piece.shape[0]], "warnings": warnings}
 
 
 def write_kit(
