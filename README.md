@@ -30,20 +30,20 @@
   <img src="docs/screenshots/04-cartridge-loading.png" alt="Cartridge loading: insert, power on, survey sweep" width="49%" />
 </p>
 
-**English** — The Silent Cartographer is a desktop app and CLI for making game and concept art with local image models. Write a prompt or bring a reference, then generate concepts, transfer a style, turn a character into a four-view sheet, edit and inpaint, transfer a pose, forge pixel sprites, or upscale to 4K/6K, and route any result straight into the next mode. It runs **Krea 2 (Raw/Turbo)**, **MOSS-Image (Base/SFT)** and **Z-Image (Base/Turbo)** through ComfyUI on your own GPU, tuned for 12 GB of VRAM; nothing is uploaded. A zero-GPU fixture backend lets you try every mode before downloading any weights.
+**English** — The Silent Cartographer is a desktop app and CLI for making game and concept art with local image models. Write a prompt or bring a reference, then generate concepts, transfer a style, turn a character into a four-view sheet, edit and inpaint, transfer a pose, forge pixel sprites, design game UI, or upscale to 4K/6K, and route any result straight into the next mode. It runs **Krea 2 (Raw/Turbo)**, **MOSS-Image (Base/SFT)** and **Z-Image (Base/Turbo)** through ComfyUI on your own GPU, tuned for 12 GB of VRAM; nothing is uploaded. A zero-GPU fixture backend lets you try every mode before downloading any weights.
 
-**简体中文** — The Silent Cartographer（SG-05 安静制图机）是用本地图像模型做游戏美术和概念设计的桌面应用和命令行工具。写提示词或导入参考图后，可以出概念图、迁移风格、把角色做成四视图、编辑和局部重绘、迁移姿势、锻造像素精灵，或放大到 4K/6K，并把任何结果一键送进下一个模式。底层通过 ComfyUI 在本机 GPU 上运行 **Krea 2（Raw/Turbo）**、**MOSS-Image（Base/SFT）** 和 **Z-Image（Base/Turbo）**，按 12 GB 显存调优，图片不上传。内置零 GPU 示例后端，下载权重前就能把每个模式走一遍。
+**简体中文** — The Silent Cartographer（SG-05 安静制图机）是用本地图像模型做游戏美术和概念设计的桌面应用和命令行工具。写提示词或导入参考图后，可以出概念图、迁移风格、把角色做成四视图、编辑和局部重绘、迁移姿势、锻造像素精灵、设计游戏界面，或放大到 4K/6K，并把任何结果一键送进下一个模式。底层通过 ComfyUI 在本机 GPU 上运行 **Krea 2（Raw/Turbo）**、**MOSS-Image（Base/SFT）** 和 **Z-Image（Base/Turbo）**，按 12 GB 显存调优，图片不上传。内置零 GPU 示例后端，下载权重前就能把每个模式走一遍。
 
 ## Finding your way
 
 The app shows what a job needs first: a picture or a description, then **Generate**. Everything else sits in **Advanced**, closed until you want it.
 
-- **Create** and **Refine** group the seven functions; **LoRA & models** is on the right. Start by writing a sentence, or drop a picture on the function that should use it.
+- **Create** and **Refine** group the eight functions; **LoRA & models** is on the right. Start by writing a sentence, or drop a picture on the function that should use it.
 - **Drag anywhere it lights up**: picture files and pictures from the history go into picture boxes or onto a function, `.safetensors` files go into the LoRA library, and loaded LoRAs can be reordered. Every drag also has a button.
 - **`Ctrl+K`** finds any setting by name, effect or CLI parameter, such as `ref_boost`, and takes you to it. Each setting says what it affects, and can go back to its default.
 - The line above **Generate** says what will run, or what is still missing and where to fix it.
 
-## The eight modes
+## The nine modes
 
 Domain boundaries and vocabulary live in [CONTEXT.md](CONTEXT.md).
 
@@ -52,9 +52,10 @@ Domain boundaries and vocabulary live in [CONTEXT.md](CONTEXT.md).
 3. **Character Sheet (`sheet`)** — one reference → `2000×1200` four-view turnaround (`QuadView_krea2_v1` / `Krea2 Identity Edit V2`) sliced into `portrait`, `front`, `side`, `back`, ready for SG-01 Rift Frame.
 4. **Edit & Inpaint (`edit`)** — single- and dual-image instruction editing (`Krea2 Edit V2` non-commercial or Apache-2.0 `MOSS-Image-Edit`), a brush that saves the area as you paint, and mask inpainting.
 5. **Pose Transfer (`pose`)** — reference pose control (`Z-Image-Turbo-Fun-Controlnet-Union-2.1` or MOSS-Image color/depth control) with an optional Krea 2 stylization pass.
-6. **Pixel Art Forge (`pixel`)** — `Krea 2 + k2-pixel32/64/128` from a description, with border cutout, alpha-weighted downsampling, `<=32`-color palette quantization and hard binary alpha.
-7. **4K / 6K Super-Resolution (`upscale`)** — `4x SR + Tiled VAE + Krea 2 3-step`, Krea 2 dual-pass `bislerp 1.5x`, and `Ultimate SD Upscale`, with MKL ColorMatch and an A/B split slider.
-8. **LoRA & Model Lab (`loras`)** — 7 model groups with `.safetensors` validation, `~/Models/shared` reuse (existing weights are never downloaded again), license badges, offline bundles and an `ai-toolkit` dataset exporter.
+6. **Pixel Art Forge (`pixel`)** — `Krea 2 + k2-pixel32/64/128` from a description, with sampling on the drawn pixel grid (alpha-weighted downsampling when there is none), border cutout, `<=32`-color palette quantization and hard binary alpha.
+7. **Game UI (`ui`)** — from one description, with an optional reference screen: a whole screen at about 4 MP with readable Chinese text, a **kit** of transparent parts (panel, title plate, button, tab, item slot, close button, bar) with nine-slice margins and four button states, or a set of 32/64/128 px **pixel icons**. Screens and kits come in a painted and a pixel look; kits are plain PNG files plus `ui_kit.json`.
+8. **4K / 6K Super-Resolution (`upscale`)** — `4x SR + Tiled VAE + Krea 2 3-step`, Krea 2 dual-pass `bislerp 1.5x`, and `Ultimate SD Upscale`, with MKL ColorMatch and an A/B split slider.
+9. **LoRA & Model Lab (`loras`)** — 7 model groups with `.safetensors` validation, `~/Models/shared` reuse (existing weights are never downloaded again), license badges, offline bundles and an `ai-toolkit` dataset exporter.
 
 ## Quick start
 
@@ -72,6 +73,7 @@ SILENT_CARTOGRAPHER_TEST_BACKEND=fixture npm --prefix desktop start
 python3.12 -m pip install -e .
 silent-cartographer doctor --json
 silent-cartographer --backend fixture pixel --prompt "chibi demon queen" --pixel-grid 64 --max-colors 32 -o out/queen64.png --json
+silent-cartographer --backend fixture ui --make kit --look pixel --prompt "aged bronze frame" --export-dir out/kit --json
 ```
 
 Click **[SG-05]** in the top bar for the unit nameplate. The theme button in the top bar cycles light → dark → **SlassGear Dark**; the default theme is unchanged.

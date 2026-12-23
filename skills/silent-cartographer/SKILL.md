@@ -1,6 +1,6 @@
 ---
 name: silent-cartographer
-description: Generate, restyle, edit, inpaint, pose-transfer, pixelize, and 4K-upscale local AI image assets using The Silent Cartographer (Krea 2 + MOSS-Image + Z-Image). Use when replacing GPT Image or Nano Banana for concept design, style-consistent character lineups, 4-view turnaround sheets, local mask inpainting, 32/64/128 pixel art sprites, 4K/6K renders, or local NSFW artwork.
+description: Generate, restyle, edit, inpaint, pose-transfer, pixelize, and 4K-upscale local AI image assets using The Silent Cartographer (Krea 2 + MOSS-Image + Z-Image). Use when replacing GPT Image or Nano Banana for concept design, style-consistent character lineups, 4-view turnaround sheets, local mask inpainting, 32/64/128 pixel art sprites, game UI (screens, nine-slice kits, pixel icon sets), 4K/6K renders, or local NSFW artwork.
 ---
 
 # The Silent Cartographer — Agent Skill
@@ -9,7 +9,7 @@ Use `silent-cartographer` (or `PYTHONPATH=src python3.12 -m silent_cartographer`
 
 ## Quick Reference
 
-- All 7 modes, 11 pipelines, model combinations, and 12GB VRAM rules: [references/pipelines.md](references/pipelines.md)
+- All modes and pipelines, model combinations, and 12GB VRAM rules: [references/pipelines.md](references/pipelines.md)
 - Full CLI commands, `--lora` format, and JSON schema: [references/cli-schema.md](references/cli-schema.md)
 
 ## Workflow
@@ -41,7 +41,14 @@ silent-cartographer loras list --json
   - Apache-2.0 commercial editing: `edit --pipeline moss_edit --source <img.png>`
   - High-likeness single/dual-image restaging or outfit swap (personal/non-commercial): `edit --pipeline krea2_edit_v2 --source <char.png> --source-b <outfit.png> --ref-boost 4.0 --ref-boost-a 1.0`
   - Mask-based local repaint: `inpaint --source <img.png> --mask <mask.png>`
-- **Game Pixel Art (for pixel-asset-studio)**: use `pixel --pixel-grid 64 --max-colors 32` (runs Krea 2 pixel LoRA + deterministic cutout + alpha-weighted BOX downsample + hard binary alpha + `<=32` color quantization).
+- **Game Pixel Art (for pixel-asset-studio)**: use `pixel --pixel-grid 64 --max-colors 32` (runs Krea 2 pixel LoRA + deterministic cutout + sampling on the drawn pixel grid + hard binary alpha + `<=32` color quantization).
+- **Game UI**: use `ui --make screen|kit|icons`.
+  - Describe style, material and colours in Chinese with `--prompt-zh`. For a screen, also give the layout and put every word to be shown in quotes; a kit never carries text.
+  - `--look painted` for high-resolution UI, `--look pixel` for retro UI (needs the LoRA `civ_3024672_moss_pixelart`; the error says how to install it).
+  - `--source <screen.png>` carries over colours, material and frames of a reference.
+  - `--export-dir` writes the PNG files with `ui_kit.json` (`margins`, `stretch`, `states`). Scale pixel-look files by whole numbers with nearest-neighbour only.
+  - Not happy with one part: `ui --from-kit <artifact id or folder> --parts button` redraws it and keeps the others.
+  - Icons: one `--items` per icon; `--prompt` is the shared style. They run on Krea 2, so its Community License applies; screens and kits run on Apache-2.0 MOSS.
 - **4K / 6K Super-Resolution**: use `upscale --pipeline sr4x_krea2_4k --source <img.png> --target-mp 12` (auto-enables 512/64 Tiled VAE + CPU MKL ColorMatch).
 - **Local NSFW Assets**: pass `--nsfw` (requires opt-in `pack-nsfw-uncensored` group; routes Krea 2 to `qwen3-vl-4b-heretic_fp8_e4m3fn.safetensors` and injects `moss_xvstyle` on MOSS). For NSFW + East-Asian face quality, use `gen --pipeline krea2+zimage --nsfw`.
 
@@ -79,4 +86,4 @@ Inspect `qa` in the generation JSON or run standalone QA:
 ```bash
 silent-cartographer qa outputs/swordswoman.png --mode concept --json
 ```
-Done when `passed: true` (`total_score >= 85.0`). For pixel sprites (`--mode pixel`), verify `semi_transparent_pixels == 0` and `unique_colors <= max_colors`. If QA fails, adjust `--seed`, tighten `--style` / `--lora` strengths (`0.6–0.85`), or refine the region via `inpaint`.
+Done when `passed: true` (`total_score >= 85.0`). For pixel sprites (`--mode pixel`), verify `semi_transparent_pixels == 0` and `unique_colors <= max_colors`. For UI, read `qa.issues` in the generation output: a part that keeps a fixed size is named there, and redoing that part usually helps. If QA fails, adjust `--seed`, tighten `--style` / `--lora` strengths (`0.6–0.85`), or refine the region via `inpaint`.

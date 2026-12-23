@@ -14,7 +14,10 @@
 | `edit` | `moss_edit` | MOSS-SFT + `moss_image_edit_lora` + `TextEncodeMOSSImageEdit` | — | `flux2-vae` | — | Commercial-safe Apache-2.0 instruction editing & mask inpaint |
 | `edit` | `krea2_inpaint` | Krea 2 + `krea2_inpaint_edit_v2_17500` + `ref_boost_mask` | — | `qwen_image_vae` | — | Dedicated freehand mask inpainting |
 | `pose` | `zimage_pose+krea2` | Z-Image + `Z-Image-Turbo-Fun-Controlnet-Union-2.1` | Krea 2 1.5x Style Refine | Pixel (`ae` → `qwen_image_vae`) | MKL ColorMatch (0.60) | Action/skeleton pose transfer + stylization |
-| `pixel` | `krea2_pixel` | Krea 2 + `k2-pixel32/64/128` (MIT) | — | `qwen_image_vae` | Cutout + BOX Downsample + `<=32` Quantize | Game-ready sprites for `pixel-asset-studio` |
+| `pixel` | `krea2_pixel` | Krea 2 + `k2-pixel32/64/128` (MIT) | — | `qwen_image_vae` | Grid sampling (BOX when no grid) + cutout + `<=32` Quantize | Game-ready sprites for `pixel-asset-studio` |
+| `ui` | `ui_screen` | MOSS-Image-SFT 8st DMD at ~3.9 MP (MOSS Edit with a reference; + MOSS Pixel Art LoRA for the pixel look) | — | `flux2-vae` | Pixel look: grid snap, `<=96` colours, true-size copy | Game screens with readable text |
+| `ui` | `ui_kit` | Same models, one drawing per part on a green or magenta backdrop | — | `flux2-vae` | Cutout + mirror + nine-slice + 4 states; pixel look: one `<=48`-colour palette | Engine-ready panels, buttons, tabs, slots |
+| `ui` | `ui_icons` | Krea 2 + `k2-pixel32/64/128`, one drawing per item | — | `qwen_image_vae` | As `krea2_pixel`, collected with `ui_icons.json` | Item and skill icon sets |
 | `upscale` | `sr4x_krea2_4k` | 4x SR + 12MP + Tiled VAE (512/64) + Krea 2 3-step | — | `qwen_image_vae` | MKL ColorMatch (0.65) | True 4K detail preservation on 12GB VRAM |
 | `upscale` | `krea2_dual_15x` | Krea 2 7-step + `bislerp 1.5x` + 10-step (`start=4`) | — | `qwen_image_vae` | MKL ColorMatch (0.50) | 4K → 6K native diffusion upscale |
 | `upscale` | `usdu_4k` | `UltimateSDUpscale` (`denoise=0.12`, `Linear`, tiled) | — | `qwen_image_vae` | MKL ColorMatch (0.70) | Ultra-low-VRAM tiled 4K/6K |
@@ -22,4 +25,5 @@
 ## 12GB VRAM Invariants (RTX 4070 SUPER)
 1. Cross-model stages always issue ComfyUI `POST /free` (`unload_models=true, free_memory=true`) between stages.
 2. Any output `>= 4.0 MP` automatically switches to `VAEEncodeTiled` / `VAEDecodeTiled` (`tile_size=512, overlap=64`).
-3. Never load `krea2_identity_edit_v2` and `krea2_general_edit_v2` together at full strength.
+3. `ui` draws parts and icons one after another with the same models and does not flush between them.
+4. Never load `krea2_identity_edit_v2` and `krea2_general_edit_v2` together at full strength.

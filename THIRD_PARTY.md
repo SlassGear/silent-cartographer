@@ -9,7 +9,8 @@
 | **MOSS-Image 8-Step DMD** | `lodestones/MOSS-Image-SFT-8-steps-dmd` | Apache-2.0 | Speed LoRA (8 steps) |
 | **Z-Image (Base/Turbo)** | `Comfy-Org/Z-Image` (`Tongyi-MAI/Z-Image`) | Apache-2.0 | Commercial-friendly |
 | **Z-Image Fun ControlNet Union 2.1** | `alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1` | Apache-2.0 | OpenPose / Depth / Canny / Tile |
-| **Krea 2 Pixel Art LoRAs** | `e-n-v-y/Krea-2-Pixel-Art` | MIT | 32/64/128 pixel grids |
+| **Krea 2 Pixel Art LoRAs** | `e-n-v-y/Krea-2-Pixel-Art` | MIT | 32/64/128 pixel grids; the Krea 2 Community License still applies to the base model |
+| **MOSS Pixel Art LoRA (Optional)** | `civitai.com/models/3024672` | Civitai, commercial use and redistribution allowed | Pixel look of UI screens and kits; installed from the LoRA page |
 | **Qwen3-VL-4B Heretic (Optional)** | `DreamFast/Qwen3-VL-4b-Heretic-ComfyUI` | Apache-2.0 | Opt-in NSFW/uncensored encoder |
 | **MOSS-Image NSFW LoRA (Optional)** | `axiomofmind/Moss-image-nsfw-uncensored-lora` | Apache-2.0 | Opt-in NSFW composition unlock |
 | **Krea 2 Identity / General Edit V2** | `conradlocke/krea2-identity-edit` | Personal / Non-Commercial | Commercial use requires author license; use `MOSS-Image-Edit` for Apache-2.0 commercial editing |
