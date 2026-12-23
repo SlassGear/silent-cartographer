@@ -3,7 +3,7 @@ import { Dices, Sparkles } from 'lucide-react';
 import { ActionBar } from '@/components/action-bar';
 import type { Translate } from '@/components/advanced-settings';
 import { Button } from '@/components/ui/button';
-import { batchLines, loraFamilies, needsPrompt, pipelineIn, reachableMp, settingsFor, sourceUse, usesSecondSource, valueOf, type Form, type Mode } from './catalog';
+import { batchLines, iconLines, loraFamilies, needsPrompt, pipelineIn, reachableMp, settingsFor, sourceUse, usesSecondSource, valueOf, type Form, type Mode } from './catalog';
 import { PIPELINES, type Lang } from './i18n';
 import type { ArtifactRecord, SelectedLoraEntry, StudioState } from './types';
 
@@ -32,6 +32,7 @@ export function RunBar(props: RunBarProps) {
   const pipeline = pipelineIn(form, mode, state.pipelines);
   const batch = mode === 'concept' && form.batch;
   const lines = batchLines(form);
+  const icons = iconLines(form);
   const settings = settingsFor(mode, pipeline, state.pipelines[mode] ?? []);
   const value = (param: string) => {
     const setting = settings.find(s => s.param === param);
@@ -46,6 +47,10 @@ export function RunBar(props: RunBarProps) {
       const grid = value('pixel_grid');
       parts.push(`${grid}×${grid}`, t('sum.colors', { count: value('max_colors') }));
       if (value('remove_bg')) parts.push(t('sum.transparent'));
+    } else if (mode === 'ui') {
+      if (pipeline === 'ui_icons') return [t('sum.icons', { count: icons.length }), `${value('pixel_grid')}×${value('pixel_grid')}`, t('sum.transparent')].join(' · ');
+      const look = t(`ui_look.${value('ui_look')}`);
+      return (pipeline === 'ui_kit' ? [t('sum.parts', { count: (value('ui_parts') as string[]).length }), look, t('sum.transparent')] : [t('sum.one'), String(value('aspect')), look]).join(' · ');
     } else if (mode === 'upscale') parts.push(value('target_mp') ? t('sum.mp', { value: Math.round(reachableMp(value('target_mp'), source)) }) : t('sum.times', { value: value('scale_by') }));
     else parts.push(batch ? t('sum.batch', { count: lines.length }) : t('sum.one'), String(value('aspect')));
     parts.push(PIPELINES[pipeline]?.name[lang] ?? pipeline);
@@ -64,6 +69,10 @@ export function RunBar(props: RunBarProps) {
         ? { reason: t('blocked.batch'), action: t('blocked.write'), onAction: props.onWrite }
         : pipeline === 'krea2_inpaint' && !masked
           ? { reason: t('blocked.mask'), action: t('blocked.paint'), onAction: props.onPaint }
+          : pipeline === 'ui_icons'
+            ? icons.length === 0
+              ? { reason: t('blocked.icons'), action: t('blocked.write'), onAction: props.onWrite }
+              : null
           : !batch && (needsPrompt(mode) || (use === 'optional' && !source)) && !form.prompts[mode]?.trim() && !form.style
             ? { reason: t('blocked.prompt'), action: t('blocked.write'), onAction: props.onWrite }
             : null;

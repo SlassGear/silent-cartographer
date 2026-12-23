@@ -5,6 +5,7 @@ export type StudioTab =
   | 'edit'
   | 'pose'
   | 'pixel'
+  | 'ui'
   | 'upscale'
   | 'loras';
 
@@ -41,6 +42,26 @@ export interface ArtifactRecord {
   };
   extras: Record<string, any>;
   created_at: number;
+}
+
+export interface KitPart {
+  file: string;
+  states: Record<string, string>;
+  size: [number, number];
+  /** Axes it may be stretched along: 'xy', 'x', 'y' or '' for a fixed size. */
+  stretch: string;
+  margins: { left: number; right: number; top: number; bottom: number };
+  drawn_size: [number, number];
+  warnings: string[];
+}
+
+/** What a UI run made, in `extras.ui`. */
+export interface UiResult {
+  make: 'screen' | 'kit' | 'icons';
+  look: 'painted' | 'pixel';
+  /** Where the files lie that belong together; a painted screen is one picture and has none. */
+  folder?: string;
+  manifest?: { parts?: Record<string, KitPart>; icons?: Array<{ item: string; file: string }> };
 }
 
 export interface LoraRecord {

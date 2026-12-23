@@ -39,7 +39,7 @@ export function History({ t, artifacts, selectedId, onSelect, onDragChange }: Hi
           className="history-card"
         >
           <img
-            src={assetUrl(art.extras?.pixel?.preview_path || art.image_path)}
+            src={assetUrl(art.extras?.pixel?.preview_path || art.extras?.ui?.true_size_path || art.image_path)}
             alt=""
             draggable={false}
             className={art.mode === 'pixel' ? 'checker-bg pixelated' : 'checker-bg'}

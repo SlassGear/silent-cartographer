@@ -4,7 +4,7 @@ import { AdvancedSettings, SettingRow, controlId, type AdvancedItem, type Settin
 import { NumberField } from '@/components/number-field';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { loraFamilies, pipelineIn, settingsFor, sourceUse, usesSecondSource, valueOf, type Form, type Mode, type Setting } from './catalog';
+import { KIT_PARTS, loraFamilies, pipelineIn, settingsFor, sourceUse, usesSecondSource, valueOf, type Form, type Mode, type Setting } from './catalog';
 import { Choice, Slider } from './controls';
 import { artifactName } from './history';
 import { PIPELINES, type Lang } from './i18n';
@@ -72,6 +72,40 @@ export function RecipePanel(props: RecipePanelProps) {
             ))}
           </div>
         );
+      case 'ui_look':
+        return (
+          <div className="flex gap-1.5" role="group" aria-label={t(setting.labelKey)}>
+            {['painted', 'pixel'].map(look => (
+              <Button key={look} id={look === value ? id : undefined} size="sm" variant={value === look ? 'secondary' : 'outline'} aria-pressed={value === look} className="flex-1" onClick={() => change(look)} data-testid={`ui-look-${look}`}>
+                {t(`ui_look.${look}`)}
+              </Button>
+            ))}
+          </div>
+        );
+      case 'ui_items':
+        return <Textarea id={id} rows={5} value={value} onChange={e => change(e.target.value)} placeholder={t('set.ui_items.placeholder')} data-testid="ui-items-input" />;
+      case 'ui_parts': {
+        const parts = value as string[];
+        return (
+          <div className="grid grid-cols-2 gap-1" role="group" aria-label={t(setting.labelKey)}>
+            {KIT_PARTS.map((part, index) => (
+              <label key={part} className="flex items-center gap-1.5 text-xs min-w-0">
+                <input
+                  id={index === 0 ? id : undefined}
+                  type="checkbox"
+                  checked={parts.includes(part)}
+                  // A kit has at least one part, so the last one cannot be taken out.
+                  disabled={parts.length === 1 && parts[0] === part}
+                  onChange={e => change(KIT_PARTS.filter(p => (p === part ? e.target.checked : parts.includes(p))))}
+                  className="accent-primary"
+                  data-testid={`ui-part-${part}`}
+                />
+                {t(`part.${part}`)}
+              </label>
+            ))}
+          </div>
+        );
+      }
       case 'fast_8step':
       case 'remove_bg':
       case 'nsfw':
@@ -121,7 +155,8 @@ export function RecipePanel(props: RecipePanelProps) {
       {control(setting)}
     </SettingRow>
   );
-  const common = settings.filter(s => !s.group && s.param !== 'pipeline');
+  const items = settings.find(s => s.param === 'ui_items');
+  const common = settings.filter(s => !s.group && s.param !== 'pipeline' && s !== items);
   const advanced: AdvancedItem[] = settings.filter(s => s.group).map(s => ({ spec: s, value: valueOf(form, s), row: row(s) }));
 
   const slot = (role: 'source' | 'source_b', label: string, hint: string | undefined, picture: { path: string; caption: string } | null) => (
@@ -141,6 +176,8 @@ export function RecipePanel(props: RecipePanelProps) {
     />
   );
   const use = sourceUse(mode, pipeline);
+  const pickMethod = (next: string) => set(settings.find(s => s.param === 'pipeline')!, next);
+  const promptText = (prefix: string) => t(`${prefix}.${items ? 'ui.icons' : mode}`);
 
   return (
     <div className="recipe-panel" data-testid="recipe-panel">
@@ -149,15 +186,19 @@ export function RecipePanel(props: RecipePanelProps) {
         <p className="setting-hint">{t(`mode.${mode}.about`)}</p>
       </div>
 
+      {mode === 'ui' && <MethodOptions t={t} lang={lang} mode={mode} pipelines={pipelines} pipeline={pipeline} onPick={pickMethod} label={t('ui.make')} product />}
+
       {use !== 'none' &&
-        slot('source', t(`source.${mode}`), use === 'optional' && !source ? t('source.optional') : undefined, source && { path: source.image_path, caption: artifactName(t, source) })}
+        slot('source', t(`source.${mode}`), use === 'optional' && !source ? t(mode === 'ui' ? 'source.ui.hint' : 'source.optional') : undefined, source && { path: source.image_path, caption: artifactName(t, source) })}
       {usesSecondSource(mode, pipeline) &&
         slot('source_b', t('source.second'), form.sourceB ? undefined : t('source.second.hint'), form.sourceB && { path: form.sourceB.path, caption: form.sourceB.path.split(/[\\/]/).pop()!.replace(/^source_b_[0-9a-f]{6}_/, '') })}
+
+      {items && row(items)}
 
       <div className="grid gap-1.5 min-w-0">
         <div className="flex items-center justify-between gap-2">
           <label htmlFor={PROMPT_ID} className="text-sm font-medium">
-            {t(`prompt.${mode}`)}
+            {promptText('prompt')}
           </label>
           {mode === 'concept' && (
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground shrink-0">
@@ -171,10 +212,10 @@ export function RecipePanel(props: RecipePanelProps) {
         ) : (
           <Textarea
             id={PROMPT_ID}
-            rows={4}
+            rows={items ? 2 : 4}
             value={form.prompts[mode] ?? ''}
             onChange={e => onEdit(f => ({ ...f, prompts: { ...f.prompts, [mode]: e.target.value } }))}
-            placeholder={t(`prompt.placeholder.${mode}`)}
+            placeholder={promptText('prompt.placeholder')}
             data-testid="prompt-input"
           />
         )}
@@ -204,7 +245,7 @@ export function RecipePanel(props: RecipePanelProps) {
       </div>
 
       {common.map(row)}
-      {pipelines.length > 1 && <MethodPicker key={mode} t={t} lang={lang} mode={mode} pipelines={pipelines} pipeline={pipeline} onPick={next => set(settings.find(s => s.param === 'pipeline')!, next)} />}
+      {pipelines.length > 1 && mode !== 'ui' && <MethodPicker key={mode} t={t} lang={lang} mode={mode} pipelines={pipelines} pipeline={pipeline} onPick={pickMethod} />}
 
       <AdvancedSettings
         items={advanced}
@@ -231,12 +272,6 @@ interface MethodPickerProps {
 function MethodPicker({ t, lang, mode, pipelines, pipeline, onPick }: MethodPickerProps) {
   const [open, setOpen] = useState(false);
   const chosen = PIPELINES[pipeline];
-  const license = (name: string) =>
-    PIPELINES[name]?.license && (
-      <span className="license" data-license={PIPELINES[name].license}>
-        {t(`license.${PIPELINES[name].license}`)}
-      </span>
-    );
   return (
     <div className="setting-row" data-setting-id={`${mode}.pipeline`} data-testid="method">
       <div className="flex items-center gap-2 min-w-0">
@@ -248,25 +283,39 @@ function MethodPicker({ t, lang, mode, pipelines, pipeline, onPick }: MethodPick
           {t(open ? 'method.done' : 'method.change')}
         </Button>
       </div>
-      {!open && license(pipeline)}
-      {open && (
-        <div className="grid gap-1" role="radiogroup" aria-label={t('set.pipeline')}>
-          {pipelines.map((name, index) => (
-            <label key={name} className="method-option">
-              <input type="radio" name={`method-${mode}`} checked={name === pipeline} onChange={() => onPick(name)} className="accent-primary" data-testid={`method-${name}`} />
-              <span className="grid gap-0.5 min-w-0">
-                <span className="text-xs font-medium">
-                  {PIPELINES[name]?.name[lang] ?? name}
-                  {index === 0 && <span className="recommended">{t('method.recommended')}</span>}
-                </span>
-                <span className="setting-hint">{PIPELINES[name]?.about[lang]}</span>
-                <code className="setting-raw">{name}</code>
-                {license(name)}
-              </span>
-            </label>
-          ))}
-        </div>
-      )}
+      {!open && <License t={t} name={pipeline} />}
+      {open && <MethodOptions t={t} lang={lang} mode={mode} pipelines={pipelines} pipeline={pipeline} onPick={onPick} label={t('set.pipeline')} />}
+    </div>
+  );
+}
+
+function License({ t, name }: { t: Translate; name: string }) {
+  const license = PIPELINES[name]?.license;
+  return license ? (
+    <span className="license" data-license={license}>
+      {t(`license.${license}`)}
+    </span>
+  ) : null;
+}
+
+/** `product`: the options make different things, so none is recommended and the finder leads straight here. */
+function MethodOptions({ t, lang, mode, pipelines, pipeline, onPick, label, product }: MethodPickerProps & { label: string; product?: boolean }) {
+  return (
+    <div className="grid gap-1" role="radiogroup" aria-label={label} data-setting-id={product ? `${mode}.pipeline` : undefined}>
+      {pipelines.map((name, index) => (
+        <label key={name} className="method-option">
+          <input id={product && name === pipeline ? controlId(`${mode}.pipeline`) : undefined} type="radio" name={`method-${mode}`} checked={name === pipeline} onChange={() => onPick(name)} className="accent-primary" data-testid={`method-${name}`} />
+          <span className="grid gap-0.5 min-w-0">
+            <span className="text-xs font-medium">
+              {PIPELINES[name]?.name[lang] ?? name}
+              {index === 0 && !product && <span className="recommended">{t('method.recommended')}</span>}
+            </span>
+            <span className="setting-hint">{PIPELINES[name]?.about[lang]}</span>
+            {!product && <code className="setting-raw">{name}</code>}
+            <License t={t} name={name} />
+          </span>
+        </label>
+      ))}
     </div>
   );
 }

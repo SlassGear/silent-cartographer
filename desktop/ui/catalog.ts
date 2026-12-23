@@ -5,7 +5,7 @@ export type Mode = Exclude<StudioTab, 'loras'>;
 
 export const MODE_GROUPS: Array<{ id: 'create' | 'refine'; modes: Mode[] }> = [
   // Pixel art draws from the description alone (the backend never reads a picture for it), so it is a way to create.
-  { id: 'create', modes: ['concept', 'style', 'sheet', 'pose', 'pixel'] },
+  { id: 'create', modes: ['concept', 'style', 'sheet', 'pose', 'pixel', 'ui'] },
   { id: 'refine', modes: ['edit', 'upscale'] },
 ];
 export const MODES: Mode[] = MODE_GROUPS.flatMap(group => group.modes);
@@ -14,15 +14,20 @@ export const isMode = (value: string): value is Mode => (MODES as string[]).incl
 /** 'required': cannot run without a picture. 'optional': uses one when given. */
 export function sourceUse(mode: Mode, pipeline: string): 'required' | 'optional' | 'none' {
   if (mode === 'concept' || mode === 'pixel' || (mode === 'style' && pipeline !== 'krea2_style_ref')) return 'none';
+  if (mode === 'ui') return pipeline === 'ui_icons' ? 'none' : 'optional';
   return pipeline === 'krea2_dual_15x' ? 'optional' : 'required';
 }
 /** Modes where a picture dropped on the tab becomes the picture to work on. */
-export const TAKES_IMAGE: Mode[] = ['style', 'sheet', 'pose', 'edit', 'upscale'];
+export const TAKES_IMAGE: Mode[] = ['style', 'sheet', 'pose', 'ui', 'edit', 'upscale'];
 export const usesSecondSource = (mode: Mode, pipeline: string) => mode === 'edit' && pipeline !== 'krea2_inpaint';
 export const usesChineseTrack = (pipeline: string) => /moss|zimage/.test(pipeline);
-export const usesEnglishTrack = (pipeline: string) => !['moss', 'zimage', 'moss_edit', 'moss_depth', 'zimage_pose'].includes(pipeline);
+export const usesEnglishTrack = (pipeline: string) => !['moss', 'zimage', 'moss_edit', 'moss_depth', 'zimage_pose', 'ui_screen', 'ui_kit'].includes(pipeline);
 /** The backend writes a fixed instruction for sheets, and an upscale can follow the picture alone. */
 export const needsPrompt = (mode: Mode) => mode !== 'sheet' && mode !== 'upscale';
+
+export const KIT_PARTS = ['panel', 'title', 'button', 'tab', 'slot', 'close', 'bar'];
+/** One icon per line; the other UI products are described in one text. */
+export const iconLines = (form: Form) => textLines(String(form.values['ui.ui_items'] ?? ''));
 
 const FAMILIES = ['krea2', 'moss', 'zimage'];
 /** A file whose keys were not recognised is tried as Krea 2, as the A/B test does. */
@@ -32,6 +37,7 @@ export const familyOf = (lora: { family?: string }) => (FAMILIES.includes(lora.f
 export function loraFamilies(mode: Mode, pipeline: string): string[] {
   if (pipeline === 'moss_edit') return [];
   if (pipeline === 'moss_depth') return ['moss'];
+  if (mode === 'ui') return [pipeline === 'ui_icons' ? 'krea2' : 'moss'];
   if (mode === 'concept' || mode === 'pose') return ['krea2', 'moss', 'zimage'].filter(family => pipeline.includes(family));
   return ['krea2'];
 }
@@ -60,6 +66,10 @@ const DEFS: SettingDef[] = [
   { scope: 'edit', param: 'fast_8step', perPipeline: { moss_edit: false }, impacts: ['speed', 'quality'], keywords: 'steps dmd 加速 步数 快' },
   { scope: 'pixel', param: 'pixel_grid', value: 64, impacts: ['size'], keywords: 'sprite resolution 分辨率 网格 格数' },
   { scope: 'pixel', param: 'remove_bg', value: true, impacts: ['edges'], keywords: 'transparent alpha cutout 透明 抠图 去背景' },
+  { scope: 'ui', param: 'ui_items', value: '', appliesTo: (_mode, pipeline) => pipeline === 'ui_icons', impacts: ['text'], keywords: 'icon item list 图标 物品 清单 道具' },
+  { scope: 'ui', param: 'ui_look', value: 'painted', appliesTo: (_mode, pipeline) => pipeline !== 'ui_icons', impacts: ['style'], keywords: 'pixel painted retro 像素 手绘 复古 画风' },
+  { scope: 'ui', param: 'aspect', perPipeline: { ui_screen: '3:2' }, impacts: ['framing'], keywords: 'ratio size 比例 尺寸 横版 竖版' },
+  { scope: 'ui', param: 'pixel_grid', perPipeline: { ui_icons: 64 }, impacts: ['size'], keywords: 'sprite resolution 分辨率 网格 格数' },
   { scope: 'upscale', param: 'scale_by', perPipeline: { krea2_dual_15x: 1.5, usdu_4k: 2 }, impacts: ['size', 'speed'], keywords: 'resolution 4k 6k 分辨率 倍数' },
   { scope: 'upscale', param: 'target_mp', perPipeline: { sr4x_krea2_4k: 12 }, impacts: ['size', 'speed'], keywords: 'megapixels resolution 4k 6k 分辨率 像素' },
 
@@ -71,6 +81,8 @@ const DEFS: SettingDef[] = [
   { scope: 'sheet', param: 'grounding_px', group: 'reference', value: 0, impacts: ['likeness', 'framing'], keywords: 'reference background 参考 背景' },
   { scope: 'pose', param: 'control_strength', group: 'control', perPipeline: { zimage_pose: 0.75, 'zimage_pose+krea2': 0.75, moss_depth: 0.85 }, impacts: ['framing'], keywords: 'controlnet pose depth 动作 骨架 深度 控制' },
   { scope: 'pixel', param: 'max_colors', group: 'palette', value: 32, impacts: ['color'], keywords: 'palette quantize 调色板 颜色 色数' },
+  { scope: 'ui', param: 'ui_parts', group: 'parts', perPipeline: { ui_kit: KIT_PARTS }, impacts: ['speed'], keywords: 'panel button tab slot frame 面板 按钮 页签 物品格 部件 切件 边框' },
+  { scope: 'ui', param: 'max_colors', group: 'palette', perPipeline: { ui_icons: 32 }, impacts: ['color'], keywords: 'palette quantize 调色板 颜色 色数' },
   { scope: 'concept', param: 'scale_by', group: 'size', perPipeline: { 'moss+krea2': 2 }, impacts: ['size', 'speed'], keywords: 'resolution upscale 分辨率 放大 倍数' },
   { scope: 'concept', param: 'target_mp', group: 'size', perPipeline: { 'zimage+krea2': 12 }, impacts: ['size', 'speed'], keywords: 'megapixels resolution 4k 分辨率 像素' },
   { scope: 'style', param: 'scale_by', group: 'size', perPipeline: { 'moss+krea2': 1.5 }, impacts: ['size', 'speed'], keywords: 'resolution upscale 分辨率 放大 倍数' },
@@ -162,7 +174,8 @@ export const pipelineIn = (form: Form, mode: Mode, pipelines: Record<string, str
 
 export const valueOf = <T = unknown>(form: Form, setting: Setting): T => (setting.key in form.values ? form.values[setting.key] : setting.defaultValue) as T;
 
-export const batchLines = (form: Form) => form.batchText.split('\n').map(line => line.trim()).filter(Boolean);
+const textLines = (text: string) => text.split('\n').map(line => line.trim()).filter(Boolean);
+export const batchLines = (form: Form) => textLines(form.batchText);
 
 /** Only what this mode and pipeline use goes into the recipe; the backend's defaults cover the rest. */
 export function buildRecipe(form: Form, mode: Mode, pipelines: Record<string, string[]>, source: ArtifactRecord | null): Record<string, unknown> {
