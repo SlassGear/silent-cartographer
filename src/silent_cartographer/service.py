@@ -16,7 +16,7 @@ from PIL import Image, ImageOps
 from . import __version__
 from .data_move import default_data_dir
 from .comfy_runtime import ComfyUIClient, prepare_runtime, write_extra_model_paths
-from .fixture import render_fixture_image
+from .fixture import render_fixture_image, render_ui_stage
 from .graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
 from .lora_lab import (
     DEFAULT_REGISTRY_URL,
@@ -35,6 +35,7 @@ from .postprocess import compile_pixel_art, mkl_color_match, slice_character_she
 from .prompts import StyleCatalog
 from .qa import evaluate_artifact
 from .store import StudioStore
+from .ui_kit import ICONS_MANIFEST, MANIFEST, PIXEL_LORA, check_kit, cut_part, snap_screen, write_icons, write_kit
 
 SAMPLES: dict[str, dict[str, Any]] = {
     "concept-dual": {
@@ -76,6 +77,19 @@ SAMPLES: dict[str, dict[str, Any]] = {
             "remove_bg": True,
             "preview_scale": 4,
             "seed": 202603,
+        },
+    },
+    "ui-kit": {
+        "name": "Bronze Inventory UI Kit",
+        "mode": "ui",
+        "recipe": {
+            "mode": "ui",
+            "pipeline": "ui_kit",
+            "ui_look": "painted",
+            "prompt": "dark fantasy game interface, aged bronze frame, deep navy faces",
+            "prompt_zh": "暗黑幻想风格游戏界面，做旧青铜边框，深蓝色底面",
+            "source_image": "",
+            "seed": 202605,
         },
     },
 }
@@ -262,6 +276,9 @@ class StudioService:
         if not proj:
             raise KeyError(f"Project not found: {project_id}")
 
+        if recipe.get("mode") == "ui":
+            recipe = self._prepare_ui(recipe, demo=force_fixture or self._effective_backend() == "fixture")
+
         # Resolve chained source artifact automatically if source_image wasn't explicitly set
         eff_recipe = dict(recipe)
         # An empty string means "deliberately none", so the active source stays out of runs that do not use it.
@@ -302,7 +319,11 @@ class StudioService:
         extras: dict[str, Any] = {"backend": backend, "run_dir": str(run_dir)}
         t_start = time.monotonic()
 
-        if backend == "comfyui":
+        ui_report: dict[str, Any] | None = None
+        if compiled["mode"] == "ui":
+            raw_out, extras["ui"], ui_report = self._run_ui(compiled, eff_recipe, run_dir, backend)
+            stage0_ref = None
+        elif backend == "comfyui":
             exec_res = self.client.execute_compiled(
                 compiled,
                 run_dir,
@@ -377,6 +398,7 @@ class StudioService:
             mode=compiled["mode"],
             reference_path=stage0_ref,
             max_colors=int(pp["pixel"]["max_colors"]) if pp.get("pixel") else 32,
+            ui_report=ui_report,
         )
 
         art = self.store.record_artifact(
@@ -393,9 +415,102 @@ class StudioService:
             qa=qa,
             extras=extras,
         )
-        if remember:
+        # Redoing one part of a kit is a correction, not the work to come back to.
+        if remember and not eff_recipe.get("ui_from"):
             self.store.update_project(project_id, active_mode=compiled["mode"], config={"last_recipe": eff_recipe})
         return art
+
+    def _prepare_ui(self, recipe: dict[str, Any], *, demo: bool) -> dict[str, Any]:
+        """Fills in what a UI run takes from its kit and from this computer."""
+        r = dict(recipe)
+        if r.get("ui_from"):
+            art = self.store.get_artifact(str(r["ui_from"]))
+            folder = Path(art["extras"].get("ui", {}).get("folder", "")) if art else Path(str(r["ui_from"])).expanduser().resolve()
+            if not (folder / MANIFEST).is_file():
+                raise ValueError(f"Not a UI kit: {r['ui_from']}")
+            kit = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
+            r["ui_from"] = str(folder)
+            r["ui_look"] = r.get("ui_look") or kit["look"]
+            # A redone part has to match the others, so it is described as they were unless told otherwise.
+            if not (r.get("prompt") or r.get("prompt_zh")):
+                before = art["recipe"] if art else {"prompt": kit.get("description", "")}
+                r.update({k: before[k] for k in ("prompt", "prompt_zh", "style_id", "source_image", "loras") if before.get(k) and not r.get(k)})
+            r["source_image"] = r.get("source_image") or ""
+        if r.get("pipeline") == "ui_icons":
+            r["source_image"] = ""
+        elif r.get("ui_look") == "pixel" and not demo:
+            found = self.models.find_lora(PIXEL_LORA)
+            if not found:
+                raise ValueError(
+                    "The pixel look needs the LoRA 'MOSS Pixel Art' (civ_3024672_moss_pixelart). "
+                    "Install it from the LoRA page, or with: silent-cartographer loras install-registry civ_3024672_moss_pixelart"
+                )
+            r["ui_pixel_lora"] = found
+        return r
+
+    def _run_ui(self, compiled: dict[str, Any], recipe: dict[str, Any], run_dir: Path, backend: str) -> tuple[Path, dict[str, Any], dict[str, Any]]:
+        """Draws each screen, part or icon on its own and turns the drawings into files a game can load.
+
+        Returns the picture to show, what was made, and what the checks found.
+        """
+        cfg = compiled["postprocess"]["ui"]
+        make, look = cfg["make"], cfg["look"]
+
+        def draw(plan: dict[str, Any], stage: dict[str, Any], folder: str = "drawings") -> Path:
+            if backend != "comfyui":
+                return render_ui_stage(plan, stage, run_dir / folder / f"{stage['name']}.png")
+            # One stage at a time: the models stay loaded, and a part can be cut before the next one is drawn.
+            done = self.client.execute_compiled({**plan, "stages": [stage]}, run_dir / folder)
+            return Path(done["final_image"])
+
+        if make == "screen":
+            path = draw(compiled, compiled["stages"][0])
+            info: dict[str, Any] = {"make": make, "look": look}
+            if look != "pixel":
+                return path, info, {}
+            snapped = snap_screen(path, run_dir / "ui_screen")
+            if not snapped["locked"]:
+                return path, info, {"issues": ["The screen was not drawn on one pixel grid, so it is kept as it is"], "lock": snapped["lock"]}
+            info.update({"folder": str(run_dir / "ui_screen"), "true_size": snapped["true_size"], "true_size_path": snapped["true_size_path"]})
+            return Path(snapped["path"]), info, {"lock": snapped["lock"], "unique_colors": snapped["color_count"]}
+
+        if make == "icons":
+            sprites, warnings = [], []
+            for stage in compiled["stages"]:
+                sprite = compile_pixel_art(draw(compiled, stage), run_dir / "sprites" / stage["name"], target_size=cfg["grid"], max_colors=cfg["max_colors"])
+                if not sprite["grid_aligned"]:
+                    warnings.append(f"{stage['item']}: not drawn on one pixel grid, so edges may be uneven")
+                if not sprite["color_count"]:
+                    warnings.append(f"{stage['item']}: nothing was left after removing the backdrop")
+                sprites.append((stage["item"], Path(sprite["sprite_path"])))
+            folder = run_dir / "ui_icons"
+            manifest = write_icons(sprites, folder, grid=cfg["grid"])
+            return folder / manifest["overview"], {"make": make, "look": look, "folder": str(folder), "manifest": manifest}, {"warnings": warnings, "icons": len(sprites)}
+
+        cuts: dict[str, dict[str, Any]] = {}
+        for stage in compiled["stages"]:
+            part_id = stage["part"]
+            cut, error = self._try_cut(draw(compiled, stage), part_id, look)
+            if cut is None or cut["fixed_axes"]:
+                # Mostly a matter of luck: another seed usually gives plain edges.
+                again = compile_recipe({**recipe, "ui_parts": [part_id], "seed": compiled["seed"] + 100}, catalog=self.styles)
+                second, error = self._try_cut(draw(again, again["stages"][0], "drawings_retry"), part_id, look)
+                if second and (cut is None or len(second["fixed_axes"]) < len(cut["fixed_axes"])):
+                    cut = second
+            if cut is None:
+                raise RuntimeError(f"The {part_id} could not be cut out after two drawings: {error}")
+            cuts[part_id] = cut
+        folder = run_dir / "ui_kit"
+        manifest = write_kit(cuts, folder, look=look, base_dir=recipe.get("ui_from") or None, description=(recipe.get("prompt_zh") or recipe.get("prompt") or "").strip())
+        info = {"make": make, "look": look, "folder": str(folder), "manifest": manifest, "drawn": list(cuts)}
+        return folder / manifest["overview"], info, check_kit(folder)
+
+    @staticmethod
+    def _try_cut(drawing: Path, part_id: str, look: str) -> tuple[dict[str, Any] | None, str]:
+        try:
+            return cut_part(drawing, part_id, look), ""
+        except ValueError as exc:
+            return None, str(exc)
 
     def run_batch(
         self,
@@ -454,6 +569,24 @@ class StudioService:
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(art["image_path"], dst)
         return {"artifact_id": artifact_id, "exported_to": str(dst)}
+
+    def export_folder(self, artifact_id: str, dest_dir: Path | str, *, subfolder: bool = False) -> dict[str, Any]:
+        """Copies a kit, an icon set or a pixel screen with all its files."""
+        art = self.store.get_artifact(artifact_id)
+        if not art:
+            raise KeyError(f"Artifact not found: {artifact_id}")
+        source = art["extras"].get("ui", {}).get("folder")
+        if not source or not Path(source).is_dir():
+            raise ValueError("This picture has no folder of files to export")
+        dst = Path(dest_dir).expanduser().resolve()
+        if subfolder:
+            dst = dst / f"{Path(source).name}_{artifact_id[-6:]}"
+        names = {p.name for p in Path(source).iterdir()}
+        ours = any((dst / m).is_file() for m in (MANIFEST, ICONS_MANIFEST))
+        if not ours and dst.is_dir() and any(p.name in names for p in dst.iterdir()):
+            raise ValueError(f"The folder already has files with the same names: {dst}")
+        shutil.copytree(source, dst, dirs_exist_ok=True)
+        return {"artifact_id": artifact_id, "exported_to": str(dst), "files": sorted(names)}
 
     def set_comfy_mode(self, mode: str) -> dict[str, Any]:
         if mode not in ("studio", "native"):

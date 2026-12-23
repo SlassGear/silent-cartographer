@@ -210,6 +210,17 @@ class ModelStore:
                 return alt, f"reused:{base}"
         return None, "missing"
 
+    def find_lora(self, filename: str) -> str | None:
+        """The name ComfyUI knows a LoRA by, in whichever shared folder or subfolder it lies."""
+        for base in self.search_dirs():
+            root = base / "loras"
+            if (root / filename).is_file():
+                return filename
+            found = next(iter(sorted(root.rglob(filename))), None) if root.is_dir() else None
+            if found:
+                return found.relative_to(root).as_posix()
+        return None
+
     def inspect(self) -> dict[str, Any]:
         groups_meta = self.lock["groups"]
         group_status: dict[str, dict[str, Any]] = {}

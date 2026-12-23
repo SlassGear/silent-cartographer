@@ -17,6 +17,7 @@ def evaluate_artifact(
     expected_height: int | None = None,
     reference_path: Path | str | None = None,
     max_colors: int = 32,
+    ui_report: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     path = Path(image_path)
     if not path.exists():
@@ -72,6 +73,12 @@ def evaluate_artifact(
         if unique_colors == 0:
             struct_score = 0.0
             issues.append("Sprite has zero opaque foreground pixels")
+    elif mode == "ui":
+        report = ui_report or {}
+        extra_metrics.update({k: v for k, v in report.items() if k not in ("issues", "warnings")})
+        # A piece that cannot be used as it is weighs more than one that only keeps a fixed size.
+        struct_score -= min(25.0, 16.0 * len(report.get("issues", [])) + 5.0 * len(report.get("warnings", [])))
+        issues.extend([*report.get("issues", []), *report.get("warnings", [])])
     elif mode == "sheet":
         ratio = w / max(1, h)
         extra_metrics["aspect_ratio"] = round(ratio, 3)

@@ -9,6 +9,8 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
+from .ui_kit import GRID_LOCKED, cut_flat, grid_lock, quantize, sample_grid, to_palette
+
 
 def mkl_color_match(target: Image.Image, reference: Image.Image, strength: float = 0.65) -> Image.Image:
     """Monge-Kantorovich Linear (MKL) color transfer matching ComfyUI ColorMatchV2 deterministically on CPU."""
@@ -85,6 +87,21 @@ def remove_solid_border_background(img: Image.Image, tolerance: float = 28.0) ->
     return Image.fromarray(out, mode="RGBA")
 
 
+def _drawn_pixels(rgb: np.ndarray, target_size: int) -> np.ndarray | None:
+    """The picture's own pixels, one value each, when it was drawn on a `target_size` grid; None when it was not."""
+    height, width = rgb.shape[:2]
+    cell = width // target_size
+    if height != width or width % target_size or cell < 4:
+        return None
+    lock, phase_y, phase_x = grid_lock(rgb, cell)
+    if lock < GRID_LOCKED:
+        return None
+    small = sample_grid(rgb, cell, phase_y, phase_x)
+    # A shifted grid leaves a partial pixel along two sides; it belongs to the backdrop next to it.
+    grow = [(0, target_size - n) if phase < cell / 2 else (target_size - n, 0) for n, phase in zip(small.shape[:2], (phase_y, phase_x))]
+    return np.pad(small, [*grow, (0, 0)], mode="edge")
+
+
 def compile_pixel_art(
     input_path: Path | str,
     output_dir: Path | str,
@@ -101,12 +118,16 @@ def compile_pixel_art(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     img = Image.open(src_path).convert("RGBA")
-    if remove_bg:
-        img = remove_solid_border_background(img)
-
-    # Alpha-weighted BOX downsample (RGBa premultiplied) for clean edge preservation
-    premult = img.convert("RGBa").resize((target_size, target_size), resample=Image.Resampling.BOX).convert("RGBA")
-    arr = np.asarray(premult, dtype=np.uint8).copy()
+    drawn = _drawn_pixels(np.asarray(img.convert("RGB")), target_size)
+    if drawn is not None:
+        opaque = cut_flat(drawn) if remove_bg else np.ones(drawn.shape[:2], dtype=bool)
+        arr = np.dstack([drawn, np.where(opaque, 255, 0).astype(np.uint8)])
+    else:
+        if remove_bg:
+            img = remove_solid_border_background(img)
+        # Alpha-weighted BOX downsample (RGBa premultiplied) for clean edge preservation
+        premult = img.convert("RGBa").resize((target_size, target_size), resample=Image.Resampling.BOX).convert("RGBA")
+        arr = np.asarray(premult, dtype=np.uint8).copy()
 
     # Hard binary alpha (0 or 255) — no muddy semi-transparent fringe
     alpha_mask = arr[:, :, 3] >= 128
@@ -128,10 +149,8 @@ def compile_pixel_art(
             uniq = np.unique(nearest, axis=0)
             palette_hex = [f"#{r:02x}{g:02x}{b:02x}" for r, g, b in uniq]
         else:
-            rgb_img = Image.fromarray(arr[:, :, :3], mode="RGB")
-            q_img = rgb_img.quantize(colors=max(2, min(256, max_colors)), method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGB")
-            q_arr = np.asarray(q_img, dtype=np.uint8)
-            arr[alpha_mask, :3] = q_arr[alpha_mask]
+            fg = arr[alpha_mask, :3]
+            arr[alpha_mask, :3] = to_palette(fg, quantize(fg, max(2, min(256, max_colors))))
             arr[~alpha_mask, :3] = 0
             uniq = np.unique(arr[alpha_mask, :3], axis=0)
             palette_hex = [f"#{r:02x}{g:02x}{b:02x}" for r, g, b in uniq]
@@ -153,6 +172,7 @@ def compile_pixel_art(
         "color_count": len(palette_hex),
         "max_colors": max_colors,
         "hard_binary_alpha": True,
+        "grid_aligned": drawn is not None,
         "palette": palette_hex,
         "sprite_path": str(sprite_path),
         "preview_path": str(preview_path),
