@@ -23,6 +23,7 @@ const ALLOWED_OPS = new Set([
   'pipeline.chain',
   'pipeline.clearSource',
   'artifact.export',
+  'artifact.exportFolder',
   'models.inspect',
   'models.select',
   'models.downloadGroup',

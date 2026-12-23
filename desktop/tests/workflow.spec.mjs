@@ -477,6 +477,77 @@ test('small things that used to go wrong without a word', async () => {
   await expect(byId('generate-btn')).toBeEnabled();
 });
 
+test('game UI: a kit is stretched, corrected in one part and exported; icons and a screen follow', async () => {
+  await byId('start-ui').click();
+  await byId('method-ui_kit').check();
+  await expect(byId('source-slot')).toBeVisible();
+  await byId('prompt-input').fill('Aged bronze frame, navy faces');
+  await generate(1);
+  await byId('view-kit').click();
+  await expect(byId('kit-view').locator('figure')).toHaveCount(7);
+
+  // Stretching moves the size of the button, never the width of its corners; the close button stays as it is.
+  const look = part =>
+    byId(`kit-part-${part}`).locator('[role=img]').evaluate(el => ({ width: el.offsetWidth, corners: el.style.borderImageWidth, src: el.style.borderImageSource }));
+  const [button, close] = [await look('button'), await look('close')];
+  await page.locator('#kit-wide').fill('2');
+  await byId('kit-state-hover').click();
+  const wider = await look('button');
+  expect(wider.width).toBeGreaterThan(button.width * 1.8);
+  expect(wider.corners).toBe(button.corners);
+  expect(wider.src).toContain('button_hover.png');
+  expect((await look('close')).width).toBe(close.width);
+  await snap('ui-kit');
+
+  const first = (await state()).artifacts[0].extras.ui;
+  await byId('kit-redo-tab').click();
+  await expect(cards()).toHaveCount(2, { timeout: 20000 });
+  await expect(byId('run-progress')).toHaveCount(0);
+  await expect(byId('kit-view')).toBeVisible();
+  const second = (await state()).artifacts[0];
+  expect(second.extras.ui.drawn).toEqual(['tab']);
+  const read = (ui, name) => readFileSync(path.join(ui.folder, name));
+  expect(read(second.extras.ui, 'panel.png').equals(read(first, 'panel.png'))).toBe(true);
+
+  const target = path.join(folder, 'export');
+  mkdirSync(target);
+  await app.evaluate(({ dialog }, dir) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
+  }, target);
+  await byId('export-btn').click();
+  await expect(byId('notice')).toContainText(target);
+  expect(existsSync(path.join(target, `ui_kit_${second.id.slice(-6)}`, 'ui_kit.json'))).toBe(true);
+
+  await byId('method-ui_icons').check();
+  await expect(byId('source-slot')).toHaveCount(0);
+  await expect(byId('action-blocked')).toBeVisible();
+  await byId('ui-items-input').fill('iron sword\n\nred potion');
+  await expect(byId('action-blocked')).toHaveCount(0);
+  await generate(3);
+  expect((await state()).artifacts[0].extras.ui.manifest.icons.map(i => i.item)).toEqual(['iron sword', 'red potion']);
+  await snap('ui-icons');
+
+  await byId('method-ui_screen').check();
+  await byId('ui-look-pixel').click();
+  await generate(4);
+  // Every drawn pixel covers the same whole number of screen pixels.
+  const times = await byId('stage-preview-img').evaluate(el => (el.getBoundingClientRect().width * devicePixelRatio) / (el.naturalWidth / 8));
+  expect(times).toBeGreaterThanOrEqual(1);
+  expect(Math.abs(times - Math.round(times))).toBeLessThan(0.01);
+  await snap('ui-screen');
+
+  // Going on from a screen means building its parts, in the same style.
+  await byId('chain-to-ui').click();
+  await expect(byId('method-ui_kit')).toBeChecked();
+  await expect(byId('source-slot').locator('img')).toBeVisible();
+
+  // The project opens again as it was left.
+  await page.reload();
+  await expect(byId('tab-ui')).toHaveAttribute('aria-current', 'page');
+  await expect(byId('method-ui_screen')).toBeChecked();
+  await expect(byId('ui-look-pixel')).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('nothing is cut off at common sizes, and Chinese screens are in Chinese', async () => {
   await inLanguage('zh-CN');
   await snap('home-zh');
@@ -485,7 +556,7 @@ test('nothing is cut off at common sizes, and Chinese screens are in Chinese', a
   await byId('advanced-toggle').click();
   for (const [width, height] of [[960, 680], [960, 700], [1280, 720], [1440, 900], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
-    for (const mode of ['concept', 'style', 'sheet', 'pose', 'pixel', 'edit', 'upscale']) {
+    for (const mode of ['concept', 'style', 'sheet', 'pose', 'pixel', 'ui', 'edit', 'upscale']) {
       await byId(`tab-${mode}`).click();
       await expect(byId(`tab-${mode}`)).toHaveAttribute('aria-current', 'page');
       const where = `${mode} at ${width}×${height}`;
@@ -498,7 +569,7 @@ test('nothing is cut off at common sizes, and Chinese screens are in Chinese', a
       expect(cut, where).toEqual([]);
       if (width === 1440) {
         const english = await page.evaluate(() => {
-          const known = /^(LoRA|LoRAs|NSFW|QA|EN|PNG|MOSS|Krea|Image|ComfyUI|SG|Apache|MOSS-Image|Z-Image|px|PNG|Ctrl|K|png|Turbo)$/;
+          const known = /^(LoRA|LoRAs|NSFW|QA|EN|PNG|MOSS|Krea|Image|ComfyUI|SG|Apache-?|MOSS-Image|Z-Image|px|PNG|Ctrl|K|png|Turbo)$/;
           const found = [];
           const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
           while (walk.nextNode()) {

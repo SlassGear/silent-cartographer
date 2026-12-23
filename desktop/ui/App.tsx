@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FolderPlus, Languages, Layers, Moon, Mountain, Sun } from 'lucide-react';
-import { SettingsFinder, revealSetting, useFinderShortcut, useStoredFlag, type FinderEntry, type SettingSpec, type Translate } from '@/components/advanced-settings';
+import { SettingsFinder, controlId, revealSetting, useFinderShortcut, useStoredFlag, type FinderEntry, type SettingSpec, type Translate } from '@/components/advanced-settings';
 import { DropZone, useFileDrag } from '@/components/drop-zone';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -224,9 +224,15 @@ export const App: React.FC = () => {
 
   // --- Pictures to work on ---
 
+  /** Icons are drawn from words alone, so a picture brought to the UI tab is meant for a kit. */
+  const followPicture = (always = false) => {
+    if (always || pipelineIn(currentForm(), 'ui', pipelines) === 'ui_icons') edit(f => ({ ...f, values: { ...f.values, 'ui.pipeline': 'ui_kit' } }));
+  };
+
   /** Brings an image file into the project, as the main picture or as the second one. */
   const useImageFile = (path: string, role: Role, target: Mode) =>
     attempt('failed.image', async () => {
+      if (target === 'ui') followPicture();
       const name = fileName(path);
       const known = projectId.current;
       const res = await window.studio.call<{ artifact: ArtifactRecord; state: StudioState }>('project.importImage', {
@@ -263,6 +269,8 @@ export const App: React.FC = () => {
           return { ...f, prompts: { ...f.prompts, [target]: words }, filled: { ...f.filled, [target]: words } };
         });
       }
+      // A finished screen goes on as the pieces to build it from.
+      if (target === 'ui') followPicture(picture.mode === 'ui');
       setSelectedId(id);
       setTab(target);
       setWantedView(target === 'edit' ? 'mask' : 'preview');
@@ -418,6 +426,25 @@ export const App: React.FC = () => {
     }
   };
 
+  const redoPart = async (partId: string) => {
+    if (busy || !artifact) return;
+    const project = projectId.current;
+    setRunningSince(Date.now());
+    setNotice(null);
+    try {
+      const recipe = { ...artifact.recipe, ui_from: artifact.id, ui_parts: [partId], seed: Math.floor(Math.random() * 2 ** 31) };
+      const res = await window.studio.call<{ artifact: ArtifactRecord; state: StudioState }>('job.run', { project_id: project, recipe, parent_artifact_id: artifact.id });
+      if (project !== projectId.current) return;
+      show(res.state);
+      if (currentTab.current !== mode) return say(t('done.run'));
+      setSelectedId(res.artifact.id);
+    } catch (error) {
+      complain('failed.run', error);
+    } finally {
+      setRunningSince(null);
+    }
+  };
+
   const compile = () =>
     attempt('failed.other', async () => {
       if (!(await maskReady())) return;
@@ -433,9 +460,15 @@ export const App: React.FC = () => {
       setWantedView('preview');
     });
 
-  const exportPng = async () => {
+  const exportWork = async () => {
     if (!artifact) return;
     try {
+      if (artifact.extras?.ui?.folder) {
+        const dest = await window.studio.choose('directory');
+        if (!dest) return;
+        const res = await window.studio.call<{ exported_to: string }>('artifact.exportFolder', { artifact_id: artifact.id, dest_dir: dest });
+        return say(t('done.export', { path: res.exported_to }));
+      }
       const path = await window.studio.saveAs({ defaultPath: `${artifact.mode}_${artifact.id}.png` });
       if (!path) return;
       await window.studio.call('artifact.export', { artifact_id: artifact.id, dest_path: path });
@@ -548,9 +581,10 @@ export const App: React.FC = () => {
 
   const parent = artifact?.parent_artifact_id ? artifacts.find(a => a.id === artifact.parent_artifact_id) ?? null : null;
   // Only a picture that was really drawn from another one can be compared with it.
-  const before = artifact && isMode(artifact.mode) && sourceUse(artifact.mode, artifact.pipeline) !== 'none' ? parent : null;
+  const before = artifact && isMode(artifact.mode) && artifact.mode !== 'ui' && sourceUse(artifact.mode, artifact.pipeline) !== 'none' ? parent : null;
   const views: View[] = [];
   if (artifact) views.push('preview');
+  if (artifact?.extras?.ui?.manifest?.parts) views.push('kit');
   if (before) views.push('compare');
   if (artifact?.extras?.sheet?.panels) views.push('panels');
   if (tab === 'edit' && source) views.push('mask');
@@ -718,7 +752,7 @@ export const App: React.FC = () => {
               onRun={() => void run()}
               onVary={() => void run(true)}
               onChooseSource={() => void chooseImage('source')}
-              onWrite={() => document.getElementById(PROMPT_ID)?.focus()}
+              onWrite={() => document.getElementById(pipelineIn(form, mode, pipelines) === 'ui_icons' ? controlId('ui.ui_items') : PROMPT_ID)?.focus()}
               onPaint={() => setWantedView('mask')}
             />
           </section>
@@ -757,7 +791,8 @@ export const App: React.FC = () => {
                 before={before}
                 graph={graph}
                 busy={busy}
-                onExport={() => void exportPng()}
+                onExport={() => void exportWork()}
+                onRedoPart={id => void redoPart(id)}
                 onContinue={target => artifact && useArtifact(artifact.id, 'source', target)}
                 maskEditor={
                   source && (

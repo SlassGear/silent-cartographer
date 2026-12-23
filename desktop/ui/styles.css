@@ -393,6 +393,67 @@ select:enabled {
   width: max(128px, round(down, min(100cqw, 100cqh - 12px), 128px));
 }
 
+.kit-view {
+  align-self: start;
+  width: 100%;
+  display: grid;
+  gap: 12px;
+}
+
+.kit-controls {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  padding: 6px 0;
+  background: var(--background);
+}
+
+.kit-slider {
+  flex: 1 1 170px;
+  max-width: 260px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+}
+
+.kit-parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.kit-part {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  max-width: 100%;
+  min-width: 224px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+.kit-part figcaption {
+  position: sticky;
+  left: 0;
+  width: 100%;
+  max-width: 300px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.75rem;
+}
+
 .compare-frame,
 .mask-frame {
   position: relative;
