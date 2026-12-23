@@ -640,7 +640,7 @@ def check_kit(folder: Path | str) -> dict[str, Any]:
     fringe = soft = 0
     for part_id, entry in manifest["parts"].items():
         warnings.extend(entry["warnings"])
-        if entry["keyed_face"]:
+        if entry.get("keyed_face"):
             issues.append(f"{part_id}: the face is hollow or has the colour of the backdrop")
         normal = load_piece(root / entry["file"])
         for state, name in entry["states"].items():
