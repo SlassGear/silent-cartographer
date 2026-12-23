@@ -16,7 +16,20 @@ from typing import Any
 from PIL import Image
 
 from .prompts import StyleCatalog, compile_prompt_spec
-from .ui_kit import LOOKS, PARTS, PIXEL_LORA, icon_prompt, parse_items, parse_parts, part_prompt, screen_prompt
+from .ui_kit import (
+    LOOKS,
+    PARTS,
+    PIXEL_CELL,
+    PIXEL_LORA,
+    has_chinese,
+    icon_prompt,
+    icon_prompt_zh,
+    parse_items,
+    parse_parts,
+    part_prompt,
+    reference_colours,
+    screen_prompt,
+)
 
 ASPECT_PRESETS: dict[str, tuple[int, int]] = {
     "1:1": (1024, 1024),
@@ -866,12 +879,17 @@ def _build_ui_stages(recipe: dict[str, Any], pipeline: str, spec: dict[str, Any]
             items, style = parse_items(style), ""
         if not items:
             raise ValueError("List at least one icon to draw")
-        lora = [{"filename": PIXEL_LORAS[grid], "strength": float(recipe.get("pixel_lora_strength", 0.95))}]
-        own = lora + [l for l in loras if l.get("family", "krea2") == "krea2"]
-        stages = [
-            {**_build_krea2_t2i_stage(icon_prompt(item, style), "", 1024, 1024, seed + i, 8, 1.0, own, nsfw=nsfw, prefix="silent_cartographer_ui_icon"), "name": f"icon_{i + 1:02d}", "item": item}
-            for i, item in enumerate(items)
-        ]
+        if has_chinese("".join(items)):
+            # Krea 2 draws the wrong thing for Chinese names. MOSS reads them, at 8 picture pixels per drawn one.
+            if grid < 64:
+                raise ValueError("Icons named in Chinese can be 64 or 128 pixels; for 32 pixels, name them in English")
+            own = [{"filename": recipe.get("ui_pixel_lora") or PIXEL_LORA, "strength": 1.0}] + [l for l in loras if l.get("family") == "moss"]
+            style = spec["prompt_zh"] if style else ""
+            drawn = [_build_moss_t2i_stage(icon_prompt_zh(item, style), spec["negative_zh"], grid * PIXEL_CELL, grid * PIXEL_CELL, seed + i, 8, 1.5, own, fast_8step=True, nsfw=nsfw, prefix="silent_cartographer_ui_icon") for i, item in enumerate(items)]
+        else:
+            own = [{"filename": PIXEL_LORAS[grid], "strength": float(recipe.get("pixel_lora_strength", 0.95))}] + [l for l in loras if l.get("family", "krea2") == "krea2"]
+            drawn = [_build_krea2_t2i_stage(icon_prompt(item, style), "", 1024, 1024, seed + i, 8, 1.0, own, nsfw=nsfw, prefix="silent_cartographer_ui_icon") for i, item in enumerate(items)]
+        stages = [{**stage, "name": f"icon_{i:02d}", "item": item} for i, (stage, item) in enumerate(zip(drawn, items), 1)]
         return stages, {"make": "icons", "look": "pixel", "grid": grid, "max_colors": int(recipe.get("max_colors", 32))}
 
     own = [l for l in loras if l.get("family") == "moss"]
@@ -886,15 +904,18 @@ def _build_ui_stages(recipe: dict[str, Any], pipeline: str, spec: dict[str, Any]
 
     description = spec["prompt_zh"]
     if pipeline == "ui_screen":
-        width, height = resolve_dimensions(recipe.get("aspect") or "3:2", recipe.get("width"), recipe.get("height"), float(recipe.get("ui_megapixels", 3.9)))
+        # Following a reference, the model loses the layout above about 2 MP.
+        megapixels = float(recipe.get("ui_megapixels") or (2.0 if reference else 3.9))
+        width, height = resolve_dimensions(recipe.get("aspect") or "3:2", recipe.get("width"), recipe.get("height"), megapixels)
         stage = draw(screen_prompt(description, look, from_reference=bool(reference)), width, height, seed, "silent_cartographer_ui_screen")
         return [{**stage, "name": "ui_screen"}], {"make": "screen", "look": look, "width": width, "height": height}
     stages = []
     order = list(PARTS)
+    colours = reference_colours(reference) if reference and Path(reference).is_file() else None
     for part_id in parse_parts(recipe.get("ui_parts")):
         width, height = ASPECT_PRESETS[PARTS[part_id].aspect]
         # The seed belongs to the part, so redoing one part does not depend on which others are drawn.
-        stage = draw(part_prompt(part_id, description, look, from_reference=bool(reference)), width, height, seed + order.index(part_id), "silent_cartographer_ui_part")
+        stage = draw(part_prompt(part_id, description, look, from_reference=bool(reference), colours=colours), width, height, seed + order.index(part_id), "silent_cartographer_ui_part")
         stages.append({**stage, "name": f"part_{part_id}", "part": part_id})
     return stages, {"make": "kit", "look": look}
 

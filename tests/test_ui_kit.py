@@ -138,6 +138,26 @@ class CuttingTest(unittest.TestCase):
         self.assertEqual((alpha.shape, alpha[32, 32], alpha[0, 0]), ((64, 64), 0, 0))
         self.assertGreater(int((alpha == 255).sum()), 400)
 
+    def test_backdrop_colour_inside_a_piece_is_reported(self) -> None:
+        for look in ui_kit.LOOKS:
+            image = drawing("panel", look)
+            self.assertFalse(self.cut(image, "panel", look)["keyed_face"])
+            ImageDraw.Draw(image).rectangle([256, 256, 767, 767], fill="#10F010")
+            cut = self.cut(image, "panel", look)
+            self.assertTrue(cut["keyed_face"])
+            ui_kit.write_kit({"panel": cut}, self.dir / look, look=look)
+            self.assertIn("panel: the face is hollow", ui_kit.check_kit(self.dir / look)["issues"][0])
+
+    def test_reference_colours_reach_the_prompt(self) -> None:
+        image = Image.new("RGB", (400, 300), (29, 26, 25))
+        ImageDraw.Draw(image).rectangle([40, 30, 360, 270], outline=(184, 134, 60), width=8)
+        image.save(self.dir / "ref.png")
+        frame, face = ui_kit.reference_colours(self.dir / "ref.png")
+        self.assertEqual((frame, face), ("#B8863C", "#1D1A19"))
+        graph = json.dumps(compile_recipe({"mode": "ui", "pipeline": "ui_kit", "prompt": "x", "source_image": str(self.dir / "ref.png")})["stages"][0]["graph"], ensure_ascii=False)
+        self.assertIn(frame, graph)
+        self.assertEqual(ui_kit.key_for("", ("#30A040", face))[1], "#FF00FF")
+
     def test_backdrop_differs_from_the_design(self) -> None:
         self.assertEqual(ui_kit.key_for("翡翠绿边框")[1], "#FF00FF")
         self.assertEqual(ui_kit.key_for("aged bronze")[1], "#00FF00")
@@ -237,6 +257,14 @@ class UiRunTest(unittest.TestCase):
         self.assertIn(ui_kit.PIXEL_LORA, loaded(pipeline="ui_kit", ui_look="pixel", source_image="ref.png"))
         self.assertIn("ref.png", loaded(pipeline="ui_kit", source_image="ref.png"))
         self.assertIn("k2-pixel128", loaded(pipeline="ui_icons", pixel_grid=128, ui_items=["key"]))
+        chinese = loaded(pipeline="ui_icons", ui_items="金钥匙\niron sword")
+        self.assertIn(ui_kit.PIXEL_LORA, chinese)
+        self.assertNotIn("k2-pixel", chinese)
+        with self.assertRaisesRegex(ValueError, "in English"):
+            loaded(pipeline="ui_icons", ui_items="金钥匙", pixel_grid=32)
+        screens = [compile_recipe({"mode": "ui", "pipeline": "ui_screen", "prompt": "x", "source_image": s}) for s in ("", "ref.png")]
+        self.assertGreater(screens[0]["width"] * screens[0]["height"], 3.8e6)
+        self.assertLess(screens[1]["width"] * screens[1]["height"], 2.2e6)
         kit = compile_recipe({"mode": "ui", "pipeline": "ui_kit", "prompt": "bronze", "seed": 9})
         alone = compile_recipe({"mode": "ui", "pipeline": "ui_kit", "prompt": "bronze", "seed": 9, "ui_parts": "slot"})
         self.assertEqual(kit["vram_flush_barriers"], 0)
@@ -271,7 +299,7 @@ class UiRunTest(unittest.TestCase):
         # An exported folder is enough to go on from, also without the project.
         code, redo = cli("--from-kit", str(self.dir / "kit"), "--parts", "slot")
         self.assertEqual((code, redo["extras"]["ui"]["look"], redo["recipe"]["prompt"]), (0, "pixel", "翡翠边框"))
-        code, icons = cli("--make", "icons", "--items", "iron sword", "--items", "铁剑", "--pixel-grid", "32")
+        code, icons = cli("--make", "icons", "--items", "iron sword", "--items", "铁剑")
         self.assertEqual((code, len(icons["extras"]["ui"]["manifest"]["icons"])), (0, 2))
         self.assertEqual(cli("--from-kit", str(self.dir / "kit"))[0], 2)
         self.assertEqual(cli("--make", "screen", "--prompt", "x", "--export-dir", str(self.dir / "s"))[0], 2)

@@ -8,6 +8,7 @@ Pieces are float RGBA arrays (0..1, straight alpha), shape (height, width, 4).
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -76,20 +77,49 @@ _GREENISH = ("绿", "翡翠", "翠", "玉", "森林", "green", "emerald", "jade"
 _PIXEL_ZH = "pixel art，像素画，16-bit 复古游戏界面，像素颗粒清晰，硬边，有限配色"
 
 
-def key_for(description: str) -> tuple[str, str]:
+def key_for(description: str, colours: tuple[str, str] | None = None) -> tuple[str, str]:
     """The backdrop must not be a colour of the piece itself."""
     low = description.lower()
-    return ("纯洋红色", "#FF00FF") if any(word in low for word in _GREENISH) else ("纯绿色", "#00FF00")
+    green = any(word in low for word in _GREENISH)
+    for colour in colours or ():
+        r, g, b = (int(colour[i : i + 2], 16) for i in (1, 3, 5))
+        green = green or g > max(r, b) + 24
+    return ("纯洋红色", "#FF00FF") if green else ("纯绿色", "#00FF00")
 
 
-def part_prompt(part_id: str, description: str, look: str, *, from_reference: bool = False) -> str:
-    name, code = key_for(description)
+def reference_colours(image_path: Path | str) -> tuple[str, str]:
+    """Frame and face colour of a reference screen, as hex.
+
+    Redrawing from a picture, the model paints faces in the backdrop's green unless their colour is spelled out.
+    """
+    with Image.open(image_path) as im:
+        small = im.convert("RGB")
+        small.thumbnail((256, 256))
+    flat = np.asarray(small).reshape(-1, 3)
+    palette = quantize(flat[None], 12)
+    shades = _lab(palette)
+    nearest = ((_lab(flat)[:, None] - shades[None]) ** 2).sum(axis=2).argmin(axis=1)
+    share = np.bincount(nearest, minlength=len(palette)) / len(flat)
+    face = int(share.argmax())
+    contrast = np.linalg.norm(shades - shades[face], axis=1)
+    frame = int((np.power(share, 0.25) * contrast * (5 + np.hypot(shades[:, 1], shades[:, 2]))).argmax())
+    return tuple("#{:02X}{:02X}{:02X}".format(*palette[i]) for i in (frame, face))
+
+
+def has_chinese(text: str) -> bool:
+    return re.search(r"[\u3400-\u9fff]", text) is not None
+
+
+def part_prompt(part_id: str, description: str, look: str, *, from_reference: bool = False, colours: tuple[str, str] | None = None) -> str:
+    name, code = key_for(description, colours)
     bits = [_PIXEL_ZH] if look == "pixel" else []
     if from_reference:
-        bits.append("参考图中界面的配色、材质和边框样式，重新设计")
+        bits.append("参考图中界面的材质和边框样式，重新设计")
     if description.strip():
         bits.append(description.strip())
     bits.append(PARTS[part_id].prompt_zh)
+    if colours:
+        bits.append(f"边框是 {colours[0]} 色，边框以内的底面是 {colours[1]} 色，物件本身没有{name.removeprefix('纯')}")
     bits.append(f"放在{name} {code} 背景上，四周留出宽阔的空白，没有文字，没有发光，没有投影，完全正面，左右对称，边缘清晰锐利，高品质游戏素材")
     return "，".join(bits)
 
@@ -111,6 +141,14 @@ def icon_prompt(item: str, description: str) -> str:
         bits.append(description.strip())
     bits.append("on a flat solid light gray background, thick dark outline, no shadow, no text")
     return ", ".join(bits)
+
+
+def icon_prompt_zh(item: str, description: str) -> str:
+    bits = [f"pixel art，像素画，游戏物品图标，单个{item}，完整居中，四周留出空白"]
+    if description.strip():
+        bits.append(description.strip())
+    bits.append("放在平整的浅灰色纯色背景上，粗深色描边，没有投影，没有文字")
+    return "，".join(bits)
 
 
 # --- Pixel grid ---
@@ -267,6 +305,21 @@ def mirror(piece: np.ndarray) -> np.ndarray:
 
 
 # --- Nine-slice ---
+
+
+def _keyed_face(rgb: np.ndarray, piece_alpha: np.ndarray) -> bool:
+    """Whether the middle of the piece came out hollow or in the backdrop's colour."""
+    a = rgb.astype(np.float32) / 255.0
+    key = np.median(np.concatenate([a[0], a[-1], a[:, 0], a[:, -1]]), axis=0)
+    high = key > (key.max() + key.min()) / 2
+    tinted = a[..., high].min(axis=2) - a[..., ~high].max(axis=2) > 0.35
+    ys, xs = np.nonzero(~tinted)
+    if len(ys) == 0:
+        return True
+    top, left = (ys.min() + ys.max() + 1 - piece_alpha.shape[0]) // 2, (xs.min() + xs.max() + 1 - piece_alpha.shape[1]) // 2
+    height, width = piece_alpha.shape
+    inner = tinted[max(0, top + height // 4) : top + height - height // 4, max(0, left + width // 4) : left + width - width // 4]
+    return float(inner.mean()) > 0.05 or float((piece_alpha[height // 4 : height - height // 4, width // 4 : width - width // 4] < 0.5).mean()) > 0.05
 
 
 def _activity(piece: np.ndarray, hard: bool) -> np.ndarray:
@@ -431,7 +484,7 @@ def cut_part(image_path: Path | str, part_id: str, look: str) -> dict[str, Any]:
     axes = "".join(a for a in part.stretch if a not in missing)
     if missing:
         warnings.append(f"{part_id}: no plain edge to repeat along {' and '.join(missing)}, so it keeps that size")
-    return {"piece": sliced, "margins": margins, "stretch": axes, "fixed_axes": missing, "off_grid": hard and lock < GRID_LOCKED, "drawn_size": [piece.shape[1], piece.shape[0]], "warnings": warnings}
+    return {"piece": sliced, "margins": margins, "stretch": axes, "fixed_axes": missing, "off_grid": hard and lock < GRID_LOCKED, "keyed_face": _keyed_face(rgb, touches[..., 3]), "drawn_size": [piece.shape[1], piece.shape[0]], "warnings": warnings}
 
 
 def write_kit(
@@ -486,6 +539,7 @@ def write_kit(
             "margins": cut["margins"],
             "drawn_size": cut["drawn_size"],
             "warnings": cut["warnings"],
+            "keyed_face": cut["keyed_face"],
         }
     manifest = {
         "schema_version": 1,
@@ -586,6 +640,8 @@ def check_kit(folder: Path | str) -> dict[str, Any]:
     fringe = soft = 0
     for part_id, entry in manifest["parts"].items():
         warnings.extend(entry["warnings"])
+        if entry["keyed_face"]:
+            issues.append(f"{part_id}: the face is hollow or has the colour of the backdrop")
         normal = load_piece(root / entry["file"])
         for state, name in entry["states"].items():
             other = load_piece(root / name)
