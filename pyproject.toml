@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "silent-cartographer"
-version = "0.2.0"
+version = "0.3.0"
 description = "Unified local AI Image Studio fusing Krea 2, MOSS-Image, and Z-Image workflows: Concept Design, Style Transfer, Character Turnaround, Inpainting/Edit, Pose Transfer, Pixel Art, and 4K/6K Upscaling"
 requires-python = ">=3.12,<3.14"
 license = "LicenseRef-SlassGear-EULA"
