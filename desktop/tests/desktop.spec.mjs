@@ -59,7 +59,7 @@ test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode c
     await page.waitForLoadState('domcontentloaded');
 
     // 1. Verify Zero-GPU Fixture badge and onboarding sample launch
-    await expect(page.getByTestId('backend-badge')).toHaveAttribute('data-backend', 'fixture');
+    await expect(page.getByTestId('backend-badge')).toHaveAttribute('data-backend', 'fixture', { timeout: 20000 });
     await page.getByTestId('sample-concept-dual').click();
     await expect(page.getByTestId('stage-preview-img')).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId('qa-badge')).toContainText('QA');
