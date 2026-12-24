@@ -1043,6 +1043,13 @@ select:enabled {
   line-height: 1.5;
 }
 
+.about-license-note {
+  margin: 2px 0 0;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--muted-ink);
+}
+
 .about-tags {
   display: flex;
   flex-wrap: wrap;

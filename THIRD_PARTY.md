@@ -1,6 +1,6 @@
 # Third-Party Notices & Model Licenses
 
-Each component below stays under its own license; the no-redistribution terms of The Silent Cartographer (`LICENSE`) do not apply to them.
+The Silent Cartographer's own code is licensed under [`FSL-1.1-MIT`](LICENSE). Each component below stays under its own license; FSL-1.1-MIT does not apply to them.
 
 ## In the installers
 

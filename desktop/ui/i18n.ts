@@ -51,6 +51,7 @@ const STRINGS: Record<string, Text> = {
     'zh-CN': '从黑玻璃废墟里放飞的倾转涵道侦察机，没有屏幕，也不出声。机鼻下的球形云台向地面投出钴蓝扇形激光，把地形一条条画成等高线；机背三枚引擎核心筒轮流供能，换一种画风也不用换一台机器。',
     en: 'A tilt-duct scout launched from the black-glass ruins, with no screen and no sound. The ball turret under its nose fans cobalt laser across the ground and draws the terrain as contour lines; three engine cores along its back take turns, so a new style needs no new machine.',
   },
+  aboutLicense: { 'zh-CN': '个人和商业免费使用，禁止收费倒卖、套壳竞品和收费托管。', en: 'Free for personal and commercial use. No commercial competing use, paid reselling, or hosted substitutes.' },
   aboutSuite: { 'zh-CN': 'SlassGear 六机', en: 'The six SlassGear units' },
   loadingTitle: { 'zh-CN': '正在插入卡带…', en: 'Inserting the cartridge…' },
   loadingDetail: { 'zh-CN': '启动本地后台服务', en: 'Starting the local background service' },

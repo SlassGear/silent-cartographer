@@ -14,7 +14,7 @@
 
   <p>
     <a href="https://github.com/SlassGear/silent-cartographer-releases/releases"><img src="https://img.shields.io/badge/download-0.3.0-3B82F6" alt="Download The Silent Cartographer 0.3.0" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Free%20use%20%C2%B7%20No%20redistribution-3B82F6.svg" alt="License: free use, no redistribution" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-FSL--1.1--MIT-3B82F6.svg" alt="License: FSL-1.1-MIT" /></a>
     <img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64-252A34.svg" alt="Windows x64 and Linux x64" />
     <img src="https://img.shields.io/badge/VRAM-12%20GB-252A34.svg" alt="Built for 12 GB VRAM" />
     <img src="https://img.shields.io/badge/runs-100%25%20local-252A34.svg" alt="Runs locally" />
@@ -111,9 +111,15 @@ Pushing a `v*` tag builds and tests the Windows and Linux installers in CI and a
 
 ## License
 
-The Silent Cartographer is free for personal and commercial use; redistribution, mirroring, repackaging and resale are not allowed. See the [SlassGear EULA](LICENSE). It applies from v0.3.0; versions up to v0.2.0 were released under MIT and stay under MIT.
+The Silent Cartographer is licensed under the **[Functional Source License, Version 1.1, MIT Future License (`FSL-1.1-MIT`)](LICENSE)**:
 
-个人和商业使用均免费，禁止二次分发、镜像搬运、重新打包和倒卖，条款见 [SlassGear EULA](LICENSE)。自 v0.3.0 起适用；v0.2.0 及更早版本已按 MIT 发布，仍按 MIT 授权。
+- **Free for personal & commercial use**: individuals, indie teams and studios may use it free of charge, and may pass on free copies that keep the copyright notice and the license.
+- **No commercial competing use, paid reselling, or hosted substitutes**: for 2 years from each version's release, you may not sell it, repackage or rebrand it as a competing commercial product, or offer it as a paid hosted service.
+- **Converts to MIT after 2 years**: each version becomes available under the MIT License on the second anniversary of its release.
+- **Your outputs**: SlassGear claims no rights or royalties over what you create.
+- **Third-party components and models** stay under their own licenses, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+**简体中文说明**：本软件采用 **[`FSL-1.1-MIT`](LICENSE)**（功能源许可，2 年后自动转 MIT），以英文许可正文为准。个人、独立团队和公司都可以免费使用，包括商用；保留版权和许可声明即可免费转发。每个版本发布后 2 年内，禁止收费倒卖、套壳竞品和收费托管；满 2 年后该版本自动转为 MIT。SlassGear 对你的产出不主张任何权利；第三方组件和 AI 模型各按 [THIRD_PARTY.md](THIRD_PARTY.md) 所列的原许可。
 
 Models and LoRAs have their own licenses, and some are non-commercial; see [THIRD_PARTY.md](THIRD_PARTY.md).
 
