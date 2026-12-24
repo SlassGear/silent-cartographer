@@ -97,6 +97,8 @@ test('unified desktop workbench: zero-GPU sample, 397 style picker, cross-mode c
     await expect(page.getByTestId('mask-canvas')).toHaveAttribute('data-painted', 'true');
     await page.getByTestId('prompt-input').fill('Make the cape red');
     await page.getByTestId('generate-btn').click();
+    // The character sheet already offers a compare tab, and a finished run goes back to the preview: wait for the run.
+    await expect(page.getByTestId('generate-btn')).toBeEnabled({ timeout: 15000 });
     await expect(page.getByTestId('view-compare')).toBeVisible({ timeout: 15000 });
     await page.getByTestId('view-compare').click();
     await expect(page.getByTestId('compare-slider')).toBeVisible();
