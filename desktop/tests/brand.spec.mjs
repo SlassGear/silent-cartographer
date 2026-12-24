@@ -50,6 +50,8 @@ async function snap(page, name) {
 }
 
 test('topbar lockup, About nameplate with seven units, and the SlassGear theme', async () => {
+  // It runs first, so on a hosted Windows runner it also pays for the first start of a freshly installed app.
+  if (packagedExecutable) test.setTimeout(120_000);
   const box = sandbox();
   const { app, page } = await launch(box, { SILENT_CARTOGRAPHER_DATA_DIR: path.join(box.root, 'data') });
   try {

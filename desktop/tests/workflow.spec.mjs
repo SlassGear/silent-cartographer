@@ -1,5 +1,5 @@
 import { test, expect, _electron as electron } from '@playwright/test';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { launchOptions } from './app.mjs';
@@ -509,8 +509,9 @@ test('game UI: a kit is stretched, corrected in one part and exported; icons and
   const read = (ui, name) => readFileSync(path.join(ui.folder, name));
   expect(read(second.extras.ui, 'panel.png').equals(read(first, 'panel.png'))).toBe(true);
 
-  const target = path.join(folder, 'export');
-  mkdirSync(target);
+  mkdirSync(path.join(folder, 'export'));
+  // Windows runners give a short temp path (RUNNER~1); the app reports the full one.
+  const target = realpathSync.native(path.join(folder, 'export'));
   await app.evaluate(({ dialog }, dir) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
   }, target);
