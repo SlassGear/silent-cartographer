@@ -1,6 +1,6 @@
 {
   "name": "silent-cartographer-desktop",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "SG-05 The Silent Cartographer: local image and style workshop for games and concept art",
   "desktopName": "io.github.slassgear.silent-cartographer.desktop",

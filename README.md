@@ -13,7 +13,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/SlassGear/silent-cartographer-releases/releases"><img src="https://img.shields.io/badge/download-0.3.0-3B82F6" alt="Download The Silent Cartographer 0.3.0" /></a>
+    <a href="https://github.com/SlassGear/silent-cartographer-releases/releases"><img src="https://img.shields.io/badge/download-0.3.1-3B82F6" alt="Download The Silent Cartographer 0.3.1" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-FSL--1.1--MIT-3B82F6.svg" alt="License: FSL-1.1-MIT" /></a>
     <img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64-252A34.svg" alt="Windows x64 and Linux x64" />
     <img src="https://img.shields.io/badge/VRAM-12%20GB-252A34.svg" alt="Built for 12 GB VRAM" />
