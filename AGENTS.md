@@ -7,3 +7,4 @@
 - Build installers with `python3 desktop/package.py desktop` then `npm --prefix desktop run pack`; pushing a `v*` tag builds Linux and Windows installers in CI.
 - Keep all pinned weights `.safetensors`-only (except pre-existing trusted `~/Models/shared` `.pth` utilities like `RealESRGAN_x4plus.pth` / `toonout.pth`). Never add unverified `.ckpt` or executable netdisk packages.
 - Preserve 12GB VRAM safety invariants on RTX 4070 SUPER: cross-model stages must go through pixel-space handoff (`flux2-vae` / `ae.safetensors` <-> `qwen_image_vae`), flush VRAM between models, and enable tiled VAE when output exceeds 4 MP.
+- Release: bump `pyproject.toml`, `src/silent_cartographer/__init__.py` and `desktop/package.json` together, run the release workflow once without a tag (Windows finds bugs Linux does not), then push the tag, check the draft's checksums, publish, and copy the files to `SlassGear/silent-cartographer-releases` under the same tag.
