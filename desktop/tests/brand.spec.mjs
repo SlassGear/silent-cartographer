@@ -59,6 +59,9 @@ test('topbar lockup, About nameplate with seven units, and the SlassGear theme',
     const lockup = page.getByTestId('brand-lockup');
     await expect(lockup.getByRole('img', { name: 'The Silent Cartographer' })).toBeVisible();
     await expect(page.getByTestId('sg-about-trigger')).toHaveText('[SG-05]');
+    // Without a GPU the cartridge holds still, because painting it would keep the CPU busy.
+    const still = await page.evaluate(() => document.documentElement.classList.contains('sg-still'));
+    expect(await lockup.locator('.c05-ray').first().evaluate(el => getComputedStyle(el).animationName)).toBe(still ? 'none' : 'c05-ray');
 
     await page.getByTestId('sg-about-trigger').click();
     const about = page.getByTestId('about-dialog');
