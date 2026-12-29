@@ -2,7 +2,7 @@
 import { test, expect, _electron as electron } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { interpreter, isolated, launchOptions } from './app.mjs';
@@ -72,6 +72,22 @@ test('moving the projects and other programs keep out of each other', async () =
   await start();
   await expect(byId('cartridge-loading')).toContainText(/正在搬移项目|projects are being moved/);
   await moving();
+});
+
+test('models on a disk that is not connected are not offered for download', async () => {
+  await expect(byId('start-screen')).toBeVisible({ timeout: 20000 });
+  const other = path.join(folder, 'other disk');
+  await page.evaluate(target => window.studio.kit(9001, 'locations.set', { kind: 'models', path: target }), other);
+  await app.close();
+  renameSync(other, path.join(folder, 'unplugged'));
+
+  await start();
+  await byId('tab-loras').click();
+  await byId('lora-subtab-models').click();
+  const panel = byId('lora-models-panel');
+  await expect(panel.getByText(/^(磁盘未连接|Disk not connected)$/).first()).toBeVisible();
+  await expect(panel.getByRole('button', { name: /^(安装|继续下载|Install|Continue)$/ })).toHaveCount(1); // the engine, which lies elsewhere
+  expect(existsSync(other)).toBe(false);
 });
 
 test('what a cut-off move left is named', async () => {

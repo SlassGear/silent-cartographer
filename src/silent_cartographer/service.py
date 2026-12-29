@@ -288,6 +288,8 @@ class StudioService:
         if compiled:
             missing = {g for stage in compiled["stages"] for g in self.models.missing_for(stage["graph"])}
             if missing:
+                if self.models.offline(missing):
+                    raise ComfyUIError("The disk with the models is not connected. Connect it and try again.")
                 raise MissingModels(sorted(missing))
         return ComfyUIClient(self.managed.start(), ended=lambda: "" if self.managed.running else self.managed.last_lines())
 

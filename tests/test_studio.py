@@ -16,8 +16,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from libkakunouko import KitError
 from PIL import Image
 
+from silent_cartographer.comfy_runtime import ComfyUIError
 from silent_cartographer.graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
 from silent_cartographer.lora_lab import (
     audit_lora_safetensors,
@@ -189,6 +191,70 @@ class TestModelsAndSafetensors(IsolatedCase):
         data.mkdir()
         os.environ["SILENT_CARTOGRAPHER_MODELS_DIR"] = str(named)
         self.assertEqual(self.store(data_dir=data).primary_dir, named)
+
+    def folder_away(self, *, first: bool) -> Path:
+        """A folder that another tool gave to kakunouko, on a disk that is not connected now."""
+        folder = self.home / "disk" / "models"
+        folder.mkdir(parents=True)
+        other = self.store()
+        self.sparse(other, "k2_pixel32", folder)
+        other.kit.set_location("models", folder)
+        if not first:
+            other.kit.set_location("models", self.home / "Models" / "shared")
+        other.close()
+        (self.home / "disk").rename(self.home / "unplugged")
+        return folder
+
+    def test_a_folder_to_read_leaves_the_one_for_new_models_first(self) -> None:
+        away, old, data = self.folder_away(first=True), self.home / "Models" / "jibijibi-comfyui", self.home / "data"
+        old.mkdir(parents=True)
+        data.mkdir()
+        folders = self.store(data_dir=data).inspect()["search_dirs"]
+        self.assertEqual(folders[0], str(away))
+        self.assertIn(str(old), folders)
+
+    def test_the_own_folder_is_away(self) -> None:
+        away, shared = self.folder_away(first=False), self.home / "Models" / "shared"
+        before = sorted(shared.rglob("*"))
+        lora = _make_dummy_safetensors(self.home / "mine.safetensors", ["lora_unet_single_transformer_blocks.weight"], {})
+        service = self.new_service(models_dir=away, backend="fixture")
+        groups = {g["id"]: g for g in service.get_state()["models"]["groups"]}
+        self.assertEqual({m["state"] for m in groups["pack-pixel-art"]["models"]}, {"offline"})
+        for call in (lambda: service.models.install("pack-pixel-art"), lambda: service.models.register_local_weight(lora),
+                     lambda: service.models.primary_dir):
+            with self.assertRaises(KitError) as caught:
+                call()
+            self.assertEqual((caught.exception.key, caught.exception.values), ("location.offline", {"folder": str(away)}))
+        service.client.is_alive, service._can_start = lambda: False, lambda: True
+        with self.assertRaisesRegex(ComfyUIError, "not connected"):
+            service._comfy(compile_recipe({"mode": "pixel", "pipeline": "krea2_pixel", "prompt": "x", "pixel_grid": 32}))
+        self.assertFalse(away.parent.exists())
+        self.assertEqual(sorted(shared.rglob("*")), before)
+
+        (self.home / "unplugged").rename(self.home / "disk")
+        self.assertEqual(service.models.primary_dir, away)
+
+    def test_a_folder_from_the_environment_is_not_made_where_its_disk_belongs(self) -> None:
+        away, data = self.folder_away(first=True), self.home / "data"
+        data.mkdir()
+        os.environ["SILENT_CARTOGRAPHER_MODELS_DIR"] = str(away)
+        self.assertEqual(self.store(data_dir=data).inspect()["primary_dir"], str(away))
+        self.assertFalse(away.exists())
+
+    @unittest.skipIf(os.name == "nt", "holds the lock of kakunouko")
+    def test_another_tool_is_moving_models(self) -> None:
+        import fcntl
+
+        chosen = self.home / "chosen"
+        self.store().kit.set_location("models", self.home / "Models" / "shared")
+        with (self.home / "slassgear" / "locks" / "layout.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            service = self.new_service(models_dir=chosen, backend="fixture")
+            self.assertTrue(service.get_state()["models"]["groups"])
+            with self.assertRaises(KitError) as busy:
+                service.models.install("pack-pixel-art")
+            self.assertEqual(busy.exception.key, "store.busy")
+        self.assertEqual(service.models.primary_dir, chosen)
 
     def test_a_graph_names_the_groups_it_still_needs(self) -> None:
         store = self.store()

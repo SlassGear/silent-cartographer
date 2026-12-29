@@ -11,7 +11,7 @@ import struct
 import subprocess
 import threading
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from libkakunouko import Kit, KitError
 
@@ -31,6 +31,8 @@ COMFY_FOLDERS = ("checkpoints", "diffusion_models", "loras", "text_encoders", "v
 SAFE_WEIGHT_EXTENSIONS = {".safetensors", ".gguf"}
 TRUSTED_LEGACY_FILES = {"RealESRGAN_x4plus.pth", "RealESRNet_x4plus.pth", "toonout.pth"}
 USABLE = ("ready", "unverified")
+# Another start, or the disk that is connected again, can put this right. The app opens meanwhile.
+LATER = ("location.offline", "location.notWritable", "store.busy")
 
 
 def kit_program() -> Path:
@@ -57,8 +59,7 @@ def _folders_of_older_versions() -> list[Path]:
     folders += [Path.home() / ".asset-workbench" / "models", Path.home() / "Models" / "jibijibi-comfyui"]
     folders = [f for folder in folders for f in (folder, folder / "custom") if f.is_dir()]
     if named:
-        folders.append(Path(named))
-        folders[-1].expanduser().mkdir(parents=True, exist_ok=True)
+        folders.append(Path(named))  # Made by kakunouko, unless it is on a known disk that is away.
     return [f.expanduser().absolute() for f in folders]
 
 
@@ -170,6 +171,11 @@ def detect_hardware() -> dict[str, Any]:
     }
 
 
+def fills_models(method: str, params: dict[str, Any]) -> bool:
+    """Whether this call of kakunouko puts files into the folder for new models."""
+    return method in ("bundle.import", "model.fetch") or method == "install" and params.get("feature") != RUNTIME
+
+
 class ModelStore:
     """Every model and pack of this app. One per process, because moving a folder waits until nobody else uses it."""
 
@@ -183,6 +189,7 @@ class ModelStore:
         self.components = {c["id"]: c for c in lock["components"]}
         self.features = {f["id"]: f["components"] for f in lock["features"]}
         self._kit: Kit | None = None
+        self._waiting: Path | None = None  # The folder for new models that this app was given, while it cannot be used.
         self._opening = threading.Lock()
 
     def keep_notes_in(self, data_dir: Path) -> None:
@@ -206,6 +213,20 @@ class ModelStore:
                 self._kit = kit
             return self._kit
 
+    def kit_for_new_files(self) -> Kit:
+        """For downloads: never into the folder used before while the one that the user named has to wait."""
+        kit = self.kit
+        if self._waiting:
+            kit.set_location("models", self._waiting)  # Raises what the user has to know.
+            self._waiting = None
+        return kit
+
+    def models_folder_chosen(self) -> None:
+        """The user chose one in this app, which goes before the one that waits."""
+        if self._waiting:
+            self._write_brought([*self._read_brought(), str(self._waiting)])
+            self._waiting = None
+
     def close(self) -> None:
         with self._opening:
             if self._kit:
@@ -214,23 +235,39 @@ class ModelStore:
 
     def _bring_folders(self, kit: Kit) -> None:
         """Take over the folders this app was given before kakunouko, each of them once."""
-        if self._first and Path(kit.locations()["models"][0]["path"]) != self._first:
-            kit.set_location("models", self._first)
-        if not self._brought:
-            return
-        try:
-            done = json.loads(self._brought.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            done = []
-        news = [f for f in _folders_of_older_versions() if str(f) not in done]
-        for folder in news:
-            current = [Path(row["path"]) for row in kit.locations()["models"]]
-            if folder not in current:
-                kit.set_location("models", folder)
-                if not _chosen_before(folder):
-                    kit.set_location("models", current[0])  # Still only read from the other one.
+        first = self._first if self._first and Path(kit.locations()["models"][0]["path"]) != self._first else None
+        done, problem = self._read_brought(), None
+        news = [f for f in _folders_of_older_versions() if str(f) not in done] if self._brought else []
+        for folder in [first, *news] if first else news:
+            chosen = folder == first or _chosen_before(folder)
+            try:
+                if problem and problem.key == "store.busy":
+                    raise problem  # Every call would wait for the other tool again.
+                if folder == first or folder not in [Path(row["path"]) for row in kit.locations()["models"]]:
+                    kit.set_location("models", folder, read_only=not chosen)
+            except KitError as exc:
+                if exc.key not in LATER:
+                    raise
+                problem = exc
+                if chosen:
+                    self._waiting = folder
+                continue  # Tried again at the next start.
+            if chosen:
+                self._waiting = None
+            if folder in news:
+                done.append(str(folder))
         if news:
-            self._brought.write_text(json.dumps(done + [str(f) for f in news], ensure_ascii=False) + "\n", encoding="utf-8")
+            self._write_brought(done)
+
+    def _read_brought(self) -> list[str]:
+        try:
+            return json.loads(self._brought.read_text(encoding="utf-8")) if self._brought else []
+        except (OSError, ValueError):
+            return []
+
+    def _write_brought(self, done: list[str]) -> None:
+        if self._brought:
+            self._brought.write_text(json.dumps(done, ensure_ascii=False) + "\n", encoding="utf-8")
 
     def folders(self) -> list[Path]:
         """The model folders on connected disks. The first receives new files."""
@@ -238,9 +275,9 @@ class ModelStore:
 
     @property
     def primary_dir(self) -> Path:
-        first = self.kit.locations()["models"][0]
+        first = self.kit_for_new_files().locations()["models"][0]
         if not first["connected"]:
-            raise KitError("location.offline", f"{first['path']} is not connected", {"path": first["path"]})
+            raise KitError("location.offline", f"{first['path']} is not connected", {"folder": first["path"]})
         return Path(first["path"])
 
     def find_lora(self, filename: str) -> str | None:
@@ -265,6 +302,9 @@ class ModelStore:
                     if folder not in out[name]:
                         out[name].append(folder)
         return out
+
+    def offline(self, groups: Iterable[str]) -> bool:
+        return any(row["state"] == "offline" for group in groups for row in self.kit.status(group))
 
     def runtime_ready(self) -> bool:
         return self.kit.ready(RUNTIME)
@@ -309,7 +349,7 @@ class ModelStore:
         """Download what is missing in a model group or in the runtime, and check what was never checked."""
         if feature not in self.features:
             raise KeyError(f"Unknown group: {feature}. Valid: {', '.join(self.features)}")
-        self.kit.install(feature, progress)
+        (self.kit if feature == RUNTIME else self.kit_for_new_files()).install(feature, progress)
         return {"group": feature, "components": self.kit.status(feature)}
 
     def register_local_weight(

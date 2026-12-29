@@ -13,6 +13,7 @@ from libkakunouko import KitError
 
 from .graphs import compile_recipe
 from .data_move import DataMoveError
+from .models import fills_models
 from .service import StudioService
 
 
@@ -256,8 +257,11 @@ class Worker:
         try:
             if changing:
                 self.service.changing.set()
-            result = self.service.models.kit.call(method, progress=lambda p: self.send({"id": req_id, "progress": p}),
-                                                  cancelled=self._stops[req_id].is_set, **params)
+            models = self.service.models
+            kit = models.kit_for_new_files() if fills_models(method, params) else models.kit
+            result = kit.call(method, progress=lambda p: self.send({"id": req_id, "progress": p}), cancelled=self._stops[req_id].is_set, **params)
+            if method in ("locations.set", "locations.move") and params.get("kind") == "models" and not params.get("read_only"):
+                models.models_folder_chosen()
             self.send({"id": req_id, "ok": True, "result": result})
         except Exception as exc:
             self.fail(req_id, exc)

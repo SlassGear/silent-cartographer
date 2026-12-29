@@ -362,6 +362,9 @@ const STRINGS: Record<string, Text> = {
   'failed.notEnded': { 'zh-CN': '这个文件夹里的项目上次没有搬完。请先不指定数据文件夹打开一次本软件，让它把项目放回去。', en: 'A move of the projects in this folder was cut off. Start The Silent Cartographer once without naming a data folder, so that it can put them back.' },
   'failed.inTheWay': { 'zh-CN': '这个文件夹不是空的：{path}。“{aside}”里的项目要放回这里，请先把它移开', en: 'The folder is not empty: {path}. Move it away, because the projects in {aside} belong there' },
   'failed.leftBehind': { 'zh-CN': '上次搬移在“{path}”里留下了项目。请选择另一个文件夹；如果本软件里的项目是完整的，也可以删除它。', en: 'An earlier move left projects in “{path}”. Choose another folder, or delete that one if your projects are complete in The Silent Cartographer.' },
+  'failed.modelsOffline': { 'zh-CN': '模型所在的磁盘没有连接，请接上后再试。', en: 'The disk with the models is not connected. Connect it and try again.' },
+  'failed.folderOffline': { 'zh-CN': '{folder} 所在的磁盘没有连接。请接上后再试，或在「模型」页另选位置。', en: 'The disk with {folder} is not connected. Connect it and try again, or choose another folder on the models page.' },
+  'failed.storeBusy': { 'zh-CN': '另一个 SG 工具正在下载、搬移或清理内容，请稍后重试。', en: 'Another SG tool is downloading, moving or deleting content. Try again later.' },
   'openModels': { 'zh-CN': '去安装', en: 'Go to install' },
   'failed.other': { 'zh-CN': '没有完成', en: 'That did not work' },
 };
@@ -385,5 +388,9 @@ export function reasonOf(error: unknown, lang: Lang): string {
   if (inTheWay) return t('failed.inTheWay', lang, { path: inTheWay[1], aside: inTheWay[2] });
   const leftBehind = /^An earlier move left projects in (.*)\. Choose another folder, or delete/s.exec(text);
   if (leftBehind) return t('failed.leftBehind', lang, { path: leftBehind[1] });
+  if (text.startsWith('The disk with the models is not connected')) return t('failed.modelsOffline', lang);
+  const folderOffline = /^(.*) is not connected$/s.exec(text);
+  if (folderOffline) return t('failed.folderOffline', lang, { folder: folderOffline[1] });
+  if (text.startsWith('another SlassGear tool is ')) return t('failed.storeBusy', lang);
   return text;
 }

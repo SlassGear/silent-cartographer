@@ -95,7 +95,7 @@ export const App: React.FC = () => {
       const names = missing.map(id => state?.models.groups.find(g => g.id === id)).map((g, i) => (g ? (lang === 'zh-CN' ? g.label_zh : g.label) : missing[i]));
       return setNotice({ text: t('failed.missing', { names: names.join(lang === 'zh-CN' ? '、' : ', ') }), error: true, install: true });
     }
-    setNotice({ text: error ? `${t(key)}: ${reason(error)}` : t(key), error: true });
+    setNotice({ text: error ? `${t(key)}: ${reasonOf(error, lang)}` : t(key), error: true });
   };
 
   useEffect(() => {
@@ -321,7 +321,7 @@ export const App: React.FC = () => {
           await window.studio.call('loras.import', { path, category: 'style' });
           added.push(fileName(path));
         } catch (error) {
-          failed.push(`${fileName(path)} (${reason(error)})`);
+          failed.push(`${fileName(path)} (${reasonOf(error, lang)})`);
         }
       }
       if (added.length > 0) {

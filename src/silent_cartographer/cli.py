@@ -461,7 +461,7 @@ def _run(args: argparse.Namespace, svc: StudioService) -> int:
             _emit(res, args.as_json)
             return 0 if res["ready"] else 1
         elif args.bundle_cmd == "install":
-            svc.models.kit.import_bundle(args.bundle, _show_progress, reference=args.mode == "reference")
+            svc.models.kit_for_new_files().import_bundle(args.bundle, _show_progress, reference=args.mode == "reference")
             _emit(svc.models.inspect(), args.as_json)
         return 0
     if args.cmd == "serve":

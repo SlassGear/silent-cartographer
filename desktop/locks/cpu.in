@@ -2,4 +2,4 @@ numpy==2.5.3
 pillow==12.3.0
 pyyaml==6.0.3
 opencv-python-headless==5.1.0.95
-libkakunouko @ https://github.com/SlassGear/kakunouko/releases/download/v0.1.0/libkakunouko-0.1.0-py3-none-any.whl#sha256=8df467b33f69c89d7d5a46820caaed435a298f2f74541f95d48dfd495e4fd2ca
+libkakunouko @ https://github.com/SlassGear/kakunouko/releases/download/v0.1.1/libkakunouko-0.1.1-py3-none-any.whl#sha256=f1feb7a41e9d3b2ea9462ff67499712114d996647d2e784c03fda290a4182a3b
