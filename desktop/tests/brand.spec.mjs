@@ -71,7 +71,7 @@ test('topbar lockup, About nameplate with seven units, and the SlassGear theme',
     await expect(about.locator('.about-unit-chip.current')).toContainText('SG-05');
     // The machine draws itself once the nameplate has loaded.
     await expect(page.getByTestId('about-unit-plate').locator('.sg-mech path').first()).toBeAttached();
-    await expect(about).toContainText('v0.3.1');
+    await expect(about).toContainText('v0.4.0');
     await page.waitForTimeout(1500); // the nameplate's one-time entrance
     await snap(page, 'about-nameplate');
     await page.keyboard.press('Escape');
