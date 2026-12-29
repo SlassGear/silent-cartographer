@@ -681,6 +681,7 @@ class TestDataFolder(IsolatedCase):
         away.rename(self.disk)
         self.check_whole(self.new_service(backend="fixture"), self.disk)
 
+    @unittest.skipIf(os.name == "nt", "Windows has no sync for folders")
     def test_a_sync_error_stops_the_deletion(self) -> None:
         real, real_choose, failing = os.fsync, data_move._choose, []
 
