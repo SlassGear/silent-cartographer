@@ -1,0 +1,240 @@
+{
+  "groups": {
+    "core-krea2": {
+      "label": "Krea 2 Turbo Core (12GB INT8 + Style Reference)",
+      "label_zh": "Krea 2 Turbo 核心组（12GB INT8 + 官方风格参考）",
+      "required_for": [
+        "concept",
+        "style",
+        "pixel",
+        "ui",
+        "upscale"
+      ],
+      "optional": false,
+      "nsfw": false
+    },
+    "core-moss": {
+      "label": "MOSS-Image SFT Core (Apache-2.0, Edit + Control + 8-Step DMD)",
+      "label_zh": "MOSS-Image SFT 核心组（Apache-2.0，含编辑、深度控制与 8 步加速）",
+      "required_for": [
+        "concept",
+        "style",
+        "edit",
+        "pose",
+        "ui"
+      ],
+      "optional": false,
+      "nsfw": false
+    },
+    "core-zimage": {
+      "label": "Z-Image Base Core + 8-Step Distill + ControlNet Union 2.1 (Apache-2.0)",
+      "label_zh": "Z-Image-Base 核心组 + 8 步加速 + 动作控制网（Apache-2.0）",
+      "required_for": [
+        "concept",
+        "pose",
+        "upscale"
+      ],
+      "optional": true,
+      "nsfw": false
+    },
+    "pack-pixel-art": {
+      "label": "Krea 2 Pixel Art LoRAs (32/64/128, MIT)",
+      "label_zh": "Krea 2 像素艺术 LoRA 组（32/64/128，MIT）",
+      "required_for": [
+        "pixel",
+        "ui"
+      ],
+      "optional": true,
+      "nsfw": false
+    },
+    "pack-krea2-edit": {
+      "label": "Krea 2 Identity/General Edit V2 + Inpaint (Personal/Non-Commercial)",
+      "label_zh": "Krea 2 身份/通用编辑 V2 + 局部重绘（个人非商用授权）",
+      "required_for": [
+        "sheet",
+        "edit"
+      ],
+      "optional": true,
+      "nsfw": false
+    },
+    "pack-nsfw-uncensored": {
+      "label": "Uncensored / NSFW Opt-In Pack (Heretic Encoder + MOSS NSFW, Apache-2.0)",
+      "label_zh": "NSFW 解锁可选组（Heretic 消融编码器 + MOSS 解锁，Apache-2.0）",
+      "required_for": [],
+      "optional": true,
+      "nsfw": true
+    },
+    "pack-sr-upscalers": {
+      "label": "4K/6K Super-Resolution & Matting Utilities",
+      "label_zh": "4K/6K 超分与抠图辅助权重",
+      "required_for": [
+        "upscale",
+        "pixel"
+      ],
+      "optional": true,
+      "nsfw": false
+    }
+  },
+  "models": {
+    "krea2_turbo_int8_convrot": {
+      "commercial_ok": true,
+      "role": "unet",
+      "family": "krea2"
+    },
+    "qwen3vl_4b_fp8_scaled": {
+      "commercial_ok": true,
+      "role": "text_encoder",
+      "family": "krea2"
+    },
+    "qwen_image_vae": {
+      "commercial_ok": true,
+      "role": "vae",
+      "family": "krea2"
+    },
+    "krea2_style_reference": {
+      "commercial_ok": true,
+      "role": "lora",
+      "family": "krea2"
+    },
+    "moss_image_sft_int8_convrot": {
+      "commercial_ok": true,
+      "role": "unet",
+      "family": "moss"
+    },
+    "qwen3.5_9b_w4a8_gptq": {
+      "commercial_ok": true,
+      "role": "text_encoder",
+      "family": "moss"
+    },
+    "flux2_vae": {
+      "commercial_ok": true,
+      "role": "vae",
+      "family": "moss"
+    },
+    "moss_image_edit_lora": {
+      "commercial_ok": true,
+      "role": "lora",
+      "family": "moss"
+    },
+    "moss_image_color_depth_control": {
+      "commercial_ok": true,
+      "role": "lora",
+      "family": "moss"
+    },
+    "moss_image_8steps_dmd": {
+      "commercial_ok": true,
+      "role": "lora",
+      "family": "moss"
+    },
+    "z_image_int8_convrot": {
+      "commercial_ok": true,
+      "role": "unet",
+      "family": "zimage"
+    },
+    "z_image_turbo_int8_convrot": {
+      "commercial_ok": true,
+      "role": "unet",
+      "family": "zimage"
+    },
+    "qwen_3_4b": {
+      "commercial_ok": true,
+      "role": "text_encoder",
+      "family": "zimage"
+    },
+    "z_image_ae_vae": {
+      "commercial_ok": true,
+      "role": "vae",
+      "family": "zimage"
+    },
+    "z_image_fun_8steps_lora": {
+      "commercial_ok": true,
+      "role": "lora",
+      "family": "zimage"
+    },
+    "z_image_fun_controlnet_union_21": {
+      "commercial_ok": true,
+      "role": "controlnet",
+      "family": "zimage"
+    },
+    "k2_pixel32": {
+      "commercial_ok": true,
+      "role": "lora",
+      "family": "krea2"
+    },
+    "k2_pixel64": {
+      "commercial_ok": true,
+      "role": "lora",
+      "family": "krea2"
+    },
+    "k2_pixel128": {
+      "commercial_ok": true,
+      "role": "lora",
+      "family": "krea2"
+    },
+    "krea2_identity_edit_v2_r64": {
+      "commercial_ok": false,
+      "role": "lora",
+      "family": "krea2"
+    },
+    "krea2_general_edit_v2_r64": {
+      "commercial_ok": false,
+      "role": "lora",
+      "family": "krea2"
+    },
+    "krea2_inpaint_edit_v2": {
+      "commercial_ok": true,
+      "role": "lora",
+      "family": "krea2"
+    },
+    "qwen3_vl_4b_heretic_fp8": {
+      "commercial_ok": true,
+      "role": "text_encoder",
+      "family": "krea2",
+      "nsfw": true
+    },
+    "moss_nsfw_uncensored_lora": {
+      "commercial_ok": true,
+      "role": "lora",
+      "family": "moss",
+      "nsfw": true,
+      "trigger_word": "moss_xvstyle",
+      "mirror_note": "blocked_on_hf_mirror_403_requires_manual_or_explicit_fallback"
+    },
+    "realesrgan_x4plus": {
+      "commercial_ok": true,
+      "role": "upscaler",
+      "family": "shared"
+    },
+    "toonout_matting": {
+      "commercial_ok": true,
+      "role": "matting",
+      "family": "shared"
+    }
+  },
+  "not_found_on_hf": [
+    {
+      "name": "QuadView_krea2_v1.safetensors",
+      "video_ref": "P3",
+      "status": "not_found_on_hf",
+      "alternative": "krea2_identity_edit_v2_r64.safetensors (krea2_identity_sheet)"
+    },
+    {
+      "name": "OmniSR_X4_DIV2K.safetensors",
+      "video_ref": "P6",
+      "status": "not_found_on_hf",
+      "alternative": "RealESRGAN_x4plus.pth (already in ~/Models/shared/upscale_models)"
+    },
+    {
+      "name": "4xPurePhoto-RealPLSKR.pth",
+      "video_ref": "P5",
+      "status": "not_found_on_hf",
+      "alternative": "RealESRGAN_x4plus.pth (already in ~/Models/shared/upscale_models)"
+    },
+    {
+      "name": "Krea2-gpt anime render / MuseByStable / moodyKrea2Mix",
+      "video_ref": "P6",
+      "status": "not_found_on_hf",
+      "alternative": "Comfy-Org/Krea-2 official INT8 + 397-style library (or manual safe .safetensors import)"
+    }
+  ]
+}

@@ -28,6 +28,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { ModelsPage } from './environment';
 import type { Lang } from './i18n';
 import {
   assetUrl,
@@ -73,7 +74,6 @@ interface LoraHubProps {
   onSubtabChange: (subtab: LoraHubSubtab) => void;
   onRefreshState: (projectId?: string) => Promise<void>;
   onUseLora: (lora: LoraRecord) => void;
-  onDownloadGroup: (groupId: string) => Promise<void>;
   onImportLocalLora: () => Promise<void>;
 }
 
@@ -103,7 +103,6 @@ export const LoraHub: React.FC<LoraHubProps> = ({
   onSubtabChange: setSubtab,
   onRefreshState,
   onUseLora,
-  onDownloadGroup,
   onImportLocalLora,
 }) => {
   const zh = lang === 'zh-CN';
@@ -1266,101 +1265,7 @@ export const LoraHub: React.FC<LoraHubProps> = ({
         </div>
       )}
 
-      {/* ==================== SUBTAB 4: BASE MODELS & SHARED STORE ==================== */}
-      {subtab === 'models' && (
-        <div className="flex flex-col gap-5" data-testid="lora-models-panel">
-          <Card size="sm">
-            <CardHeader className="flex-row items-center justify-between gap-4">
-              <div>
-                <CardTitle>{zh ? '4 层共享模型仓 & 12GB VRAM 防护' : '4-Layer Shared Model Store & 12GB VRAM Profile'}</CardTitle>
-                <CardDescription>
-                  {zh
-                    ? `主目录：${state?.models.primary_dir ?? '~/Models/shared'} · 国内镜像优先：${(state?.models.mirrors ?? []).join(' → ')}`
-                    : `Primary: ${state?.models.primary_dir ?? '~/Models/shared'} · China Mirrors: ${(state?.models.mirrors ?? []).join(' -> ')}`}
-                </CardDescription>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="outline">
-                  {zh ? '显卡' : 'GPU'}: {state?.models.hardware.gpu_name || (zh ? '未检测到' : 'none found')}
-                  {state?.models.hardware.vram_mib ? ` (${state.models.hardware.vram_mib} MiB)` : ''}
-                </Badge>
-                <Badge variant="outline">{zh ? '内存' : 'RAM'}: {state?.models.hardware.ram_gib ?? 0} GiB</Badge>
-              </div>
-            </CardHeader>
-          </Card>
-
-          <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {state?.models.groups.map(grp => (
-              <Card key={grp.id} size="sm">
-                <CardHeader className="flex-row items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <CardTitle className="text-sm">{zh ? grp.label_zh : grp.label}</CardTitle>
-                      {grp.nsfw && <Badge variant="destructive">{zh ? '成人内容，按需下载' : 'Adult content, opt-in'}</Badge>}
-                      {grp.reused_count > 0 && (
-                        <Badge variant="secondary">
-                          {zh ? `已复用 ${grp.reused_count} 个文件` : `Reused ${grp.reused_count}`}
-                        </Badge>
-                      )}
-                    </div>
-                    <CardDescription>
-                      {grp.installed_count}/{grp.total_count} · {(grp.total_bytes / 1e9).toFixed(1)} GB
-                    </CardDescription>
-                  </div>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant={grp.ready ? 'secondary' : 'default'}
-                    disabled={busy}
-                    onClick={() => onDownloadGroup(grp.id)}
-                  >
-                    {grp.ready ? (zh ? '已就绪' : 'Ready') : zh ? '补齐缺项' : 'Sync Group'}
-                  </Button>
-                </CardHeader>
-                <CardContent className="space-y-1">
-                  {grp.models.map(m => (
-                    <div key={m.id} className="flex items-center justify-between text-xs px-2 py-1 rounded bg-muted/60">
-                      <span className="truncate font-mono text-[11px]">{m.filename}</span>
-                      <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                        <Badge variant={m.commercial_ok ? 'outline' : 'secondary'} className="text-[10px]">
-                          {m.license}
-                        </Badge>
-                        <span className={m.present ? 'text-foreground font-bold' : 'text-muted-foreground'}>
-                          {m.present ? '✓' : '○'}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            ))}
-          </section>
-
-          {(state?.models.not_found_on_hf ?? []).length > 0 && (
-            <Card size="sm">
-              <CardHeader>
-                <CardTitle>{zh ? '视频中未在 HuggingFace 找到的第三方网盘权重（已标记）' : 'Video 3rd-Party Weights Not Found on HuggingFace'}</CardTitle>
-                <CardDescription>
-                  {zh
-                    ? '为确保安全仅信任 HuggingFace / 国内镜像来源；下列网盘专有文件没有可信来源，旁边列出了替代方案'
-                    : 'No trusted source; the alternative is listed next to each (or import manually as verified .safetensors)'}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-1.5">
-                {state?.models.not_found_on_hf?.map(item => (
-                  <div key={item.name} className="flex flex-wrap items-center justify-between gap-2 text-xs px-2.5 py-1.5 rounded bg-muted/40 border border-border">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="outline">{item.video_ref}</Badge>
-                      <span className="font-mono">{item.name}</span>
-                    </div>
-                    <span className="text-[11px] text-muted-foreground">→ {item.alternative}</span>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
-        </div>
-      )}
+      {subtab === 'models' && state && <ModelsPage state={state} lang={lang} busy={busy} onChanged={onRefreshState} />}
     </main>
   );
 };

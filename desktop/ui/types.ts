@@ -1,3 +1,4 @@
+import type { Problem, Progress } from '@slassgear/libkakunouko-react';
 export type StudioTab =
   | 'concept'
   | 'style'
@@ -187,7 +188,6 @@ export interface ModelGroupInfo {
   ready: boolean;
   installed_count: number;
   total_count: number;
-  reused_count: number;
   total_bytes: number;
   models: Array<{
     id: string;
@@ -197,7 +197,7 @@ export interface ModelGroupInfo {
     commercial_ok: boolean;
     nsfw: boolean;
     present: boolean;
-    source: string;
+    state: string;
     size_bytes: number;
   }>;
 }
@@ -219,6 +219,9 @@ export interface StudioState {
   backend_effective: string;
   comfy_alive: boolean;
   comfy_url: string;
+  runtime_ready: boolean;
+  /** Files for the diagnostics. */
+  logs: string[];
   comfy_mode: 'studio' | 'native';
   modes: string[];
   pipelines: Record<string, string[]>;
@@ -232,8 +235,7 @@ export interface StudioState {
   models: {
     primary_dir: string;
     search_dirs: string[];
-    mirrors?: string[];
-    not_found_on_hf?: Array<{ name: string; video_ref: string; status: string; alternative: string }>;
+    not_found_on_hf: Array<{ name: string; video_ref: string; status: string; alternative: string }>;
     groups: ModelGroupInfo[];
     hardware: { gpu_name: string; vram_mib: number; ram_gib: number; recommended_profile: string };
   };
@@ -241,7 +243,9 @@ export interface StudioState {
 
 export interface StudioBridge {
   call: <T = any>(method: string, params?: Record<string, any>) => Promise<T>;
-  choose: (kind: 'image' | 'lora' | 'directory') => Promise<string | null>;
+  kit: (call: number, method: string, params: object, onProgress: (step: Progress) => void) => Promise<{ result?: any; problem?: Problem }>;
+  kitCancel: (call: number) => void;
+  choose: (kind: 'image' | 'lora' | 'model' | 'directory') => Promise<string | null>;
   saveAs: (options?: { defaultPath?: string }) => Promise<string | null>;
   reveal: (target: string) => Promise<void>;
   openExternal: (url: string) => Promise<void>;

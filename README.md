@@ -55,17 +55,20 @@ Domain boundaries and vocabulary live in [CONTEXT.md](CONTEXT.md).
 6. **Pixel Art Forge (`pixel`)** — `Krea 2 + k2-pixel32/64/128` from a description, with sampling on the drawn pixel grid (alpha-weighted downsampling when there is none), border cutout, `<=32`-color palette quantization and hard binary alpha.
 7. **Game UI (`ui`)** — from one description, with an optional reference screen: a whole screen at about 4 MP (2 MP when it follows a reference) with readable Chinese text, a **kit** of transparent parts (panel, title plate, button, tab, item slot, close button, bar) with nine-slice margins and four button states, or a set of 32/64/128 px **pixel icons**. Screens and kits come in a painted and a pixel look; kits are plain PNG files plus `ui_kit.json`.
 8. **4K / 6K Super-Resolution (`upscale`)** — `4x SR + Tiled VAE + Krea 2 3-step`, Krea 2 dual-pass `bislerp 1.5x`, and `Ultimate SD Upscale`, with MKL ColorMatch and an A/B split slider.
-9. **LoRA & Model Lab (`loras`)** — 7 model groups with `.safetensors` validation, `~/Models/shared` reuse (existing weights are never downloaded again), license badges, offline bundles and an `ai-toolkit` dataset exporter.
+9. **LoRA & Model Lab (`loras`)** — 7 model groups pinned by SHA-256, `~/Models/shared` reuse (existing weights are never downloaded again), licenses, offline bundles and an `ai-toolkit` dataset exporter.
 
 ## Quick start
 
-Installers for Windows x64 and Linux x64 are on [SlassGear/silent-cartographer-releases](https://github.com/SlassGear/silent-cartographer-releases/releases). They bring their own Python and a `silent-cartographer` CLI under `resources/studio/bin`. GPU generation goes through a ComfyUI server you already run (default `http://127.0.0.1:8188`, or `SILENT_CARTOGRAPHER_COMFY_URL`); without one, the app runs the zero-GPU sample backend.
+Installers for Windows x64 and Linux x64 are on [SlassGear/silent-cartographer-releases](https://github.com/SlassGear/silent-cartographer-releases/releases). They bring their own Python and a `silent-cartographer` CLI under `resources/studio/bin`. **LoRA & models → Base Models** installs the drawing engine (ComfyUI with PyTorch, about 4 GB) and the model groups, checks and repairs them, and imports offline bundles. Models, runtime and projects can each go to another disk there. A ComfyUI that already runs at `http://127.0.0.1:8188` is used first, and `SILENT_CARTOGRAPHER_COMFY_URL` names the only one to use; without either and without the engine, the app runs the zero-GPU sample backend.
+
+The engine and the models are kept by [kakunouko](https://github.com/SlassGear/kakunouko) and shared with other SG tools.
 
 From source:
 
 ```bash
 # Desktop app in zero-GPU fixture mode
 npm --prefix desktop install
+python3 desktop/package.py kit
 npm --prefix desktop run build
 SILENT_CARTOGRAPHER_TEST_BACKEND=fixture npm --prefix desktop start
 
@@ -82,11 +85,11 @@ Click **[SG-05]** in the top bar for the unit nameplate. The theme button in the
 
 The Silent Cartographer used to be Krea Image Studio. The first start of the desktop app or the CLI moves the old data once: `~/.local/share/krea-image-studio` becomes `~/.local/share/silent-cartographer`, and the paths stored in projects follow. The desktop profile moves the same way (`Krea Image Studio` → `The Silent Cartographer` under the app data folder). Close Krea Image Studio first; if it is still running, the move is refused and nothing changes. Model weights stay in `~/Models/shared` and are not downloaded again.
 
-The old `krea-studio` command, the `KREA_STUDIO_*` variables and `krea-image-offline-*.json` bundles are no longer recognised: use `silent-cartographer`, `SILENT_CARTOGRAPHER_*` and a `silent-cartographer-offline-*.json` bundle.
+The old `krea-studio` command and the `KREA_STUDIO_*` variables are no longer recognised: use `silent-cartographer` and `SILENT_CARTOGRAPHER_*`.
 
 ## CLI (`silent-cartographer`) & Agent Skill
 
-`silent-cartographer` exposes the desktop app's capabilities on the same project store (`--data-dir` or `SILENT_CARTOGRAPHER_DATA_DIR` picks the folder; stdout is one JSON document).
+`silent-cartographer` exposes the desktop app's capabilities on the same project store (`--data-dir` or `SILENT_CARTOGRAPHER_DATA_DIR` picks the folder; stdout is one JSON document). `silent-cartographer kakunouko` moves folders, repairs, and shows disk usage.
 
 ```bash
 silent-cartographer styles search --query "gothic" --json
@@ -103,6 +106,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v   # Python tests, no GPU
 npm --prefix desktop run build                            # typecheck + Vite bundle
 npm --prefix desktop test                                 # headless Electron E2E (Xvfb on Linux)
 python3 desktop/branding/build_icons.py                   # desktop icons from the SG-05 cartridge pixels
+python3 desktop/package.py kit                            # the kakunouko program, needed by the tests and the app
 python3 desktop/package.py desktop                        # stage the bundled Python, wheels and source
 npm --prefix desktop run pack                             # installers in desktop/release
 ```

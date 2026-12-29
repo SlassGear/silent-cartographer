@@ -1,22 +1,25 @@
-"""Managed ComfyUI client, runtime installer, live /object_info validator, and multi-stage VRAM-flushing executor."""
+"""ComfyUI: the client with its multi-stage, VRAM-flushing executor, and the server we start from the installed runtime."""
 
 from __future__ import annotations
 
 import json
 import mimetypes
+import os
+import shlex
+import socket
 import subprocess
-import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from PIL import Image
 
-from .models import ModelStore
+from .models import OWN_PACK, SHARED_PACK, ModelStore
 from .postprocess import composite_face_roi, detect_face_roi
 
 
@@ -25,9 +28,11 @@ class ComfyUIError(RuntimeError):
 
 
 class ComfyUIClient:
-    def __init__(self, base_url: str = "http://127.0.0.1:8188", studio_key: str | None = None) -> None:
+    def __init__(self, base_url: str = "http://127.0.0.1:8188", studio_key: str | None = None, ended: Callable[[], str] = lambda: "") -> None:
         self.base_url = base_url.rstrip("/")
         self.studio_key = studio_key
+        # Says why a server of our own is gone; waiting for it would be in vain.
+        self.ended = ended
         self._alive: tuple[float, bool] | None = None
 
     def _headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
@@ -161,8 +166,13 @@ class ComfyUIClient:
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
             hist_req = urllib.request.Request(f"{self.base_url}/history/{prompt_id}", headers=self._headers())
-            with urllib.request.urlopen(hist_req, timeout=15) as resp:
-                hist = json.loads(resp.read().decode("utf-8"))
+            try:
+                with urllib.request.urlopen(hist_req, timeout=15) as resp:
+                    hist = json.loads(resp.read().decode("utf-8"))
+            except OSError:
+                if reason := self.ended():
+                    raise ComfyUIError(f"ComfyUI ended while drawing. {reason}") from None
+                raise
             if prompt_id in hist:
                 entry = hist[prompt_id]
                 status = entry.get("status", {})
@@ -256,74 +266,103 @@ class ComfyUIClient:
         }
 
 
-def write_extra_model_paths(runtime_dir: Path, model_store: ModelStore) -> Path:
-    """Write ComfyUI extra_model_paths.yaml pointing directly at ~/Models/shared (zero weight duplication)."""
-    runtime_dir.mkdir(parents=True, exist_ok=True)
-    lines = ["silent_cartographer_shared:"]
-    lines.append(f"  base_path: {model_store.primary_dir}")
-    for sub in ("checkpoints", "diffusion_models", "loras", "text_encoders", "vae", "upscale_models", "model_patches", "controlnet"):
-        lines.append(f"  {sub}: {sub}")
-    for idx, extra in enumerate(model_store.extra_dirs):
-        if extra.exists():
-            lines.append(f"silent_cartographer_extra_{idx}:")
-            lines.append(f"  base_path: {extra}")
-            for sub in ("checkpoints", "diffusion_models", "loras", "text_encoders", "vae", "upscale_models", "model_patches"):
-                lines.append(f"  {sub}: {sub}")
-    out = runtime_dir / "extra_model_paths.yaml"
-    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return out
+def write_model_paths(path: Path, models: ModelStore, nodes: Path | None = None) -> Path:
+    """The folders of every model for ComfyUI's --extra-model-paths-config. JSON is valid YAML."""
+    rows = {name: "\n".join(folders) for name, folders in models.comfy_folders().items()}
+    if nodes:
+        rows["custom_nodes"] = str(nodes)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"silent_cartographer": rows}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return path
 
 
-def prepare_runtime(
-    runtime_dir: Path | str,
-    model_store: ModelStore,
-    *,
-    python_exe: str | None = None,
-    install_requirements: bool = True,
-    pip_mirror: str = "https://pypi.tuna.tsinghua.edu.cn/simple",
-) -> dict[str, Any]:
-    """Clone Comfy-Org/ComfyUI and the 3 audited custom node packs, reusing system PyTorch CUDA."""
-    rt = Path(runtime_dir).expanduser().resolve()
-    rt.mkdir(parents=True, exist_ok=True)
-    comfy_dir = rt / "ComfyUI"
-    if not comfy_dir.exists():
-        subprocess.run(
-            ["git", "clone", "--depth", "1", "https://github.com/Comfy-Org/ComfyUI.git", str(comfy_dir)],
-            check=True,
-        )
+# Loaded by our ComfyUI as a custom node: it ends when the app is gone, however that happened.
+EXIT_WITH_APP = """import os
+import sys
+import threading
 
-    cn_dir = comfy_dir / "custom_nodes"
-    cn_dir.mkdir(parents=True, exist_ok=True)
-    installed_nodes = []
-    for node in model_store.lock.get("custom_nodes", []):
-        dst = cn_dir / node["id"]
-        if not dst.exists():
-            subprocess.run(["git", "clone", "--depth", "1", node["repo"], str(dst)], check=True)
-        installed_nodes.append({"id": node["id"], "path": str(dst)})
+NODE_CLASS_MAPPINGS = {}
 
-    extra_yaml = write_extra_model_paths(rt, model_store)
-    py = python_exe or sys.executable
-    if install_requirements:
-        req_file = comfy_dir / "requirements.txt"
-        # Filter out torch/torchvision/torchaudio so we NEVER overwrite/redownload existing CUDA torch
-        filtered = rt / "comfy_requirements_notorch.txt"
-        lines = [
-            l for l in req_file.read_text(encoding="utf-8").splitlines()
-            if l.strip()
-            and not l.strip().startswith("#")
-            and l.strip().lower().split("=")[0].split(">")[0].split("<")[0].split("~")[0].split("!")[0].split("[")[0].strip()
-            not in {"torch", "torchvision", "torchaudio", "comfyui-workflow-templates"}
-        ]
-        filtered.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        subprocess.run(
-            [py, "-m", "pip", "install", "-i", pip_mirror, "-r", str(filtered)],
-            check=True,
-        )
 
-    return {
-        "runtime_dir": str(rt),
-        "comfy_dir": str(comfy_dir),
-        "extra_model_paths": str(extra_yaml),
-        "custom_nodes": installed_nodes,
-        "python": py,
-    }
+def wait():
+    sys.stdin.buffer.read()
+    os._exit(0)
+
+
+threading.Thread(target=wait, daemon=True).start()
+"""
+
+
+class ManagedComfyUI:
+    """ComfyUI from the installed runtime, on a free port of this computer. Started when a picture needs it."""
+
+    def __init__(self, work: Path, models: ModelStore) -> None:
+        self.work, self.models = Path(work), models
+        self.log = self.work / "comfyui.log"
+        self.extra_args = shlex.split(os.environ.get("SILENT_CARTOGRAPHER_COMFY_ARGS", ""))
+        self._process: subprocess.Popen[bytes] | None = None
+        self._paths = ""
+        self.url = ""
+
+    @property
+    def running(self) -> bool:
+        return self._process is not None and self._process.poll() is None
+
+    def start(self, timeout_s: float = 240.0) -> str:
+        """Returns the address. Starts again when a model folder was added since."""
+        own = self.models.kit.path(OWN_PACK)
+        config = write_model_paths(self.work / "model-paths.yaml", self.models, own / "nodes")
+        paths = config.read_text(encoding="utf-8")
+        if self.running and paths == self._paths:
+            return self.url
+        self.stop()
+        shared = self.models.kit.path(SHARED_PACK)
+        python = shared / "python" / ("python.exe" if os.name == "nt" else "bin/python3")
+        base = self.work / "comfyui"
+        node = base / "custom_nodes" / "exit_with_app"
+        node.mkdir(parents=True, exist_ok=True)
+        (node / "__init__.py").write_text(EXIT_WITH_APP, encoding="utf-8")
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONSTARTUP", "VIRTUAL_ENV", "CONDA_PREFIX")}
+        # The packs are shared and read-only: nothing may be written next to their sources.
+        env |= {"PYTHONPATH": str(own / "site"), "PYTHONNOUSERSITE": "1", "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1", "HF_HUB_OFFLINE": "1"}
+        with self.log.open("wb") as log:
+            self._process = subprocess.Popen(
+                [str(python), str(own / "comfy" / "main.py"), "--listen", "127.0.0.1", "--port", str(port),
+                 "--base-directory", str(base), "--extra-model-paths-config", str(config),
+                 "--disable-auto-launch", "--disable-api-nodes", "--preview-method", "none", *self.extra_args],
+                cwd=self.work, env=env, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        self.url, self._paths = f"http://127.0.0.1:{port}", paths
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline and self.running:
+            if ComfyUIClient(self.url).is_alive():
+                return self.url
+            time.sleep(0.3)
+        ended = not self.running
+        self.stop()
+        raise ComfyUIError(f"ComfyUI {'ended while starting' if ended else 'did not start in time'}. {self.last_lines()}")
+
+    def last_lines(self) -> str:
+        """The end of the log, for an error message."""
+        try:
+            lines = self.log.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+        except OSError:
+            lines = []
+        return f"Log: {self.log}\n" + "\n".join(lines[-6:])
+
+    def stop(self) -> None:
+        process, self._process = self._process, None
+        if process is None:
+            return
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        process.stdin.close()

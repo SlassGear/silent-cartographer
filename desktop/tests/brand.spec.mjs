@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { launchOptions, packagedExecutable } from './app.mjs';
+import { interpreter, isolated, launchOptions, packagedExecutable } from './app.mjs';
 
 const repo = path.resolve('..');
 const capDir = process.env.SILENT_CARTOGRAPHER_CAPTURE_DIR;
@@ -154,7 +154,8 @@ test('first start moves Krea Image Studio data and profile and opens the old pro
   mkdirSync(oldProfile, { recursive: true });
   writeFileSync(path.join(oldProfile, 'marker.txt'), 'old profile');
   const made = execFileSync(
-    process.platform === 'win32' ? 'python' : 'python3',
+    // A packaged app brings its own Python; the one here only makes the old data.
+    interpreter || (process.platform === 'win32' ? 'python' : 'python3'),
     [
       '-c',
       'import json, sys; from silent_cartographer.service import StudioService; '
@@ -163,7 +164,7 @@ test('first start moves Krea Image Studio data and profile and opens the old pro
       oldData,
       path.join(box.root, 'models'),
     ],
-    { env: { ...process.env, PYTHONPATH: path.join(repo, 'src') }, encoding: 'utf8' },
+    { env: { ...process.env, ...isolated(box.home), PYTHONPATH: path.join(repo, 'src') }, encoding: 'utf8' },
   );
   const project = JSON.parse(made);
   const { app, page } = await launch(box);

@@ -1,13 +1,15 @@
-"""One-time move of the data folder left by Krea Image Studio, the name used before The Silent Cartographer.
+"""Where the projects are: the folder the user chose, and the one-time move of what Krea Image Studio left.
 
-The old folder is renamed, never copied, and the absolute paths stored inside it follow. Shared model
+That was the name before The Silent Cartographer. Its folder is renamed, never copied, and the absolute paths stored inside it follow. Shared model
 weights live in `~/Models/shared` and are never touched.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import shutil
 import socket
 import sqlite3
 import sys
@@ -23,6 +25,9 @@ OLD_APP_DIR_NAME = "Krea Image Studio"
 # process that renamed it stops right after.
 MOVE_MARKER = ".moved-from.json"
 MOVE_LOG = "data-move.log"
+# In the usual folder: which other folder the user chose.
+CHOICE = "data-folder.json"
+DATABASE = "studio.sqlite"
 
 
 class DataMoveError(RuntimeError):
@@ -49,7 +54,15 @@ def default_data_dir() -> Path:
     move_old_data(share_dir(), app_data_dir())
     data_dir = (share_dir() / DATA_DIR_NAME).resolve()
     finish_move(data_dir)
-    return data_dir
+    try:
+        chosen = Path(json.loads((data_dir / CHOICE).read_text(encoding="utf-8"))["path"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return data_dir
+    if not chosen.is_dir():
+        # Starting with an empty folder instead would look as if all work were lost.
+        raise DataMoveError(f'The projects are in "{chosen}", which cannot be found. Connect that disk and start again, '
+                            f'or delete "{data_dir / CHOICE}" to begin with an empty folder.')
+    return chosen
 
 
 def _note(folder: Path, line: str) -> None:
@@ -213,3 +226,83 @@ def finish_move(data_dir: Path) -> None:
                 _retarget_json(file, old, new)
     marker.unlink(missing_ok=True)
     _note(data_dir, f'Rewrote stored paths from "{old}" to "{new}".')
+
+
+def _sha256(path: Path) -> bytes:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").digest()
+
+
+def move_data_dir(old: Path, target: Path) -> Path:
+    """Copy projects and pictures to `target`, check them, switch over, then delete the old ones.
+
+    A folder that already holds this app's data is used as it is, and the old one is left alone. In a folder with
+    other files, a new one is made. Until the switch nothing changes in the old folder.
+    """
+    target = Path(target).expanduser().absolute()
+    if target.is_dir() and not (target / DATABASE).is_file() and any(path.name != CHOICE for path in target.iterdir()):
+        target = target / DATA_DIR_NAME
+    if target.exists() and target.resolve() == old.resolve():
+        return old
+    usual = (share_dir() / DATA_DIR_NAME).resolve()
+    if (target / DATABASE).is_file():
+        _choose(usual, target)
+        return target
+    if old.resolve() in target.resolve().parents:
+        raise ValueError("Choose a folder outside the current one")
+    if target.is_dir() and any(path.name != CHOICE for path in target.iterdir()):
+        raise ValueError(f"The folder is not empty: {target}")
+
+    db = sqlite3.connect(str(old / DATABASE), timeout=10.0)
+    try:
+        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    finally:
+        db.close()
+    # What our ComfyUI left behind is not worth taking along.
+    names = [p.name for p in old.iterdir() if p.name not in ("runtime", CHOICE) and not p.name.startswith(f"{DATABASE}-")]
+    files = [p for name in names for p in ([old / name] if (old / name).is_file() else (old / name).rglob("*")) if p.is_file()]
+    made = not target.exists()
+    target.mkdir(parents=True, exist_ok=True)
+    needed, free = sum(p.stat().st_size for p in files), shutil.disk_usage(target).free
+    try:
+        if needed > free:
+            raise ValueError(f"Not enough space in {target}: {needed / 1e9:.1f} GB needed, {free / 1e9:.1f} GB free")
+        for name in names:
+            if (old / name).is_dir():
+                shutil.copytree(old / name, target / name)
+            else:
+                shutil.copy2(old / name, target / name)
+        for path in files:
+            if _sha256(path) != _sha256(target / path.relative_to(old)):
+                raise OSError(f"The copy of {path} differs from it")
+        (target / MOVE_MARKER).write_text(json.dumps({"from": str(old)}, ensure_ascii=False) + "\n", encoding="utf-8")
+        finish_move(target)
+        _choose(usual, target)
+    except BaseException:
+        for name in [*names, MOVE_MARKER, MOVE_LOG]:
+            _remove(target / name)
+        if made:
+            target.rmdir()
+        raise
+    for name in [*names, "runtime"]:
+        _remove(old / name)
+    if old != usual and not any(old.iterdir()):
+        old.rmdir()
+    return target
+
+
+def _choose(usual: Path, folder: Path) -> None:
+    if folder.resolve() == usual:
+        (usual / CHOICE).unlink(missing_ok=True)
+        return
+    usual.mkdir(parents=True, exist_ok=True)
+    fresh = usual / f"{CHOICE}.new"
+    fresh.write_text(json.dumps({"path": str(folder)}, ensure_ascii=False) + "\n", encoding="utf-8")
+    fresh.replace(usual / CHOICE)
+
+
+def _remove(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)

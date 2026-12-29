@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import shutil
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -14,8 +15,8 @@ from typing import Any
 from PIL import Image, ImageOps
 
 from . import __version__
-from .data_move import default_data_dir
-from .comfy_runtime import ComfyUIClient, prepare_runtime, write_extra_model_paths
+from .data_move import default_data_dir, move_data_dir
+from .comfy_runtime import ComfyUIClient, ComfyUIError, ManagedComfyUI, write_model_paths
 from .fixture import render_fixture_image, render_ui_stage
 from .graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
 from .lora_lab import (
@@ -95,6 +96,13 @@ SAMPLES: dict[str, dict[str, Any]] = {
 }
 
 
+class MissingModels(ComfyUIError):
+    def __init__(self, groups: list[str]) -> None:
+        # The window finds the ids in this text and shows their titles.
+        super().__init__(f"Not installed yet: {', '.join(groups)}")
+        self.groups = groups
+
+
 def _flaws(cut: dict[str, Any]) -> int:
     """What makes a cut part worth another drawing."""
     return len(cut["fixed_axes"]) + int(cut["off_grid"]) + 3 * int(cut["keyed_face"])
@@ -108,31 +116,76 @@ class StudioService:
         comfy_url: str | None = None,
         backend: str | None = None,
     ) -> None:
-        self.data_dir = Path(data_dir).expanduser().resolve() if data_dir else default_data_dir()
-        self.data_dir.mkdir(parents=True, exist_ok=True)
-        self.projects_root = self.data_dir / "projects"
-        self.projects_root.mkdir(parents=True, exist_ok=True)
-        self.runtime_dir = self.data_dir / "runtime"
-        self.store = StudioStore(self.data_dir / "studio.sqlite")
-        self.models = ModelStore(primary_dir=models_dir)
         self.styles = StyleCatalog()
-        self.comfy_url = comfy_url or os.environ.get("SILENT_CARTOGRAPHER_COMFY_URL") or "http://127.0.0.1:8188"
+        given = comfy_url or os.environ.get("SILENT_CARTOGRAPHER_COMFY_URL")
+        self.comfy_url = given or "http://127.0.0.1:8188"
+        # A named server is the only one used. Otherwise one that runs at the usual address goes first, then our own.
+        self.may_start = not given
         self.backend = (backend or os.environ.get("SILENT_CARTOGRAPHER_TEST_BACKEND") or "auto").lower()
         self.comfy_mode = "studio"  # "studio" | "native"
         self.client = ComfyUIClient(self.comfy_url)
+        # Set while a pack or model folder is being replaced: ComfyUI must not start from it then.
+        self.changing = threading.Event()
+        self.data_given = bool(data_dir)
+        self._use_data_dir(Path(data_dir).expanduser().resolve() if data_dir else default_data_dir())
+        self.models = ModelStore(models_dir, self.data_dir)
+        self.managed = ManagedComfyUI(self.runtime_dir, self.models)
+
+    def _use_data_dir(self, folder: Path) -> None:
+        self.data_dir = folder
+        self.projects_root = folder / "projects"
+        self.projects_root.mkdir(parents=True, exist_ok=True)
+        self.runtime_dir = folder / "runtime"
+        self.runtime_dir.mkdir(exist_ok=True)
+        self.store = StudioStore(folder / "studio.sqlite")
+
+    def close(self) -> None:
+        self.managed.stop()
+        self.models.close()
+
+    def data_location(self) -> dict[str, Any]:
+        """Where the projects and pictures are, and whether this can be changed here."""
+        fixed = self.data_given or bool(os.environ.get("SILENT_CARTOGRAPHER_DATA_DIR"))
+        return {"path": str(self.data_dir), "free": shutil.disk_usage(self.data_dir).free, "fixed": fixed}
+
+    def move_data(self, target: Path | str) -> dict[str, Any]:
+        """Take projects and pictures to another folder, or use the ones that are already there."""
+        if self.data_location()["fixed"]:
+            raise ValueError("The data folder was given by --data-dir or SILENT_CARTOGRAPHER_DATA_DIR; change it there")
+        self.managed.stop()
+        folder = move_data_dir(self.data_dir, Path(target))
+        self._use_data_dir(folder)
+        self.managed = ManagedComfyUI(self.runtime_dir, self.models)
+        return self.data_location()
+
+    def _can_start(self) -> bool:
+        return self.may_start and self.models.runtime_ready()
 
     def _effective_backend(self) -> str:
-        if self.backend == "fixture":
-            return "fixture"
-        if self.backend == "comfyui":
-            return "comfyui"
-        return "comfyui" if self.client.is_alive() else "fixture"
+        if self.backend in ("fixture", "comfyui"):
+            return self.backend
+        return "comfyui" if self.client.is_alive() or self._can_start() else "fixture"
+
+    def _comfy(self, compiled: dict[str, Any] | None = None) -> ComfyUIClient:
+        """The server for the next picture."""
+        if self.client.is_alive():
+            self.managed.stop()  # Only one of them can have the graphics card.
+            return self.client
+        if not self._can_start():
+            raise ComfyUIError(f"ComfyUI is not running at {self.comfy_url}, and the runtime is not installed")
+        if self.changing.is_set():
+            raise ComfyUIError("Models or the runtime are being changed. Try again when that has finished.")
+        if compiled:
+            missing = {g for stage in compiled["stages"] for g in self.models.missing_for(stage["graph"])}
+            if missing:
+                raise MissingModels(sorted(missing))
+        return ComfyUIClient(self.managed.start(), ended=lambda: "" if self.managed.running else self.managed.last_lines())
 
     def doctor(self) -> dict[str, Any]:
         models_info = self.models.inspect()
         comfy_alive = self.client.is_alive()
         loras = scan_local_loras(self.models, self.store)
-        extra_paths = write_extra_model_paths(self.runtime_dir, self.models)
+        extra_paths = write_model_paths(self.runtime_dir / "extra_model_paths.yaml", self.models)
         return {
             "version": __version__,
             "data_dir": str(self.data_dir),
@@ -157,8 +210,10 @@ class StudioService:
             loras = scan_local_loras(self.models, self.store)
         return {
             "backend_effective": self._effective_backend(),
-            "comfy_alive": self.client.is_alive(),
-            "comfy_url": self.comfy_url,
+            "comfy_alive": self.client.is_alive() or self.managed.running,
+            "comfy_url": self.managed.url if self.managed.running else self.comfy_url,
+            "runtime_ready": self.models.runtime_ready(),
+            "logs": [str(self.managed.log)] if self.managed.log.is_file() else [],
             "comfy_mode": self.comfy_mode,
             "modes": list(SUPPORTED_MODES),
             "pipelines": SUPPORTED_PIPELINES,
@@ -329,7 +384,7 @@ class StudioService:
             raw_out, extras["ui"], ui_report = self._run_ui(compiled, eff_recipe, run_dir, backend)
             stage0_ref = None
         elif backend == "comfyui":
-            exec_res = self.client.execute_compiled(
+            exec_res = self._comfy(compiled).execute_compiled(
                 compiled,
                 run_dir,
                 local_inputs={
@@ -468,7 +523,7 @@ class StudioService:
             if backend != "comfyui":
                 return render_ui_stage(plan, stage, run_dir / folder / f"{stage['name']}.png")
             # One stage at a time: the models stay loaded, and a part can be cut before the next one is drawn.
-            done = self.client.execute_compiled({**plan, "stages": [stage]}, run_dir / folder)
+            done = self._comfy(plan).execute_compiled({**plan, "stages": [stage]}, run_dir / folder)
             return Path(done["final_image"])
 
         if make == "screen":
@@ -546,15 +601,10 @@ class StudioService:
             self.store.update_project(project_id, config={"last_recipe": {**base_recipe, "batch_prompts": prompts}})
         return results
 
-    def prepare_runtime(self, runtime_dir: Path | str | None = None, install_requirements: bool = True) -> dict[str, Any]:
-        rt = Path(runtime_dir) if runtime_dir else self.runtime_dir
-        return prepare_runtime(rt, self.models, install_requirements=install_requirements)
-
     def verify_all_graphs_live(self) -> dict[str, Any]:
         """Verify every single mode/pipeline compiled graph against a live ComfyUI /object_info."""
-        if not self.client.is_alive():
-            raise RuntimeError(f"ComfyUI is not running at {self.comfy_url}")
-        obj_info = self.client.object_info()
+        client = self._comfy()
+        obj_info = client.object_info()
         report = []
         all_ok = True
         for mode in SUPPORTED_MODES:
@@ -562,12 +612,12 @@ class StudioService:
                 compiled = compile_recipe({"mode": mode, "pipeline": pipe, "prompt": "schema verify", "seed": 1}, catalog=self.styles)
                 stage_checks = []
                 for st in compiled["stages"]:
-                    chk = self.client.verify_graph_schema(st["graph"], obj_info=obj_info)
+                    chk = client.verify_graph_schema(st["graph"], obj_info=obj_info)
                     stage_checks.append({"stage": st["name"], **chk})
                     if not chk["ok"]:
                         all_ok = False
                 report.append({"mode": mode, "pipeline": pipe, "ok": all(s["ok"] for s in stage_checks), "stages": stage_checks})
-        return {"ok": all_ok, "comfy_url": self.comfy_url, "checked_pipelines": len(report), "pipelines": report}
+        return {"ok": all_ok, "comfy_url": client.base_url, "checked_pipelines": len(report), "pipelines": report}
 
     def export_artifact(self, artifact_id: str, dest_path: Path | str) -> dict[str, Any]:
         art = self.store.get_artifact(artifact_id)
@@ -609,7 +659,7 @@ class StudioService:
         return fetch_remote_registry(self.data_dir, self.store, registry_url=registry_url, refresh=refresh)
 
     def resolve_lora_url(self, url: str) -> dict[str, Any]:
-        return resolve_lora_url(url, allow_hf_fallback=self.models.allow_hf_fallback)
+        return resolve_lora_url(url)
 
     def install_lora_from_registry(
         self,

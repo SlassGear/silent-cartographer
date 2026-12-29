@@ -595,3 +595,27 @@ test('nothing is cut off at common sizes, and Chinese screens are in Chinese', a
   await byId('tab-edit').click();
   await snap('edit-en-dark');
 });
+
+test('models page: installs state, a new model folder, and projects moving to another folder', async () => {
+  await byId('tab-loras').click();
+  await byId('lora-subtab-models').click();
+  const panel = byId('lora-models-panel');
+  await expect(panel.getByText(/绘图引擎|Drawing engine/)).toBeVisible();
+  await expect(panel.getByText(/Krea 2 Turbo/).first()).toBeVisible();
+  await expect(panel).toContainText(path.join(folder, 'models'));
+  await snap('models-page');
+
+  // The system's folder dialog answers with a folder of the test.
+  const other = path.join(folder, 'other disk');
+  mkdirSync(other);
+  await app.evaluate(({ dialog }, answer) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [answer] });
+  }, other);
+  const place = panel.getByRole('group', { name: /^(模型|Models)/ });
+  await place.getByRole('button', { name: /更改|Change/ }).click();
+  await place.getByRole('button', { name: /^(应用|使用|确定|Apply|Use)/ }).click();
+  await expect.poll(async () => (await state()).models.primary_dir).toBe(other);
+
+  // This start was given its data folder, so it cannot be changed here.
+  await expect(byId('data-folder')).toContainText(/启动参数|start option/);
+});

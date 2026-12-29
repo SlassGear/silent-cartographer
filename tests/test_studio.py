@@ -2,16 +2,23 @@
 
 from __future__ import annotations
 
+import http.server
 import json
+import os
+import queue
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from PIL import Image
 
+from silent_cartographer.data_move import DataMoveError
 from silent_cartographer.graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
 from silent_cartographer.lora_lab import (
     audit_lora_safetensors,
@@ -22,8 +29,8 @@ from silent_cartographer.models import ModelStore, inspect_safetensors_header
 from silent_cartographer.postprocess import compile_pixel_art, composite_face_roi, mkl_color_match, slice_character_sheet
 from silent_cartographer.prompts import StyleCatalog, compile_prompt_spec
 from silent_cartographer.qa import evaluate_artifact
-from silent_cartographer.service import StudioService
-from silent_cartographer.worker import dispatch
+from silent_cartographer.worker import Worker, dispatch
+from support import IsolatedCase
 
 
 def _make_dummy_safetensors(path: Path, keys: list[str], metadata: dict[str, str] | None = None) -> Path:
@@ -43,7 +50,7 @@ def _make_dummy_safetensors(path: Path, keys: list[str], metadata: dict[str, str
     return path
 
 
-class TestStyleCatalogAndPrompts(unittest.TestCase):
+class TestStyleCatalogAndPrompts(IsolatedCase):
     def test_397_styles_loaded_and_searchable(self) -> None:
         cat = StyleCatalog()
         self.assertEqual(cat.count(), 397)
@@ -75,7 +82,7 @@ class TestStyleCatalogAndPrompts(unittest.TestCase):
         self.assertIn("moss_xvstyle", res["prompt_zh"])
 
 
-class TestGraphCompiler(unittest.TestCase):
+class TestGraphCompiler(IsolatedCase):
     def test_all_modes_and_pipelines_compile(self) -> None:
         for mode in SUPPORTED_MODES:
             for pipe in SUPPORTED_PIPELINES[mode]:
@@ -119,18 +126,9 @@ class TestGraphCompiler(unittest.TestCase):
             ec = compile_recipe({"mode": "edit", "pipeline": "krea2_edit_v2", "source_image": str(src), "prompt": "red hair"})
             self.assertEqual((ec["width"], ec["height"]), (752, 1136))
 
-    def test_china_mirrors_default_and_batch_and_face_roi(self) -> None:
+    def test_batch_and_face_roi(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
-            store = ModelStore(primary_dir=t / "m", extra_dirs=[])
-            m0 = store.lock["models"][0]
-            urls = store.candidate_urls_for(m0)
-            self.assertIn("modelscope.cn", urls[0])
-            self.assertTrue(any("hf-mirror.com" in u for u in urls[:-1]))
-            self.assertTrue("huggingface.co" in urls[-1])
-            strict_store = ModelStore(primary_dir=t / "m", extra_dirs=[], allow_hf_fallback=False)
-            self.assertFalse(any("huggingface.co" in u for u in strict_store.candidate_urls_for(m0)))
-
             base = Image.new("RGB", (256, 256), (40, 40, 40))
             crop = Image.new("RGB", (128, 128), (220, 180, 160))
             comp = composite_face_roi(base, crop, (64, 64, 192, 192))
@@ -138,30 +136,67 @@ class TestGraphCompiler(unittest.TestCase):
             self.assertGreater(comp.getpixel((128, 128))[0], 180)
             self.assertLess(comp.getpixel((10, 10))[0], 60)
 
-            svc = StudioService(data_dir=t / "d", models_dir=t / "m", backend="fixture")
+            svc = self.new_service(data_dir=t / "d", models_dir=t / "m", backend="fixture")
             proj = svc.create_project("Batch Test")
             arts = svc.run_batch(proj["id"], {"mode": "concept", "pipeline": "krea2"}, ["hero one", "hero two"])
             self.assertEqual(len(arts), 2)
             self.assertNotEqual(arts[0]["recipe"]["seed"], arts[1]["recipe"]["seed"])
 
 
-class TestModelsAndSafetensors(unittest.TestCase):
-    def test_deduplicated_reuse_and_no_redownload(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            t = Path(tmp)
-            primary = t / "primary"
-            secondary = t / "secondary"
-            _make_dummy_safetensors(secondary / "vae" / "flux2-vae.safetensors", ["encoder.conv_in.weight"])
-            store = ModelStore(primary_dir=primary, extra_dirs=[secondary])
-            info = store.inspect()
-            moss_grp = next(g for g in info["groups"] if g["id"] == "core-moss")
-            vae = next(m for m in moss_grp["models"] if m["id"] == "flux2_vae")
-            self.assertTrue(vae["present"])
-            self.assertTrue(vae["source"].startswith("reused:"))
+class TestModelsAndSafetensors(IsolatedCase):
+    def store(self, **options) -> ModelStore:
+        store = ModelStore(**options)
+        self.addCleanup(store.close)
+        return store
 
-            dry = store.download_group("core-moss", dry_run=True)
-            vae_res = next(r for r in dry["results"] if r["id"] == "flux2_vae")
-            self.assertEqual(vae_res["status"], "reused")
+    def test_every_model_is_pinned_and_described(self) -> None:
+        store = self.store()
+        described = {c["id"] for c in store.components.values() if c["kind"] == "model"}
+        self.assertEqual(described, set(store.info["models"]))
+        self.assertEqual(set(store.features) - {"runtime"}, set(store.info["groups"]))
+        for component in store.components.values():
+            for file in component["files"]:
+                self.assertRegex(file["sha256"], r"^[0-9a-f]{64}$")
+            for source in component["sources"]:
+                if source["type"] == "huggingface":
+                    self.assertRegex(source["revision"], r"^[0-9a-f]{40}$")
+
+    def sparse(self, store: ModelStore, model: str, folder: Path) -> Path:
+        """A file with the name and size of a model; its content was never checked."""
+        component = store.components[model]
+        path = folder / component["path"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("wb") as stream:
+            stream.truncate(component["files"][0]["size"])
+        return path
+
+    def test_folders_of_older_versions_are_read_and_a_new_one_is_not_forced_again(self) -> None:
+        old, data = self.home / "Models" / "jibijibi-comfyui", self.home / "data"
+        data.mkdir()
+        store = self.store(data_dir=data)
+        file = self.sparse(store, "k2_pixel32", old)
+        self.assertEqual(store.folders(), [self.home / "Models" / "shared", old])
+        rows = {m["id"]: m for g in store.inspect()["groups"] for m in g["models"]}
+        self.assertEqual((rows["k2_pixel32"]["path"], rows["k2_pixel32"]["present"]), (str(file), True))
+        self.assertFalse(rows["k2_pixel64"]["present"])
+        self.assertIn(str(old / "loras"), store.comfy_folders()["loras"])
+        # The user stops using the old folder; the next start respects that.
+        store.kit.set_location("models", self.home / "Models" / "shared", keep=False)
+        store.close()
+        self.assertEqual(self.store(data_dir=data).folders(), [self.home / "Models" / "shared"])
+
+    def test_a_folder_from_the_environment_receives_new_models(self) -> None:
+        data, named = self.home / "data", self.home / "big disk" / "models"
+        data.mkdir()
+        os.environ["SILENT_CARTOGRAPHER_MODELS_DIR"] = str(named)
+        self.assertEqual(self.store(data_dir=data).primary_dir, named)
+
+    def test_a_graph_names_the_groups_it_still_needs(self) -> None:
+        store = self.store()
+        graph = compile_recipe({"mode": "pixel", "pipeline": "krea2_pixel", "prompt": "x", "pixel_grid": 32})["stages"][0]["graph"]
+        self.assertEqual(store.missing_for(graph), ["core-krea2", "pack-pixel-art"])
+        self.sparse(store, "k2_pixel32", store.primary_dir)
+        self.assertEqual(store.missing_for(graph), ["core-krea2"])
 
     def test_safetensors_header_and_pickle_block(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -174,27 +209,126 @@ class TestModelsAndSafetensors(unittest.TestCase):
 
             bad = t / "evil.ckpt"
             bad.write_bytes(b"pickle-payload")
-            store = ModelStore(primary_dir=t / "models", extra_dirs=[])
+            store = self.store(models_dir=t / "models")
             with self.assertRaises(ValueError):
                 store.register_local_weight(bad)
 
-    def test_offline_bundle_roundtrip(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            t = Path(tmp)
-            primary = t / "primary"
-            _make_dummy_safetensors(primary / "vae" / "flux2-vae.safetensors", ["v.weight"])
-            store = ModelStore(primary_dir=primary, extra_dirs=[])
-            created = store.create_offline_bundle(t / "bundle", groups=["core-moss"])
-            self.assertEqual(created["model_count"], 1)
-            ver = store.verify_offline_bundle(created["manifest"])
-            self.assertTrue(ver["ok"])
-            dst_store = ModelStore(primary_dir=t / "target_models", extra_dirs=[])
-            inst = dst_store.install_offline_bundle(created["manifest"], mode="copy")
-            self.assertEqual(len(inst["installed"]), 1)
-            self.assertTrue((t / "target_models" / "vae" / "flux2-vae.safetensors").exists())
+
+class TestWorker(IsolatedCase):
+    def start(self, service):
+        """The worker with pipes, as the desktop app runs it."""
+        read_in, write_in = os.pipe()
+        lines: queue.Queue = queue.Queue()
+        out = mock.Mock(write=lambda text: lines.put(json.loads(text)))
+        requests = os.fdopen(write_in, "w", encoding="utf-8")
+        worker, incoming = Worker(service, "", out), os.fdopen(read_in, encoding="utf-8")
+        self.addCleanup(incoming.close)
+        thread = threading.Thread(target=worker.run, args=(incoming,))
+        thread.start()
+
+        def end() -> None:
+            if not requests.closed:
+                requests.close()
+            thread.join(timeout=20)
+            self.assertFalse(thread.is_alive())
+
+        self.addCleanup(end)
+
+        def ask(number, op, **params):
+            requests.write(json.dumps({"id": number, "method": op, "params": params}) + "\n")
+            requests.flush()
+
+        return ask, lambda: lines.get(timeout=20), end
+
+    def test_a_download_reports_can_be_cancelled_and_leaves_the_rest_responsive(self) -> None:
+        begun = threading.Event()
+
+        class Slow(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", "50000000")
+                self.end_headers()
+                try:
+                    for _ in range(400):
+                        self.wfile.write(bytes(100_000))
+                        begun.set()
+                        time.sleep(0.05)
+                except OSError:
+                    pass
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+
+        ask, answer, _ = self.start(self.new_service(backend="fixture"))
+        url = f"http://127.0.0.1:{server.server_port}/style.safetensors"
+        ask(1, "kit.call", method="model.fetch", params={"urls": [url], "path": "loras/style.safetensors"})
+        self.assertTrue(begun.wait(20))
+        ask(2, "styles.search", query="pixel", limit=1)
+        seen = []
+        while not seen or seen[-1]["id"] != 2:
+            seen.append(answer())
+        self.assertTrue(seen[-1]["ok"])
+        while not any("progress" in m for m in seen):
+            seen.append(answer())
+        ask(0, "kit.cancel", id=1)
+        while "ok" not in (last := answer()) or last["id"] != 1:
+            pass
+        self.assertEqual(last["problem"], {"key": "cancelled"})
+
+    def test_problems_keep_their_key_and_values(self) -> None:
+        ask, answer, end = self.start(self.new_service(backend="fixture"))
+        ask(1, "kit.call", method="path", params={"component": "k2_pixel32"})
+        problem = answer()["problem"]
+        self.assertEqual((problem["key"], problem["values"]), ("component.notReady", {"component": "k2_pixel32", "state": "missing"}))
+        end()
 
 
-class TestPostprocessAndQA(unittest.TestCase):
+class TestDataFolder(IsolatedCase):
+    def test_projects_move_and_open_from_the_new_place(self) -> None:
+        service = self.new_service(backend="fixture")
+        old = service.data_dir
+        pid = service.create_project("Mill")["id"]
+        picture = Path(service.run_recipe(pid, {"mode": "concept", "prompt": "A mill"})["image_path"])
+        crowded = self.home / "disk"
+        crowded.mkdir()
+        (crowded / "holiday.txt").write_text("mine", encoding="utf-8")
+        place = Path(dispatch(service, "data.move", {"path": str(crowded)})["path"])
+        self.assertEqual(place.parent, crowded)  # Not between the files of the user.
+        self.assertFalse(picture.exists())
+        again = self.new_service(backend="fixture")
+        self.assertEqual(again.data_dir, place)
+        art = again.get_state(pid)["artifacts"][0]
+        self.assertTrue(Path(art["image_path"]).is_relative_to(place) and Path(art["image_path"]).is_file())
+        self.assertTrue(Path(art["extras"]["run_dir"]).is_dir())
+        # And back to the usual folder.
+        self.assertEqual(Path(again.move_data(old)["path"]), old)
+        self.assertEqual(self.new_service(backend="fixture").data_dir, old)
+        self.assertEqual((crowded / "holiday.txt").read_text(encoding="utf-8"), "mine")
+
+    def test_a_failed_move_changes_nothing(self) -> None:
+        service = self.new_service(backend="fixture")
+        old, pid = service.data_dir, service.create_project("Mill")["id"]
+        with mock.patch("silent_cartographer.data_move._sha256", side_effect=lambda path: str(path).encode()):
+            with self.assertRaises(OSError):
+                service.move_data(self.home / "disk")
+        self.assertFalse((self.home / "disk").exists())
+        self.assertEqual(self.new_service(backend="fixture").data_dir, old)
+        self.assertIsNotNone(service.store.get_project(pid))
+
+    def test_a_missing_disk_is_reported_instead_of_starting_empty(self) -> None:
+        service = self.new_service(backend="fixture")
+        service.move_data(self.home / "disk")
+        (self.home / "disk").rename(self.home / "unplugged")
+        with self.assertRaisesRegex(DataMoveError, "cannot be found"):
+            self.new_service(backend="fixture")
+
+
+class TestPostprocessAndQA(IsolatedCase):
     def test_mkl_colormatch_pixel_and_sheet_slicer(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
@@ -225,11 +359,11 @@ class TestPostprocessAndQA(unittest.TestCase):
                 self.assertTrue(Path(p).exists())
 
 
-class TestServiceWorkerAndCLI(unittest.TestCase):
+class TestServiceWorkerAndCLI(IsolatedCase):
     def test_full_studio_service_pipeline_chaining_and_lora_trainer(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
-            svc = StudioService(data_dir=t / "data", models_dir=t / "models", backend="fixture")
+            svc = self.new_service(data_dir=t / "data", models_dir=t / "models", backend="fixture")
             doc = svc.doctor()
             self.assertEqual(doc["style_count"], 397)
             self.assertEqual(doc["backend_effective"], "fixture")
@@ -269,7 +403,7 @@ class TestServiceWorkerAndCLI(unittest.TestCase):
 
     def test_importing_a_second_image_keeps_the_main_source(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            svc = StudioService(data_dir=Path(td) / "data", models_dir=Path(td) / "models", backend="fixture")
+            svc = self.new_service(data_dir=Path(td) / "data", models_dir=Path(td) / "models", backend="fixture")
             files = [Path(td) / "a.png", Path(td) / "b.png"]
             for file in files:
                 Image.new("RGB", (64, 48), "red").save(file)
@@ -285,7 +419,7 @@ class TestServiceWorkerAndCLI(unittest.TestCase):
 
     def test_import_refuses_broken_pictures_and_turns_photos_upright(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            svc = StudioService(data_dir=Path(td) / "data", models_dir=Path(td) / "models", backend="fixture")
+            svc = self.new_service(data_dir=Path(td) / "data", models_dir=Path(td) / "models", backend="fixture")
             broken = Path(td) / "broken.png"
             broken.write_bytes(b"not a picture")
             with self.assertRaises(ValueError):
@@ -304,7 +438,7 @@ class TestServiceWorkerAndCLI(unittest.TestCase):
 
     def test_quick_test_and_unused_source_leave_the_work_alone(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            svc = StudioService(data_dir=Path(td) / "data", models_dir=Path(td) / "models", backend="fixture")
+            svc = self.new_service(data_dir=Path(td) / "data", models_dir=Path(td) / "models", backend="fixture")
             src = Path(td) / "a.png"
             Image.new("RGB", (512, 512), "red").save(src)
             pid = svc.create_project("Edit", mode="edit")["id"]
@@ -323,7 +457,7 @@ class TestServiceWorkerAndCLI(unittest.TestCase):
 
     def test_batch_is_remembered_whole(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            svc = StudioService(data_dir=Path(td) / "data", models_dir=Path(td) / "models", backend="fixture")
+            svc = self.new_service(data_dir=Path(td) / "data", models_dir=Path(td) / "models", backend="fixture")
             pid = svc.create_project("Batch")["id"]
             svc.run_batch(pid, {"mode": "concept", "prompt": "", "seed": 42}, ["A mill", "A tower"])
             last = svc.store.get_project(pid)["config"]["last_recipe"]
@@ -331,7 +465,7 @@ class TestServiceWorkerAndCLI(unittest.TestCase):
 
     def test_mask_loads_only_from_its_own_project(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            svc = StudioService(data_dir=Path(td) / "data", models_dir=Path(td) / "models", backend="fixture")
+            svc = self.new_service(data_dir=Path(td) / "data", models_dir=Path(td) / "models", backend="fixture")
             pid = svc.create_project("Mask")["id"]
             url = "data:image/png;base64,aGVsbG8="
             path = svc.save_mask_data_url(pid, url)
@@ -386,7 +520,7 @@ class TestServiceWorkerAndCLI(unittest.TestCase):
     def test_candidate_lora_catalog_and_promote(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
-            svc = StudioService(data_dir=t / "data", models_dir=t / "models", backend="fixture")
+            svc = self.new_service(data_dir=t / "data", models_dir=t / "models", backend="fixture")
             cands = svc.list_candidate_loras()
             self.assertGreaterEqual(len(cands), 10)
             c0 = cands[0]
@@ -406,7 +540,7 @@ class TestServiceWorkerAndCLI(unittest.TestCase):
             self.assertGreaterEqual(len(rpc_res["candidates"]), 10)
 
 
-class TestUniversalLoraEcosystem(unittest.TestCase):
+class TestUniversalLoraEcosystem(IsolatedCase):
     def test_url_parsing_and_pickle_blocking(self) -> None:
         hf_repo = parse_lora_url("https://huggingface.co/krea/krea-2-pixel-art-lora")
         self.assertEqual(hf_repo["platform"], "huggingface")
@@ -479,9 +613,7 @@ class TestUniversalLoraEcosystem(unittest.TestCase):
         self.assertEqual(samplers[0]["inputs"]["cfg"], 1.0)
 
     def test_registry_fallback_url_install_favorites_and_quick_test(self) -> None:
-        import http.server
         import socketserver
-        import threading
 
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
@@ -506,7 +638,7 @@ class TestUniversalLoraEcosystem(unittest.TestCase):
             th = threading.Thread(target=httpd.serve_forever, daemon=True)
             th.start()
             try:
-                svc = StudioService(data_dir=t / "data", models_dir=t / "models", backend="fixture")
+                svc = self.new_service(data_dir=t / "data", models_dir=t / "models", backend="fixture")
 
                 # 1. Remote registry gracefully falls back to bundled slassgear.com seed with 0 pre-installed
                 reg = dispatch(svc, "loras.registry", {"registry_url": "http://127.0.0.1:1/unreachable.json", "refresh": True})

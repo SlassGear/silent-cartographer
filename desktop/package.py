@@ -1,5 +1,6 @@
 """Build-host packaging for The Silent Cartographer on Linux x64 and Windows x64. The installed app never runs uv or pip.
 
+    python3 desktop/package.py kit            # the kakunouko program -> desktop/kit, also to run from a checkout
     python3 desktop/package.py desktop        # relocatable Python + locked wheels + source -> desktop/resources
     npm --prefix desktop run pack             # electron-builder installers -> desktop/release
     python3 desktop/package.py checksums      # SHA256SUMS-<os>.txt for the installers
@@ -8,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -15,6 +17,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import urllib.request
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -25,6 +28,7 @@ from silent_cartographer import __version__
 PYTHON_VERSION = "3.12.12"
 IS_WIN = sys.platform == "win32"
 LOCK = HERE / "locks" / "cpu.txt"
+KIT_LOCK = HERE / "kit.lock.json"
 CLI = "silent-cartographer"
 
 
@@ -35,6 +39,28 @@ def sha256(path: Path) -> str:
 
 def run(*args: object, **kw) -> None:
     subprocess.run([str(a) for a in args], check=True, **kw)
+
+
+def fetch_kit(folder: Path) -> Path:
+    """The program that downloads and keeps models and packs, from its public release, checked by its hash."""
+    lock = json.loads(KIT_LOCK.read_text(encoding="utf-8"))
+    row, program = lock["windows" if IS_WIN else "linux"], folder / ("kakunouko.exe" if IS_WIN else "kakunouko")
+    stamp = folder / "version.txt"
+    if program.is_file() and stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == row["sha256"]:
+        return program
+    with urllib.request.urlopen(lock["url"] + row["file"], timeout=120) as response:
+        data = response.read()
+    if hashlib.sha256(data).hexdigest() != row["sha256"]:
+        raise RuntimeError(f"{row['file']} does not have the hash in {KIT_LOCK.name}")
+    folder.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        archive, new = Path(tmp) / row["file"], Path(tmp) / "new"
+        archive.write_bytes(data)
+        shutil.unpack_archive(archive, new)
+        for path in new.iterdir():
+            path.replace(folder / path.name)  # Also while an app from this checkout runs the old one.
+    stamp.write_text(row["sha256"] + "\n", encoding="utf-8")
+    return program
 
 
 def py_exe(root: Path) -> Path:
@@ -89,7 +115,7 @@ def make_desktop(args: argparse.Namespace) -> None:
     if Path(prefix).resolve() != python.resolve():
         raise RuntimeError(f"Bundled Python is not relocatable: {prefix}")
 
-    # The style catalog and model lock under data/ travel with the source.
+    # The style catalog and component lock under data/ travel with the source.
     shutil.copytree(REPO / "src" / "silent_cartographer", stage / "source" / "silent_cartographer",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     # The LoRA store falls back to this seed (lora_lab reads <source>/../registry) when slassgear.com is unreachable.
@@ -104,6 +130,10 @@ def make_desktop(args: argparse.Namespace) -> None:
     # The CLI that ships with the app: resources/studio/bin/silent-cartographer(.cmd).
     bin_dir = stage / "bin"
     bin_dir.mkdir()
+    program = fetch_kit(HERE / "kit")
+    shutil.copy2(program, bin_dir / program.name)
+    for name in ("LICENSE", "THIRD_PARTY.txt"):
+        shutil.copyfile(program.parent / name, licenses / f"kakunouko-{name}")
     if IS_WIN:
         launcher = bin_dir / f"{CLI}.cmd"
         launcher.write_text(
@@ -153,6 +183,7 @@ def make_checksums(args: argparse.Namespace) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="The Silent Cartographer desktop packager")
     sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("kit", help="Fetch the kakunouko program into desktop/kit")
     p_desk = sub.add_parser("desktop", help="Stage relocatable Python, locked wheels and source into desktop/resources")
     p_desk.add_argument("--output", default=str(HERE / "resources"))
     p_desk.add_argument("--uv", default="uv")
@@ -160,7 +191,9 @@ def main(argv: list[str] | None = None) -> int:
     p_sums.add_argument("--release-dir", default=str(HERE / "release"))
     p_sums.add_argument("--os", choices=("linux", "windows"))
     args = parser.parse_args(argv)
-    if args.cmd == "desktop":
+    if args.cmd == "kit":
+        print(fetch_kit(HERE / "kit"))
+    elif args.cmd == "desktop":
         make_desktop(args)
     else:
         make_checksums(args)

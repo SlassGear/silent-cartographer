@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Curated staged candidate LoRAs discovered on HuggingFace (via hf-mirror.com) and ModelScope for user review prior to permanent promotion into models.lock.json.",
+  "description": "Curated staged candidate LoRAs discovered on HuggingFace (via hf-mirror.com) and ModelScope for user review prior to permanent promotion into components.json.",
   "candidates": [
     {
       "id": "cand_pixel_zit_tarn59",

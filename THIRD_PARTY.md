@@ -10,6 +10,7 @@ The Silent Cartographer's own code is licensed under [`FSL-1.1-MIT`](LICENSE). E
 | React, React DOM, Radix UI, shadcn/ui, Tailwind CSS, clsx, tailwind-merge, tw-animate-css | MIT |
 | class-variance-authority | Apache-2.0 |
 | Lucide | ISC |
+| kakunouko and libkakunouko | FSL-1.1-MIT; the Go packages in it are listed in `kakunouko-THIRD_PARTY.txt` |
 | CPython | PSF-2.0 |
 | NumPy | BSD-3-Clause |
 | Pillow | MIT-CMU |
@@ -18,7 +19,7 @@ The Silent Cartographer's own code is licensed under [`FSL-1.1-MIT`](LICENSE). E
 
 ## Models, LoRAs and ComfyUI
 
-Never bundled. The app talks to ComfyUI and its custom nodes only over HTTP, as a separate process.
+Not in the installers; the app downloads them when you ask for them. The app talks to ComfyUI and its custom nodes only over HTTP, as a separate process.
 
 **Commercial work:** the Krea 2 Edit weights (`krea2-identity-edit`) are for personal, non-commercial use only. Use `MOSS-Image-Edit` (Apache-2.0) to edit pictures for commercial projects.
 
@@ -38,4 +39,5 @@ Never bundled. The app talks to ComfyUI and its custom nodes only over HTTP, as 
 | **ComfyUI-Krea2Edit** | `lbouaraba/comfyui-krea2edit` | Apache-2.0 | Zero extra Python dependencies |
 | **ComfyUI-Krea2-Conditioning** | `huwhitememes/comfyui-krea2-conditioning` | Apache-2.0 | Per-layer RMS conditioning rebalance |
 | **ComfyUI_UltimateSDUpscale** | `ssitu/ComfyUI_UltimateSDUpscale` | GPL-3.0 | Optional low-VRAM tiled 4K/6K upscaling |
-| **ComfyUI** | `comfyanonymous/ComfyUI` | GPL-3.0 | Managed local runtime |
+| **ComfyUI** | `Comfy-Org/ComfyUI` | GPL-3.0 | Separate download, started as its own process |
+| **Runtime pack `comfy-runtime-cu130`** | `SlassGear/rift-frame` | GPL-3.0 and others | Python, PyTorch and libraries; its `THIRD_PARTY.md` lists them |
