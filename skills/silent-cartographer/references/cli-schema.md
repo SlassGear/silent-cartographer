@@ -34,6 +34,8 @@ All commands accept global flags before the subcommand:
 | `bundle create\|verify\|install` | Offline bundles with models and the runtime | `--output DIR [--groups ID …]`, `<folder>`, `--mode reference\|copy` |
 | `serve` | Run local HTTP JSON-RPC server (`GET /health`, `POST /api/rpc`) | `--host 127.0.0.1 --port 18660` |
 
+The projects move to another folder in the app (LoRA & models > Base Models). While they move, every command that uses them ends with code 2 and "The projects are being moved"; run it again afterwards. The app refuses to move them while a command or `serve` runs.
+
 ## `--lora` Flag Format
 Repeat `--lora` up to 5 times:
 `--lora "filename.safetensors:strength:trigger_word:family"`

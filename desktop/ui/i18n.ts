@@ -354,6 +354,14 @@ const STRINGS: Record<string, Text> = {
   'failed.export': { 'zh-CN': '导出失败', en: 'Export failed' },
   'failed.lora': { 'zh-CN': 'LoRA 没有导入', en: 'The LoRA was not imported' },
   'failed.missing': { 'zh-CN': '还需要安装：{names}', en: 'Still to be installed: {names}' },
+  'failed.moving': { 'zh-CN': '正在搬移项目，完成后再重新打开。', en: 'The projects are being moved to another folder. Wait until that has finished, then start again.' },
+  'failed.inUse': { 'zh-CN': '本软件还开着另一个窗口，或有命令正在运行。请关闭后再试。', en: 'Another window or a command of this app is still using the projects. Close it and try again.' },
+  'failed.notAside': { 'zh-CN': '项目现在搬不了，没有做任何改动。请关闭正在使用这些文件的程序后再试。', en: 'The projects cannot be moved, so nothing was changed. Close programs that have files of them open and try again.' },
+  'failed.noLock': { 'zh-CN': '无法使用锁文件，不能安全搬移项目。请检查数据文件夹的写入权限。', en: 'The projects cannot be moved safely, because no lock file can be used. Check that you may write in the data folder.' },
+  'failed.cutOff': { 'zh-CN': '上次搬移项目中断，现在无法收尾。请检查磁盘后重新打开本软件。（{detail}）', en: 'A move of the projects was cut off and cannot be ended now. Check the disk and start The Silent Cartographer again. ({detail})' },
+  'failed.notEnded': { 'zh-CN': '这个文件夹里的项目上次没有搬完。请先不指定数据文件夹打开一次本软件，让它把项目放回去。', en: 'A move of the projects in this folder was cut off. Start The Silent Cartographer once without naming a data folder, so that it can put them back.' },
+  'failed.inTheWay': { 'zh-CN': '这个文件夹不是空的：{path}。“{aside}”里的项目要放回这里，请先把它移开', en: 'The folder is not empty: {path}. Move it away, because the projects in {aside} belong there' },
+  'failed.leftBehind': { 'zh-CN': '上次搬移在“{path}”里留下了项目。请选择另一个文件夹；如果本软件里的项目是完整的，也可以删除它。', en: 'An earlier move left projects in “{path}”. Choose another folder, or delete that one if your projects are complete in The Silent Cartographer.' },
   'openModels': { 'zh-CN': '去安装', en: 'Go to install' },
   'failed.other': { 'zh-CN': '没有完成', en: 'That did not work' },
 };
@@ -361,4 +369,21 @@ const STRINGS: Record<string, Text> = {
 export function t(key: string, lang: Lang, values?: Record<string, string | number>): string {
   const text = STRINGS[key]?.[lang] ?? key;
   return values ? text.replace(/\{(\w+)\}/g, (whole, name) => String(values[name] ?? whole)) : text;
+}
+
+/** What went wrong in the backend. Electron passes on only the text, so known sentences are found by how they begin. */
+export function reasonOf(error: unknown, lang: Lang): string {
+  const text = String((error as Error)?.message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  if (text.startsWith('The projects are being moved')) return t('failed.moving', lang);
+  if (/^The projects in .* cannot be moved/.test(text)) return t('failed.notAside', lang);
+  if (text.startsWith('The projects cannot be moved safely')) return t('failed.noLock', lang);
+  if (text.startsWith('Another window or command')) return t('failed.inUse', lang);
+  if (text.startsWith('A move of the projects in this folder was cut off')) return t('failed.notEnded', lang);
+  const cutOff = /^A move of the projects was cut off[^(]*\((.*)\)$/s.exec(text);
+  if (cutOff) return t('failed.cutOff', lang, { detail: reasonOf(cutOff[1], lang) });
+  const inTheWay = /^The folder is not empty: (.*)\. Move it away, because the projects in (.*) belong there/s.exec(text);
+  if (inTheWay) return t('failed.inTheWay', lang, { path: inTheWay[1], aside: inTheWay[2] });
+  const leftBehind = /^An earlier move left projects in (.*)\. Choose another folder, or delete/s.exec(text);
+  if (leftBehind) return t('failed.leftBehind', lang, { path: leftBehind[1] });
+  return text;
 }

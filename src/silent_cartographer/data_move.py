@@ -6,6 +6,7 @@ weights live in `~/Models/shared` and are never touched.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -14,7 +15,10 @@ import socket
 import sqlite3
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
+
+from .data_lock import LOCK_FILES
 
 DATA_ENV = "SILENT_CARTOGRAPHER_DATA_DIR"
 DATA_DIR_NAME = "silent-cartographer"
@@ -25,9 +29,25 @@ OLD_APP_DIR_NAME = "Krea Image Studio"
 # process that renamed it stops right after.
 MOVE_MARKER = ".moved-from.json"
 MOVE_LOG = "data-move.log"
-# In the usual folder: which other folder the user chose.
+# In the usual folder: which other folder the user chose. Writing it is the one step that switches; until the move is
+# through it also names the folder that was left (`from`). `left` is a folder of ours that an earlier move could not delete.
 CHOICE = "data-folder.json"
 DATABASE = "studio.sqlite"
+# Only folders with these names, and with our note inside, are ever deleted.
+UNFINISHED = "silent-cartographer-unfinished-move"  # in the new folder: the copy, until the switch
+ASIDE = "silent-cartographer-projects-being-moved"  # in the old folder: the originals, just before the switch
+OLD = "silent-cartographer-old-projects"  # the same after the switch
+OLDS = (OLD, f"{OLD}-2", f"{OLD}-3")  # for the case that the user has a folder with this name
+OURS = {UNFINISHED, ASIDE, *OLDS}
+NOTE = "about-this-folder.json"
+# These stay in the usual folder wherever the projects are.
+STAYS = {CHOICE, f"{CHOICE}.new", *LOCK_FILES}
+BUSY_SECONDS = 10.0
+MOVING = "The projects are being moved to another folder. Wait until that has finished, then try again."
+CUT_OFF = "A move of the projects was cut off and cannot be ended now. Check the disk and start The Silent Cartographer again."
+NOT_ENDED = "A move of the projects in this folder was cut off. Start The Silent Cartographer once without naming a data folder, so that it can put them back."
+INSIDE = "Choose a folder outside the current one"
+IN_USE = "Another window or command of The Silent Cartographer is using the projects. Close it, or wait until it has finished, and try again."
 
 
 class DataMoveError(RuntimeError):
@@ -46,19 +66,41 @@ def app_data_dir() -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
 
 
+def usual_data_dir() -> Path:
+    return (share_dir() / DATA_DIR_NAME).resolve()
+
+
+def chosen_data_dir() -> Path:
+    return Path(_choice()["path"])
+
+
+def left_over() -> str:
+    left = _choice().get("left", "")
+    try:
+        return left if left and _ours(Path(left)) else ""
+    except OSError:
+        return ""
+
+
+def _choice() -> dict:
+    usual = usual_data_dir()
+    try:
+        choice = json.loads((usual / CHOICE).read_text(encoding="utf-8"))
+        return {**choice, "path": str(Path(choice["path"]))}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"path": str(usual)}
+
+
 def default_data_dir() -> Path:
     """`$SILENT_CARTOGRAPHER_DATA_DIR`, else `~/.local/share/silent-cartographer` after moving old data there once."""
     env = os.environ.get(DATA_ENV, "").strip()
     if env:
         return Path(env).expanduser().resolve()
     move_old_data(share_dir(), app_data_dir())
-    data_dir = (share_dir() / DATA_DIR_NAME).resolve()
+    data_dir = usual_data_dir()
     finish_move(data_dir)
-    try:
-        chosen = Path(json.loads((data_dir / CHOICE).read_text(encoding="utf-8"))["path"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return data_dir
-    if not chosen.is_dir():
+    chosen = chosen_data_dir()
+    if chosen != data_dir and not chosen.is_dir():
         # Starting with an empty folder instead would look as if all work were lost.
         raise DataMoveError(f'The projects are in "{chosen}", which cannot be found. Connect that disk and start again, '
                             f'or delete "{data_dir / CHOICE}" to begin with an empty folder.')
@@ -218,7 +260,7 @@ def finish_move(data_dir: Path) -> None:
         return
     new = str(data_dir)
     if old != new:
-        db = data_dir / "studio.sqlite"
+        db = data_dir / DATABASE
         if db.is_file():
             _retarget_sqlite(db, old, new)
         for file in sorted(data_dir.rglob("*.json")):
@@ -233,76 +275,465 @@ def _sha256(path: Path) -> bytes:
         return hashlib.file_digest(stream, "sha256").digest()
 
 
-def move_data_dir(old: Path, target: Path) -> Path:
+def move_data_dir(given: Path, target: Path) -> tuple[Path, Path | None]:
     """Copy projects and pictures to `target`, check them, switch over, then delete the old ones.
 
     A folder that already holds this app's data is used as it is, and the old one is left alone. In a folder with
-    other files, a new one is made. Until the switch nothing changes in the old folder.
-    """
-    target = Path(target).expanduser().absolute()
-    if target.is_dir() and not (target / DATABASE).is_file() and any(path.name != CHOICE for path in target.iterdir()):
-        target = target / DATA_DIR_NAME
-    if target.exists() and target.resolve() == old.resolve():
-        return old
-    usual = (share_dir() / DATA_DIR_NAME).resolve()
-    if (target / DATABASE).is_file():
-        _choose(usual, target)
-        return target
-    if old.resolve() in target.resolve().parents:
-        raise ValueError("Choose a folder outside the current one")
-    if target.is_dir() and any(path.name != CHOICE for path in target.iterdir()):
-        raise ValueError(f"The folder is not empty: {target}")
+    other files, a new one is made. The caller sees to it that nobody else uses the projects. Returns the folder now in
+    use, and what of the old one is still there.
 
-    db = sqlite3.connect(str(old / DATABASE), timeout=10.0)
+    The copy is made under a name of ours, then the originals get one too, then CHOICE is written, then the copy gets
+    its real name. `settle` ends or takes back a move that stopped at any of these steps.
+    """
+    settle()
+    old, target, usual = given.resolve(), Path(target).expanduser().resolve(), usual_data_dir()
+    if _same(target, old):
+        return given, None
+    _take_back(target)
+    _clear(target)
+    if target.is_dir() and not (target / DATABASE).is_file() and _occupied(target):
+        target = target / DATA_DIR_NAME
+        if _same(target, old):
+            return given, None
+        _take_back(target)
+        _clear(target)
+    if (target / DATABASE).is_file():
+        _choose(target)
+        return target, None
+    if any(_same(place, old) for place in target.parents):
+        raise ValueError(INSIDE)
+    if target.is_dir() and _occupied(target):
+        raise _not_empty(target)
+    if os.path.lexists(old / ASIDE):
+        raise _not_empty(old / ASIDE)
+
+    db = sqlite3.connect(str(old / DATABASE), timeout=BUSY_SECONDS)
     try:
-        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        if db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]:
+            raise ValueError("Another program is using the projects. Close it and try again.")
     finally:
         db.close()
     # What our ComfyUI left behind is not worth taking along.
-    names = [p.name for p in old.iterdir() if p.name not in ("runtime", CHOICE) and not p.name.startswith(f"{DATABASE}-")]
-    files = [p for name in names for p in ([old / name] if (old / name).is_file() else (old / name).rglob("*")) if p.is_file()]
-    made = not target.exists()
-    target.mkdir(parents=True, exist_ok=True)
-    needed, free = sum(p.stat().st_size for p in files), shutil.disk_usage(target).free
+    stays = {*STAYS, *OURS, "runtime", f"{DATABASE}-wal", f"{DATABASE}-shm"}
+    # The same folder may be written in several ways when there are links on the way.
+    prefixes = list(dict.fromkeys([str(given), str(old)]))
+    made = [p for p in (target, *target.parents) if not p.exists()]
+    staged = target / UNFINISHED
     try:
+        target.mkdir(parents=True, exist_ok=True)
+        _begin(staged)
+        names = _in_order(p.name for p in old.iterdir() if p.name not in stays)
+        # Better to learn now than after hours of copying that the projects cannot be renamed: a file of them is open, or
+        # they are a disk of their own.
+        _set_aside(old, reversed(names), target)
+        _restore(old)
+        _set_aside(old, [], target)
+        # A mounted folder can show the inside of the old one under any path. Then the new folder turns up in there.
+        if any(UNFINISHED in names for base, names, _ in os.walk(old) if Path(base) != old):
+            raise ValueError(INSIDE)
+        folders, files, links = _contents(old, stays)
+        needed, free = sum(p.stat().st_size for p in files), shutil.disk_usage(target).free
         if needed > free:
             raise ValueError(f"Not enough space in {target}: {needed / 1e9:.1f} GB needed, {free / 1e9:.1f} GB free")
-        for name in names:
-            if (old / name).is_dir():
-                shutil.copytree(old / name, target / name)
-            else:
-                shutil.copy2(old / name, target / name)
+        _copy(old, staged, folders, files, links, target)
         for path in files:
-            if _sha256(path) != _sha256(target / path.relative_to(old)):
-                raise OSError(f"The copy of {path} differs from it")
-        (target / MOVE_MARKER).write_text(json.dumps({"from": str(old)}, ensure_ascii=False) + "\n", encoding="utf-8")
-        finish_move(target)
-        _choose(usual, target)
+            moved = staged / path.relative_to(old)
+            if path == old / DATABASE or path.suffix == ".json":
+                for prefix in prefixes:
+                    (_retarget_json if path.suffix == ".json" else _retarget_sqlite)(moved, prefix, str(target))
+                _sync(moved)
+            shutil.copystat(path, moved)  # Last: it may make the copy read-only.
+        for folder in [*(staged / p.relative_to(old) for p in folders), staged, target, *(p.parent for p in made)]:
+            _sync(folder)
+        written = {path: _identity(staged / path.relative_to(old)) for path in files}
+
+        _set_aside(old, reversed(names), target)
+        try:
+            whole = all(_identity(staged / path.relative_to(old)) == found for path, found in written.items())
+        except OSError:
+            whole = False
+        if not whole:  # It went aside together with the originals.
+            raise ValueError(INSIDE)
+        _begin(staged, complete="yes")
+        _choose(target, given)
+        _publish(target)
     except BaseException:
-        for name in [*names, MOVE_MARKER, MOVE_LOG]:
-            _remove(target / name)
-        if made:
-            target.rmdir()
+        try:
+            _undo(given, target)
+            for folder in made:
+                folder.rmdir()
+        except (OSError, ValueError):
+            pass  # The next start or the next move does it.
         raise
-    for name in [*names, "runtime"]:
-        _remove(old / name)
-    if old != usual and not any(old.iterdir()):
-        old.rmdir()
-    return target
+    try:
+        settle()
+    except (OSError, ValueError):
+        pass  # Still marked in CHOICE, so the next start goes on.
+    if not _arrived(target):
+        raise OSError(errno.EIO, "The new folder cannot be reached any more", str(target))
+    try:
+        _sync(target)
+        if _ours(_old_place(old)) and _arrived(target):
+            _drop(_old_place(old))
+            if "from" not in _choice():
+                _choose(target)  # Nothing is left.
+        if not _same(old, usual) and not any(old.iterdir()):
+            old.rmdir()
+    except (OSError, ValueError):
+        pass  # The projects are in their new place all the same.
+    return target, next((p for p in (_old_place(old), old / ASIDE) if p.exists() and _ours(p)), None)
 
 
-def _choose(usual: Path, folder: Path) -> None:
-    if folder.resolve() == usual:
-        (usual / CHOICE).unlink(missing_ok=True)
+def unsettled() -> bool:
+    choice = _choice()
+    return "from" in choice or _ours(Path(choice["path"]) / ASIDE) or _stranded(Path(choice["path"]))
+
+
+def _arrived(folder: Path) -> bool:
+    """The projects have their real names."""
+    return (folder / DATABASE).is_file() and not (_ours(folder / UNFINISHED) and _inside(folder / UNFINISHED))
+
+
+def _complete(staged: Path) -> bool:
+    try:
+        return _ours(staged) and "complete" in json.loads((staged / NOTE).read_text(encoding="utf-8")) and bool(_inside(staged))
+    except (OSError, ValueError):
+        return False
+
+
+def _stranded(folder: Path) -> bool:
+    """A disk that was pulled can forget the last step of a move that seemed to be through. Then this is the only copy."""
+    return _complete(folder / UNFINISHED) and not (folder / DATABASE).exists()
+
+
+def only_tidying() -> bool:
+    """The switch is done and the projects have their real names, so they can be used before `settle` is through."""
+    return "from" in _choice() and _arrived(chosen_data_dir())
+
+
+def settle() -> None:
+    """End a move that stopped after the switch, or take back one that stopped before it."""
+    choice = _choice()
+    active = Path(choice["path"])
+    if not active.is_dir():
+        return  # default_data_dir() tells the user.
+    if "from" in choice:
+        old = Path(choice["from"])
+        _publish(active)
+        if (active / DATABASE).is_file() or not _ours(old / ASIDE):
+            try:
+                _sync(active)  # Before anything happens to the originals.
+                place = _old_place(old)
+                if _ours(old / ASIDE):
+                    if _ours(place):
+                        _drop(place)
+                    _rename(old / ASIDE, place)
+                if _ours(place) and not (old / DATABASE).exists():
+                    for name in ("runtime", f"{DATABASE}-wal", f"{DATABASE}-shm"):  # Was not worth copying.
+                        if os.path.lexists(old / name):
+                            _rename(old / name, place / name)
+                    _sync(old)
+                # Where the old disk is not connected, the originals are still under their former name.
+                _choose(active, left=place if old.is_dir() else old / ASIDE)
+            except OSError:
+                pass  # The projects can be used; the next start tries again.
+            return
+        # The copy is gone, for example with another disk under the same path. The originals are not.
+        _choose(old)
+        active = old
+    if _ours(active / ASIDE):
+        goal = _goal(active / ASIDE)
+        _restore(active)
+        if goal:
+            try:
+                _choose(active, left=goal / UNFINISHED)
+            except OSError:
+                pass  # The projects are back all the same.
+    if _stranded(active):
+        _publish(active)
+
+
+def _in_order(names) -> list[str]:
+    """The database last: with it, a folder counts as one with projects."""
+    return sorted(names, key=lambda name: name == DATABASE)
+
+
+def _inside(place: Path) -> list[str]:
+    return _in_order(p.name for p in place.iterdir() if p.name not in (NOTE, f"{NOTE}.new"))
+
+
+def _take_back(folder: Path) -> None:
+    """The user chose a folder where a move stopped before its switch: its originals are the projects to use."""
+    aside, choice = folder / ASIDE, _choice()
+    if not _ours(aside) or (folder / DATABASE).exists():
         return
-    usual.mkdir(parents=True, exist_ok=True)
-    fresh = usual / f"{CHOICE}.new"
-    fresh.write_text(json.dumps({"path": str(folder)}, ensure_ascii=False) + "\n", encoding="utf-8")
-    fresh.replace(usual / CHOICE)
+    if _same(Path(choice.get("left", folder)), aside):
+        _drop(aside)  # That move did switch, so they are outdated.
+    elif not _has_projects(Path(choice["path"])) and not _same(Path(choice.get("from", aside)), folder) and not _same(_goal(aside) or aside, Path(choice["path"])):
+        _restore(folder)
+    # Otherwise they may be older than the projects in use, and `_clear` names the folder.
+
+
+def _has_projects(folder: Path) -> bool:
+    if not (folder / DATABASE).is_file():
+        return False
+    try:
+        with closing(sqlite3.connect(folder / DATABASE)) as db:
+            return db.execute("SELECT 1 FROM projects").fetchone() is not None
+    except sqlite3.Error:
+        return True  # Not certain that it is empty.
+
+
+def _goal(aside: Path) -> Path | None:
+    """Where these originals were to be moved."""
+    try:
+        return Path(json.loads((aside / NOTE).read_text(encoding="utf-8"))["to"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _old_place(old: Path) -> Path:
+    """The name for the originals after the switch, unless something of the user has it."""
+    return next((old / name for name in OLDS if _ours(old / name) or not os.path.lexists(old / name)), old / OLD)
+
+
+def _set_aside(old: Path, names, target: Path) -> None:
+    try:
+        _begin(old / ASIDE, to=str(target))
+        for name in names:
+            _rename(old / name, old / ASIDE / name)
+        _sync(old / ASIDE)
+        _sync(old)
+    except OSError as error:
+        raise ValueError(f"The projects in {old} cannot be moved, so nothing was changed. Close programs that have files of them open. ({error})") from error
+
+
+def _publish(target: Path) -> None:
+    """Give the finished copy its real names."""
+    staged = target / UNFINISHED
+    if not _ours(staged):
+        return
+    for name in _inside(staged):
+        _make_way(target / name)
+        _rename(staged / name, target / name)
+    _sync(staged)
+    _sync(target)
+    _drop(staged)
+
+
+def _undo(given: Path, target: Path) -> None:
+    """In this order every step leaves something that `settle` understands."""
+    choice = _choice()
+    if "from" in choice and _same(Path(choice["path"]), target):  # Not an earlier move whose tidying is stuck.
+        try:
+            _begin(target / UNFINISHED, complete="yes")  # It was verified before the switch.
+            for name in reversed(_inside(given / ASIDE)):
+                if not os.path.lexists(target / UNFINISHED / name):
+                    _rename(target / name, target / UNFINISHED / name)
+            _sync(target)
+        except OSError:
+            if os.path.lexists(target / DATABASE):
+                raise  # Otherwise the disk is gone, or the copy cannot be used; then only the originals count.
+        _choose(given)
+    if _ours(given / ASIDE):
+        _restore(given)
+    if not os.path.lexists(given / DATABASE):
+        return  # Its disk is gone, too: keep the copy.
+    try:
+        if _ours(target / UNFINISHED):
+            _drop(target / UNFINISHED)
+    except OSError:
+        _choose(given, left=target / UNFINISHED)
+        raise
+
+
+def _restore(folder: Path) -> None:
+    for name in _inside(folder / ASIDE):
+        _make_way(folder / name, folder / ASIDE)
+        _rename(folder / ASIDE / name, folder / name)
+    _sync(folder)
+    _drop(folder / ASIDE)
+
+
+def _left_behind(path: Path) -> ValueError:
+    if not _ours(path):
+        return _not_empty(path)
+    return ValueError(f"An earlier move left projects in {path}. Choose another folder, or delete that one if your projects are complete in The Silent Cartographer.")
+
+
+def _not_empty(path: Path) -> ValueError:
+    return ValueError(f"The folder is not empty: {path}")
+
+
+def _make_way(path: Path, waiting: Path | None = None) -> None:
+    if path.is_dir() and not any(path.iterdir()):
+        path.rmdir()
+    if os.path.lexists(path):
+        if waiting:
+            raise ValueError(f"The folder is not empty: {path}. Move it away, because the projects in {waiting} belong there, and start again.")
+        raise _not_empty(path)
+
+
+def _same(one: Path, other: Path) -> bool:
+    """Also through links, mounts and other upper and lower case."""
+    try:
+        return one == other or one.samefile(other)
+    except OSError:
+        return False
+
+
+def _identity(path: Path) -> tuple[int, int, int]:
+    stat = path.stat()
+    return stat.st_dev, stat.st_ino, stat.st_size
+
+
+def _occupied(folder: Path) -> bool:
+    return any(path.name not in STAYS for path in folder.iterdir())
+
+
+def _contents(source: Path, stays: set[str]) -> tuple[list[Path], list[Path], list[Path]]:
+    """The folders (parents first), files and links in `source`, without the names in `stays` at its top."""
+
+    def refuse(error: OSError) -> None:
+        raise error  # What cannot be read would be missing from the copy.
+
+    folders, files, links = [], [], []
+    for base, names, others in os.walk(source, onerror=refuse):
+        if Path(base) == source:
+            names[:] = [name for name in names if name not in stays]
+            others = [name for name in others if name not in stays]
+        for path in (Path(base) / name for name in [*names, *others]):
+            if path.is_symlink() or path.is_junction():
+                links.append(path)
+            elif path.is_dir():
+                folders.append(path)
+            else:
+                files.append(path)
+    return folders, files, links
+
+
+def _copy(source: Path, staged: Path, folders: list[Path], files: list[Path], links: list[Path], final: Path) -> None:
+    for folder in folders:
+        (staged / folder.relative_to(source)).mkdir()
+    for path in files:
+        target = staged / path.relative_to(source)
+        shutil.copyfile(path, target)
+        _sync(target)
+    for path in files:
+        target = staged / path.relative_to(source)
+        if hasattr(os, "posix_fadvise"):  # Read it from the disk, not from memory.
+            with target.open("rb") as stream:
+                os.posix_fadvise(stream.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+        if _sha256(path) != _sha256(target):
+            raise OSError(f"The copy of {path} differs from it")
+    for path in links:
+        # Links stay links: what they lead to outside is not ours, and inside it is copied anyway.
+        place = Path(os.path.realpath(path))
+        if place.is_relative_to(source):
+            place = final / place.relative_to(source)
+        os.symlink(place, staged / path.relative_to(source), target_is_directory=path.is_dir())
+
+
+def _begin(place: Path, **more: str) -> None:
+    """Make a folder of ours. The note comes first, so that whatever it holds is known as ours."""
+    place.mkdir(exist_ok=True)
+    _write(place / NOTE, {"about": "The Silent Cartographer made this folder while moving its projects and removes it afterwards. Start it once before you delete it.", **more})
+    _sync(place)
+    _sync(place.parent)
+
+
+def _ours(place: Path) -> bool:
+    if place.is_symlink() or not place.is_dir():
+        return False
+    return (place / NOTE).is_file() or all(path.name == f"{NOTE}.new" for path in place.iterdir())
+
+
+def _clear(folder: Path) -> None:
+    """Remove what an earlier move left in `folder`, which is not in use."""
+    if _complete(folder / UNFINISHED) and not _same(Path(_choice().get("left", folder)), folder / UNFINISHED):
+        raise _left_behind(folder / UNFINISHED)  # Perhaps the only copy: its last step got lost with the disk.
+    for name in (UNFINISHED, *OLDS):
+        if _ours(folder / name):
+            _drop(folder / name)
+    if _ours(folder / ASIDE) and not _inside(folder / ASIDE):
+        _drop(folder / ASIDE)  # That move stopped while it was copying.
+    for name in (UNFINISHED, ASIDE):  # Somebody else's, or originals of a move that nobody has settled.
+        if os.path.lexists(folder / name):
+            raise _left_behind(folder / name)
+
+
+def _drop(place: Path) -> None:
+    for path in place.iterdir():
+        if path.name != NOTE:
+            _remove(path)
+    (place / NOTE).unlink(missing_ok=True)  # Last, so that the rest stays recognizable.
+    place.rmdir()
 
 
 def _remove(path: Path) -> None:
     if path.is_dir() and not path.is_symlink():
-        shutil.rmtree(path, ignore_errors=True)
+        shutil.rmtree(path, ignore_errors=True)  # As much as possible, not only up to the first problem.
     else:
         path.unlink(missing_ok=True)
+    if os.path.lexists(path):
+        raise OSError(f"Could not delete {path}")
+
+
+def _rename(source: Path, target: Path) -> None:
+    for attempt in range(10):
+        try:
+            source.rename(target)
+            return
+        except PermissionError:
+            # On Windows a virus scanner may still hold a new file for a moment.
+            if attempt == 9:
+                raise
+            time.sleep(0.3)
+
+
+def _choose(folder: Path, came_from: Path | None = None, left: Path | None = None) -> None:
+    usual = usual_data_dir()
+    usual.mkdir(parents=True, exist_ok=True)
+    choice = {"path": str(folder)}
+    left = left or _choice().get("left")
+    try:
+        gone = not left or Path(left).parent.is_dir() and not _ours(Path(left))
+    except OSError:
+        gone = False  # Perhaps it is on a disk that is not connected now.
+    if not gone:
+        choice["left"] = str(left)
+    if came_from:
+        choice["from"] = str(came_from)
+    if len(choice) == 1 and _same(folder, usual):
+        (usual / CHOICE).unlink(missing_ok=True)
+    else:
+        _write(usual / CHOICE, choice)
+    _sync(usual)
+
+
+def _write(path: Path, data: dict) -> None:
+    """Like write_json, but on the disk before it takes the place of the old file."""
+    fresh = path.with_name(f"{path.name}.new")
+    try:
+        fresh.write_text(json.dumps(data, ensure_ascii=False) + "\n", encoding="utf-8")
+        _sync(fresh)
+        fresh.replace(path)
+    except BaseException:
+        fresh.unlink(missing_ok=True)
+        raise
+
+
+def _sync(path: Path) -> None:
+    """Return when the file, or the list of names in the folder, is on the disk."""
+    folder = path.is_dir()
+    if folder and os.name == "nt":
+        return  # Windows has no such call for folders; NTFS keeps a log of renames.
+    fd = os.open(path, os.O_RDWR if os.name == "nt" else os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    except OSError as error:
+        # Some file systems cannot do this for folders; a real write error must not pass.
+        if not folder or error.errno not in (errno.EINVAL, errno.ENOTSUP):
+            raise
+    finally:
+        os.close(fd)

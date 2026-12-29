@@ -28,7 +28,7 @@ import {
 } from './catalog';
 import { environmentOf } from './environment';
 import { ARTIFACT_DRAG, History } from './history';
-import { PIPELINES, detectSystemLang, t as translate, type Lang } from './i18n';
+import { PIPELINES, detectSystemLang, reasonOf, t as translate, type Lang } from './i18n';
 import { LoraHub } from './LoraHub';
 import { MAX_LORAS } from './lora-stack';
 import { MaskCanvas } from './MaskCanvas';
@@ -166,7 +166,7 @@ export const App: React.FC = () => {
       }
     } catch (error) {
       if (state) complain('failed.load', error);
-      else setBootError(reason(error));
+      else setBootError(reasonOf(error, lang));
     }
   };
   useEffect(() => {

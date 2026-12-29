@@ -17,6 +17,7 @@ from .service import StudioService
 
 
 def dispatch(service: StudioService, method: str, params: dict[str, Any]) -> Any:
+    service.check_data()
     if method == "state":
         return service.get_state(project_id=params.get("project_id"))
     if method == "doctor":

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
+from .data_move import DataMoveError
 from .service import StudioService
 from .worker import dispatch
 
@@ -21,12 +23,17 @@ def run_http_server(service: StudioService, host: str = "127.0.0.1", port: int =
             self.wfile.write(raw)
 
         def do_GET(self) -> None:
-            if self.path == "/health" or self.path == "/api/doctor":
-                self._send_json(200, service.doctor())
-            elif self.path == "/api/state":
-                self._send_json(200, service.get_state())
-            else:
+            answer = {"/health": service.doctor, "/api/doctor": service.doctor, "/api/state": service.get_state}.get(self.path)
+            if not answer:
                 self._send_json(404, {"error": f"Unknown GET path {self.path}"})
+                return
+            try:
+                with service.using_data():
+                    result = answer()
+            except DataMoveError as exc:
+                self._send_json(503, {"error": str(exc)})
+                return
+            self._send_json(200, result)
 
         def do_POST(self) -> None:
             if self.path != "/api/rpc":
@@ -35,7 +42,9 @@ def run_http_server(service: StudioService, host: str = "127.0.0.1", port: int =
             length = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
             try:
-                res = dispatch(service, body["method"], body.get("params") or {})
+                # Requests run side by side; a move is refused during any of them and lets none in.
+                with nullcontext() if body["method"] == "data.move" else service.using_data():
+                    res = dispatch(service, body["method"], body.get("params") or {})
                 self._send_json(200, {"ok": True, "result": res})
             except Exception as exc:
                 self._send_json(400, {"ok": False, "error": str(exc)})

@@ -175,13 +175,18 @@ class ModelStore:
 
     def __init__(self, models_dir: Path | str | None = None, data_dir: Path | str | None = None) -> None:
         self._first = Path(models_dir).expanduser().absolute() if models_dir else None
-        self._brought = Path(data_dir) / "model-folders.json" if data_dir else None
+        self._brought: Path | None = None
+        if data_dir:
+            self.keep_notes_in(Path(data_dir))
         self.info = json.loads(MODELS_FILE.read_text(encoding="utf-8"))
         lock = json.loads(COMPONENTS_FILE.read_text(encoding="utf-8"))
         self.components = {c["id"]: c for c in lock["components"]}
         self.features = {f["id"]: f["components"] for f in lock["features"]}
         self._kit: Kit | None = None
         self._opening = threading.Lock()
+
+    def keep_notes_in(self, data_dir: Path) -> None:
+        self._brought = data_dir / "model-folders.json"
 
     @property
     def kit(self) -> Kit:

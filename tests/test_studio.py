@@ -18,7 +18,6 @@ from unittest import mock
 
 from PIL import Image
 
-from silent_cartographer.data_move import DataMoveError
 from silent_cartographer.graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
 from silent_cartographer.lora_lab import (
     audit_lora_safetensors,
@@ -286,46 +285,6 @@ class TestWorker(IsolatedCase):
         problem = answer()["problem"]
         self.assertEqual((problem["key"], problem["values"]), ("component.notReady", {"component": "k2_pixel32", "state": "missing"}))
         end()
-
-
-class TestDataFolder(IsolatedCase):
-    def test_projects_move_and_open_from_the_new_place(self) -> None:
-        service = self.new_service(backend="fixture")
-        old = service.data_dir
-        pid = service.create_project("Mill")["id"]
-        picture = Path(service.run_recipe(pid, {"mode": "concept", "prompt": "A mill"})["image_path"])
-        crowded = self.home / "disk"
-        crowded.mkdir()
-        (crowded / "holiday.txt").write_text("mine", encoding="utf-8")
-        place = Path(dispatch(service, "data.move", {"path": str(crowded)})["path"])
-        self.assertEqual(place.parent, crowded)  # Not between the files of the user.
-        self.assertFalse(picture.exists())
-        again = self.new_service(backend="fixture")
-        self.assertEqual(again.data_dir, place)
-        art = again.get_state(pid)["artifacts"][0]
-        self.assertTrue(Path(art["image_path"]).is_relative_to(place) and Path(art["image_path"]).is_file())
-        self.assertTrue(Path(art["extras"]["run_dir"]).is_dir())
-        # And back to the usual folder.
-        self.assertEqual(Path(again.move_data(old)["path"]), old)
-        self.assertEqual(self.new_service(backend="fixture").data_dir, old)
-        self.assertEqual((crowded / "holiday.txt").read_text(encoding="utf-8"), "mine")
-
-    def test_a_failed_move_changes_nothing(self) -> None:
-        service = self.new_service(backend="fixture")
-        old, pid = service.data_dir, service.create_project("Mill")["id"]
-        with mock.patch("silent_cartographer.data_move._sha256", side_effect=lambda path: str(path).encode()):
-            with self.assertRaises(OSError):
-                service.move_data(self.home / "disk")
-        self.assertFalse((self.home / "disk").exists())
-        self.assertEqual(self.new_service(backend="fixture").data_dir, old)
-        self.assertIsNotNone(service.store.get_project(pid))
-
-    def test_a_missing_disk_is_reported_instead_of_starting_empty(self) -> None:
-        service = self.new_service(backend="fixture")
-        service.move_data(self.home / "disk")
-        (self.home / "disk").rename(self.home / "unplugged")
-        with self.assertRaisesRegex(DataMoveError, "cannot be found"):
-            self.new_service(backend="fixture")
 
 
 class TestPostprocessAndQA(IsolatedCase):

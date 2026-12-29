@@ -1,9 +1,9 @@
-import { Environment, EnvironmentPage, bytes, explain, type Bridge, type Feature, type Progress, type Text } from '@slassgear/libkakunouko-react';
+import { Environment, EnvironmentPage, bytes, type Bridge, type Feature, type Progress, type Text } from '@slassgear/libkakunouko-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import type { Lang } from './i18n';
+import { reasonOf, type Lang } from './i18n';
 import type { StudioState } from './types';
 
 let calls = 0;
@@ -104,7 +104,7 @@ export function ModelsPage({ state, lang, busy, onChanged }: { state: StudioStat
   );
 }
 
-interface DataLocation { path: string; free: number; fixed: boolean }
+interface DataLocation { path: string; free: number; fixed: boolean; left?: string }
 
 function DataFolder({ zh, lang, busy, onChanged }: { zh: boolean; lang: Lang; busy: boolean; onChanged: () => Promise<void> }) {
   const [place, setPlace] = useState<DataLocation | null>(null);
@@ -120,11 +120,12 @@ function DataFolder({ zh, lang, busy, onChanged }: { zh: boolean; lang: Lang; bu
     setMoving(true);
     setProblem('');
     try {
-      setPlace(await window.studio.call<DataLocation>('data.move', { path: target }));
+      const moved = await window.studio.call<DataLocation>('data.move', { path: target });
+      setPlace(moved);
       setTarget('');
       await onChanged();
     } catch (error) {
-      setProblem(explain({ key: 'app.failed', detail: String((error as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }, lang));
+      setProblem(reasonOf(error, lang));
     } finally {
       setMoving(false);
     }
@@ -139,6 +140,9 @@ function DataFolder({ zh, lang, busy, onChanged }: { zh: boolean; lang: Lang; bu
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-2 text-xs">
+        {place.left && (
+          <p className="break-all">{zh ? '搬移项目时留下了一些不再需要的文件，可以自行删除这个文件夹：' : 'A move left files behind that are no longer needed. You can delete this folder yourself: '}{place.left}</p>
+        )}
         {place.fixed ? (
           <p className="text-muted-foreground">{zh ? '由启动参数或环境变量指定' : 'Set by a start option or environment variable'}</p>
         ) : target ? (

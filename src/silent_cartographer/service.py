@@ -5,17 +5,37 @@ from __future__ import annotations
 import base64
 import json
 import os
+import random
 import shutil
 import threading
 import time
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageOps
 
 from . import __version__
-from .data_move import default_data_dir, move_data_dir
+from .data_lock import DataInUse, DataLock, DataLockMissing
+from .data_move import (
+    ASIDE,
+    CUT_OFF,
+    DATABASE,
+    IN_USE,
+    MOVING,
+    NOT_ENDED,
+    DataMoveError,
+    chosen_data_dir,
+    default_data_dir,
+    left_over,
+    move_data_dir,
+    only_tidying,
+    settle,
+    unsettled,
+    usual_data_dir,
+)
 from .comfy_runtime import ComfyUIClient, ComfyUIError, ManagedComfyUI, write_model_paths
 from .fixture import render_fixture_image, render_ui_stage
 from .graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
@@ -127,9 +147,78 @@ class StudioService:
         # Set while a pack or model folder is being replaced: ComfyUI must not start from it then.
         self.changing = threading.Event()
         self.data_given = bool(data_dir)
-        self._use_data_dir(Path(data_dir).expanduser().resolve() if data_dir else default_data_dir())
+        self.cut_off = ""  # Why the projects cannot be used after a failed move.
+        folder = Path(data_dir).expanduser().resolve() if data_dir else default_data_dir()
+        # Only the folder the app uses can move away; it may be the one given, too.
+        self.data_lock = self._share_data(patience=2) if not self.data_fixed or folder == chosen_data_dir().resolve() else None
+        try:
+            if self.data_lock:
+                self._settle()
+                if not self.data_fixed:
+                    folder = default_data_dir()  # It may have moved until we had the lock.
+            elif (folder / ASIDE).is_dir() and not (folder / DATABASE).exists():
+                raise DataMoveError(NOT_ENDED)
+        except BaseException:
+            if self.data_lock:
+                self.data_lock.close()
+            raise
+        self._use_data_dir(folder)
         self.models = ModelStore(models_dir, self.data_dir)
         self.managed = ManagedComfyUI(self.runtime_dir, self.models)
+
+    @property
+    def data_fixed(self) -> bool:
+        return self.data_given or bool(os.environ.get("SILENT_CARTOGRAPHER_DATA_DIR"))
+
+    @staticmethod
+    def _share_data(patience: float = 0) -> DataLock:
+        usual = usual_data_dir()
+        usual.mkdir(parents=True, exist_ok=True)
+        try:
+            return DataLock(usual, patience)  # Another start may end a move just now.
+        except DataInUse:
+            raise DataMoveError(MOVING) from None
+
+    def _settle(self) -> None:
+        """Before anything opens the projects: a move that was cut off is ended or taken back."""
+        try:
+            end = time.monotonic() + 10
+            while True:
+                self.data_lock.share(patience=2)  # First, so that no other move can begin after the look.
+                if not unsettled():
+                    return
+                try:
+                    with self.data_lock.alone():
+                        return settle()
+                except DataInUse:
+                    if only_tidying():
+                        return  # The projects can be used, and a later start tidies up.
+                    if time.monotonic() >= end:
+                        raise DataMoveError(MOVING) from None
+                except DataLockMissing:
+                    return settle()
+                # Another start does it at this moment. Two that went on sharing would keep each other from it.
+                self.data_lock.step_back()
+                time.sleep(random.uniform(0.05, 0.15))
+        except DataInUse:
+            raise DataMoveError(MOVING) from None
+        except (OSError, ValueError) as error:
+            raise DataMoveError(f"{CUT_OFF} ({error})") from error
+
+    def check_data(self) -> None:
+        if self.cut_off:
+            raise DataMoveError(self.cut_off)
+
+    @contextmanager
+    def using_data(self) -> Iterator[None]:
+        """Around a request that may run beside others, so that the projects do not move under it."""
+        lock = self._share_data() if self.data_lock else None
+        try:
+            self.check_data()
+            yield
+        finally:
+            if lock:
+                lock.close()
 
     def _use_data_dir(self, folder: Path) -> None:
         self.data_dir = folder
@@ -142,21 +231,42 @@ class StudioService:
     def close(self) -> None:
         self.managed.stop()
         self.models.close()
+        if self.data_lock:
+            self.data_lock.close()
 
     def data_location(self) -> dict[str, Any]:
-        """Where the projects and pictures are, and whether this can be changed here."""
-        fixed = self.data_given or bool(os.environ.get("SILENT_CARTOGRAPHER_DATA_DIR"))
-        return {"path": str(self.data_dir), "free": shutil.disk_usage(self.data_dir).free, "fixed": fixed}
+        """Where the projects and pictures are, and whether this can be changed here.
+
+        `left` is a folder that a move could not delete.
+        """
+        left = "" if self.data_fixed else left_over()
+        return {"path": str(self.data_dir), "free": shutil.disk_usage(self.data_dir).free, "fixed": self.data_fixed, "left": left}
 
     def move_data(self, target: Path | str) -> dict[str, Any]:
         """Take projects and pictures to another folder, or use the ones that are already there."""
-        if self.data_location()["fixed"]:
+        if self.data_fixed:
             raise ValueError("The data folder was given by --data-dir or SILENT_CARTOGRAPHER_DATA_DIR; change it there")
-        self.managed.stop()
-        folder = move_data_dir(self.data_dir, Path(target))
-        self._use_data_dir(folder)
-        self.managed = ManagedComfyUI(self.runtime_dir, self.models)
-        return self.data_location()
+        try:
+            with self.data_lock.alone():
+                self.managed.stop()
+                old, folder = self.data_dir, None
+                try:
+                    folder, left = move_data_dir(old, Path(target))
+                    self._use_data_dir(folder)
+                    self.models.keep_notes_in(folder)
+                    self.managed = ManagedComfyUI(self.runtime_dir, self.models)
+                except BaseException as error:
+                    if folder or not (old / DATABASE).is_file():
+                        # Going on would start an empty library there. Only a new start finds the right folder.
+                        self.cut_off = f"{CUT_OFF} ({error})"
+                        raise DataMoveError(self.cut_off) from error
+                    raise
+        except DataInUse:
+            raise DataMoveError(IN_USE) from None
+        except DataLockMissing as missing:
+            raise DataMoveError(f"The projects cannot be moved safely, because no lock file can be used in {usual_data_dir()}. ({missing})") from None
+        place = self.data_location()
+        return {**place, "left": str(left) if left else place["left"]}
 
     def _can_start(self) -> bool:
         return self.may_start and self.models.runtime_ready()
