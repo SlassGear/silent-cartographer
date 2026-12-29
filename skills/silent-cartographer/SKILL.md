@@ -21,7 +21,7 @@ Run:
 silent-cartographer doctor --json
 ```
 Inspect:
-- `backend_effective`: `"comfyui"` when a live ComfyUI server is reachable (`--comfy-url`, default `http://127.0.0.1:8188`), or `"fixture"` for deterministic zero-GPU verification.
+- `backend_effective`: `"comfyui"` when a ComfyUI server is reachable (`--comfy-url`, default `http://127.0.0.1:8188`) or the runtime is installed (`runtime_ready`; install it with `runtime install`), or `"fixture"` for deterministic zero-GPU verification.
 - `models.groups`: verify required model groups are `ready: true`. Existing weights in `~/Models/shared` (`flux2-vae.safetensors`, `qwen_3_4b.safetensors`, `toonout.pth`, `RealESRGAN_x4plus.pth`) are reused automatically — never re-download weights already present.
 
 ### Step 2 — Choose Pipeline, Style Preset (397 Library), and LoRAs

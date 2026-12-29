@@ -26,6 +26,7 @@ import {
   type Form,
   type Mode,
 } from './catalog';
+import { environmentOf } from './environment';
 import { ARTIFACT_DRAG, History } from './history';
 import { PIPELINES, detectSystemLang, t as translate, type Lang } from './i18n';
 import { LoraHub } from './LoraHub';
@@ -78,7 +79,7 @@ export const App: React.FC = () => {
   const [graph, setGraph] = useState<unknown>(null);
   const [working, setWorking] = useState(false);
   const [runningSince, setRunningSince] = useState<number | null>(null);
-  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; error?: boolean; install?: boolean } | null>(null);
   const [stylesOpen, setStylesOpen] = useState(false);
   const [finderOpen, setFinderOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useStoredFlag('silent-cartographer.advanced-open');
@@ -88,7 +89,14 @@ export const App: React.FC = () => {
 
   const t = useCallback<Translate>((key, values) => translate(key, lang, values), [lang]);
   const say = (text: string) => setNotice({ text });
-  const complain = (key: string, error?: unknown) => setNotice({ text: error ? `${t(key)}: ${reason(error)}` : t(key), error: true });
+  const complain = (key: string, error?: unknown) => {
+    const missing = /Not installed yet: ([\w-]+(?:, [\w-]+)*)/.exec(error ? reason(error) : '')?.[1]?.split(', ');
+    if (missing) {
+      const names = missing.map(id => state?.models.groups.find(g => g.id === id)).map((g, i) => (g ? (lang === 'zh-CN' ? g.label_zh : g.label) : missing[i]));
+      return setNotice({ text: t('failed.missing', { names: names.join(lang === 'zh-CN' ? '、' : ', ') }), error: true, install: true });
+    }
+    setNotice({ text: error ? `${t(key)}: ${reason(error)}` : t(key), error: true });
+  };
 
   useEffect(() => {
     // The SlassGear theme is a dark theme too, so Tailwind's dark: variants apply to it.
@@ -172,6 +180,20 @@ export const App: React.FC = () => {
     if (id) show(next);
     else setState(now => now && { ...next, active_project: now.active_project, artifacts: now.artifacts });
   };
+
+  // Installing goes on while the person is elsewhere; what the app can do changes when it ends.
+  const environment = state && environmentOf(state);
+  const latest = useRef(refresh);
+  latest.current = refresh;
+  useEffect(() => {
+    if (!environment) return;
+    let running = environment.snapshot.task;
+    return environment.subscribe(() => {
+      const task = environment.snapshot.task;
+      if (running && !task) void latest.current();
+      running = task;
+    });
+  }, [environment]);
 
   const mode: Mode = tab === 'loras' ? lastMode.current : tab;
   const createProject = async (name: string, forMode: Mode, keepForm: boolean) => {
@@ -505,17 +527,6 @@ export const App: React.FC = () => {
     say(t('done.loraUsed', { name: entry.display_name ?? entry.filename }));
   };
 
-  const downloadGroup = (group: string) =>
-    attempt('failed.other', async () => {
-      const res = await window.studio.call<{ results: Array<{ status: string }> }>('models.downloadGroup', {
-        group_id: group,
-        dry_run: state?.backend_effective === 'fixture',
-      });
-      await refresh();
-      const reused = res.results.filter(r => r.status === 'reused' || r.status === 'present').length;
-      say(t('done.group', { reused, total: res.results.length }));
-    });
-
   // --- Settings ---
 
   const resetSettings = (specs: SettingSpec[]) =>
@@ -691,6 +702,11 @@ export const App: React.FC = () => {
       {notice && (
         <Alert variant={notice.error ? 'destructive' : 'default'} className="notice" data-testid="notice">
           <AlertDescription className="text-xs min-w-0 break-words">{notice.text}</AlertDescription>
+          {notice.install && (
+            <Button size="xs" className="shrink-0" data-testid="notice-install" onClick={() => { setNotice(null); openLibrary('models'); }}>
+              {t('openModels')}
+            </Button>
+          )}
           <Button size="xs" variant="ghost" className="shrink-0" onClick={() => setNotice(null)}>
             {t('close')}
           </Button>
@@ -707,7 +723,6 @@ export const App: React.FC = () => {
             onSubtabChange={setLoraSubtab}
             onRefreshState={refresh}
             onUseLora={useLora}
-            onDownloadGroup={downloadGroup}
             onImportLocalLora={async () => {
               const path = await window.studio.choose('lora');
               if (path) await importLoras([path]);

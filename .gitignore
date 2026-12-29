@@ -16,3 +16,4 @@ desktop/test-results/
 desktop/playwright-report/
 .pytest_cache/
 desktop/resources/
+desktop/kit/

@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 import traceback
-from pathlib import Path
-from typing import Any
+from collections.abc import Iterable
+from typing import Any, TextIO
+
+from libkakunouko import KitError
 
 from .graphs import compile_recipe
 from .data_move import DataMoveError
@@ -78,11 +81,14 @@ def dispatch(service: StudioService, method: str, params: dict[str, Any]) -> Any
         return service.export_folder(params["artifact_id"], params["dest_dir"], subfolder=True)
     if method == "models.inspect":
         return service.models.inspect()
-    if method == "models.select":
-        service.models.primary_dir = Path(params["path"]).expanduser().resolve()
-        return service.models.inspect()
-    if method == "models.downloadGroup":
-        return service.models.download_group(params["group_id"], dry_run=bool(params.get("dry_run", False)))
+    if method == "kit.release":
+        # Jobs and this run one after another, so no picture is being drawn now.
+        service.managed.stop()
+        return {}
+    if method == "data.get":
+        return service.data_location()
+    if method == "data.move":
+        return service.move_data(params["path"])
     if method == "loras.list":
         return {
             "loras": service.store.list_loras(
@@ -183,13 +189,81 @@ def dispatch(service: StudioService, method: str, params: dict[str, Any]) -> Any
         )
     if method == "comfy.setMode":
         return service.set_comfy_mode(params["mode"])
-    if method == "bundle.create":
-        return service.models.create_offline_bundle(params["output_dir"], groups=params.get("groups"))
-    if method == "bundle.verify":
-        return service.models.verify_offline_bundle(params["manifest_path"])
-    if method == "bundle.install":
-        return service.models.install_offline_bundle(params["manifest_path"], mode=params.get("mode", "reference"))
     raise KeyError(f"Unknown RPC method: {method}")
+
+
+def problem_of(exc: BaseException) -> dict[str, Any]:
+    """What the environment page needs to explain an error of kakunouko."""
+    if isinstance(exc, InterruptedError):
+        return {"key": "cancelled"}
+    if isinstance(exc, KitError):
+        return {"key": exc.key, "detail": str(exc), "values": exc.values}
+    return {"key": "app.failed", "detail": str(exc)}
+
+
+# These replace what ComfyUI may have open.
+CHANGING = {"repair", "clean", "locations.move"}
+
+
+class Worker:
+    def __init__(self, service: StudioService | None, refused: str, out: TextIO) -> None:
+        self.service, self.refused, self.out = service, refused, out
+        self._writing = threading.Lock()
+        self._stops: dict[Any, threading.Event] = {}
+        self._threads: list[threading.Thread] = []
+
+    def send(self, message: dict[str, Any]) -> None:
+        with self._writing:
+            self.out.write(json.dumps(message, ensure_ascii=False) + "\n")
+            self.out.flush()
+
+    def fail(self, req_id: Any, exc: BaseException) -> None:
+        self.send({"id": req_id, "ok": False, "error": str(exc), "problem": problem_of(exc), "trace": "".join(traceback.format_exception(exc))[-800:]})
+
+    def run(self, lines: Iterable[str]) -> None:
+        for line in lines:
+            if not line.strip():
+                continue
+            req_id = None
+            try:
+                message = json.loads(line)
+                req_id, method, params = message.get("id"), message["method"], message.get("params") or {}
+                if self.service is None:
+                    raise DataMoveError(self.refused)
+                if method == "kit.cancel":
+                    if stop := self._stops.get(params["id"]):
+                        stop.set()
+                elif method == "kit.call":
+                    # A download takes minutes; the rest of the app goes on meanwhile.
+                    self._stops[req_id] = threading.Event()
+                    self._threads = [t for t in self._threads if t.is_alive()]
+                    self._threads.append(threading.Thread(target=self._kit, args=(req_id, params["method"], params.get("params") or {})))
+                    self._threads[-1].start()
+                else:
+                    self.send({"id": req_id, "ok": True, "result": dispatch(self.service, method, params)})
+            except Exception as exc:
+                self.fail(req_id, exc)
+        for stop in list(self._stops.values()):
+            stop.set()
+        for thread in self._threads:
+            thread.join()
+        if self.service:
+            self.service.close()
+
+    def _kit(self, req_id: Any, method: str, params: dict[str, Any]) -> None:
+        changing = method in CHANGING
+        try:
+            if changing:
+                self.service.changing.set()
+            result = self.service.models.kit.call(method, progress=lambda p: self.send({"id": req_id, "progress": p}),
+                                                  cancelled=self._stops[req_id].is_set, **params)
+            self.send({"id": req_id, "ok": True, "result": result})
+        except Exception as exc:
+            self.fail(req_id, exc)
+        finally:
+            if changing:
+                self.service.changing.clear()
+            self._stops.pop(req_id, None)
 
 
 def main() -> int:
@@ -199,22 +273,7 @@ def main() -> int:
     except DataMoveError as exc:
         # Answer every request with the reason instead of exiting, so the window can show it.
         service, refused = None, str(exc)
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
-        req_id = None
-        try:
-            msg = json.loads(line)
-            req_id = msg.get("id")
-            if service is None:
-                raise DataMoveError(refused)
-            result = dispatch(service, msg["method"], msg.get("params") or {})
-            out = {"id": req_id, "ok": True, "result": result}
-        except Exception as exc:
-            out = {"id": req_id, "ok": False, "error": str(exc), "trace": traceback.format_exc()[-800:]}
-        sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
-        sys.stdout.flush()
+    Worker(service, refused, sys.stdout).run(sys.stdin)
     return 0
 
 

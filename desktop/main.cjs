@@ -25,8 +25,9 @@ const ALLOWED_OPS = new Set([
   'artifact.export',
   'artifact.exportFolder',
   'models.inspect',
-  'models.select',
-  'models.downloadGroup',
+  'kit.release',
+  'data.get',
+  'data.move',
   'loras.list',
   'loras.registry',
   'loras.resolveUrl',
@@ -40,9 +41,27 @@ const ALLOWED_OPS = new Set([
   'loras.import',
   'loras.exportTrainingKit',
   'comfy.setMode',
+]);
+
+// What the environment page may ask of kakunouko, through the worker.
+const KIT_OPS = new Set([
+  'status',
+  'install',
+  'repair',
+  'model.choose',
+  'locations.get',
+  'locations.check',
+  'locations.set',
+  'locations.move',
+  'mirrors.get',
+  'mirrors.set',
+  'bundle.inspect',
+  'bundle.import',
   'bundle.create',
-  'bundle.verify',
-  'bundle.install',
+  'usage',
+  'clean',
+  'checkup',
+  'diagnostics',
 ]);
 
 protocol.registerSchemesAsPrivileged([
@@ -110,6 +129,7 @@ function startWorker() {
   const repo = path.resolve(__dirname, '..');
   const py = resolvePythonExecutable(repo);
   const env = { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' };
+  if (app.isPackaged) env.SILENT_CARTOGRAPHER_APP = process.env.APPIMAGE || process.execPath;
   let args = ['-m', 'silent_cartographer.worker'];
   let cwd = repo;
   if (app.isPackaged) {
@@ -136,10 +156,12 @@ function startWorker() {
     try {
       const msg = JSON.parse(line);
       const entry = pending.get(msg.id);
-      if (entry) {
+      if (entry && msg.progress) {
+        entry.progress?.(msg.progress);
+      } else if (entry) {
         pending.delete(msg.id);
         if (msg.ok) entry.resolve(msg.result);
-        else entry.reject(new Error(msg.error || 'Worker error'));
+        else entry.reject(Object.assign(new Error(msg.error || 'Worker error'), { problem: msg.problem }));
       }
     } catch (err) {
       console.error('Worker parse error:', err, line);
@@ -162,12 +184,33 @@ function rpcCall(method, params = {}) {
   if (!ALLOWED_OPS.has(method)) {
     return Promise.reject(new Error(`Disallowed RPC method: ${method}`));
   }
+  return send(++reqSeq, method, params);
+}
+
+function send(id, method, params, progress) {
   const proc = startWorker();
-  const id = ++reqSeq;
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject });
+    pending.set(id, { resolve, reject, progress });
     proc.stdin.write(JSON.stringify({ id, method, params }) + '\n');
   });
+}
+
+// Calls of the environment page, by the number the page gave them. Electron drops the fields of errors, so a
+// problem goes back as a plain object.
+const kitCalls = new Map();
+
+async function kitCall(sender, call, method, params) {
+  if (!KIT_OPS.has(method)) return { problem: { key: 'app.failed', detail: `Disallowed: ${method}` } };
+  const id = ++reqSeq;
+  kitCalls.set(call, id);
+  const progress = step => sender.isDestroyed() || sender.send('studio:kitProgress', call, step);
+  try {
+    return { result: await send(id, 'kit.call', { method, params }, progress) };
+  } catch (err) {
+    return { problem: err.problem ?? { key: 'app.failed', detail: err.message } };
+  } finally {
+    kitCalls.delete(call);
+  }
 }
 
 function createWindow() {
@@ -213,8 +256,15 @@ app.whenReady().then(() => {
 
   ipcMain.handle('studio:call', (_evt, method, params) => rpcCall(method, params));
 
+  ipcMain.handle('studio:kit', (evt, call, method, params) => kitCall(evt.sender, call, method, params));
+
+  ipcMain.on('studio:kitCancel', (_evt, call) => {
+    // The cancelled call itself answers.
+    if (kitCalls.has(call) && worker) worker.stdin.write(JSON.stringify({ id: 0, method: 'kit.cancel', params: { id: kitCalls.get(call) } }) + '\n');
+  });
+
   ipcMain.handle('studio:choose', async (_evt, kind) => {
-    const props = kind === 'directory' ? ['openDirectory'] : ['openFile'];
+    const props = kind === 'directory' ? ['openDirectory', 'createDirectory'] : ['openFile'];
     const filters =
       kind === 'image'
         ? [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
@@ -228,7 +278,7 @@ app.whenReady().then(() => {
   ipcMain.handle('studio:saveAs', async (_evt, options = {}) => {
     const res = await dialog.showSaveDialog(win, {
       defaultPath: options.defaultPath || 'output.png',
-      filters: [{ name: 'PNG Image', extensions: ['png'] }],
+      filters: options.defaultPath?.endsWith('.zip') ? [{ name: 'ZIP', extensions: ['zip'] }] : [{ name: 'PNG Image', extensions: ['png'] }],
     });
     return res.canceled ? null : res.filePath;
   });
@@ -251,7 +301,15 @@ app.whenReady().then(() => {
   createWindow();
 });
 
-app.on('window-all-closed', () => {
-  if (worker) worker.kill();
+// With its input closed the worker stops ComfyUI and downloads, which go on next time, and ends.
+app.on('window-all-closed', async () => {
+  const proc = worker;
+  if (proc) {
+    const ended = new Promise(resolve => proc.once('exit', resolve));
+    proc.stdin.end();
+    const timer = setTimeout(() => proc.kill(), 10_000);
+    await ended;
+    clearTimeout(timer);
+  }
   app.quit();
 });

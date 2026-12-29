@@ -16,9 +16,8 @@ from PIL import Image, ImageDraw
 from silent_cartographer import ui_kit
 from silent_cartographer.cli import main as cli_main
 from silent_cartographer.graphs import compile_recipe
-from silent_cartographer.models import ModelStore
 from silent_cartographer.postprocess import compile_pixel_art
-from silent_cartographer.service import StudioService
+from support import IsolatedCase
 
 COLOURS = ((176, 134, 62), (38, 58, 98), (120, 30, 36))
 
@@ -176,12 +175,11 @@ class CuttingTest(unittest.TestCase):
         self.assertEqual(ui_kit.key_for("aged bronze")[1], "#00FF00")
 
 
-class UiRunTest(unittest.TestCase):
+class UiRunTest(IsolatedCase):
     def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.dir = Path(self.tmp.name)
-        self.service = StudioService(data_dir=self.dir / "data", models_dir=self.dir / "models", backend="fixture")
+        super().setUp()
+        self.dir = self.home
+        self.service = self.new_service(data_dir=self.dir / "data", models_dir=self.dir / "models", backend="fixture")
         self.project = self.service.create_project("UI", mode="ui")["id"]
 
     def run_ui(self, pipeline: str, **recipe) -> dict:
@@ -287,10 +285,8 @@ class UiRunTest(unittest.TestCase):
                 loaded(**{"pipeline": "ui_kit", **wrong})
 
     def test_missing_pixel_lora_is_named_before_anything_runs(self) -> None:
-        service = StudioService(data_dir=self.dir / "gpu", models_dir=self.dir / "models", backend="comfyui")
+        service = self.new_service(data_dir=self.dir / "gpu", models_dir=self.dir / "models", backend="comfyui")
         project = service.create_project("UI", mode="ui")["id"]
-        # This computer's own shared folders must not decide the test.
-        service.models = ModelStore(primary_dir=self.dir / "models", extra_dirs=[])
         with self.assertRaisesRegex(ValueError, "MOSS Pixel Art"):
             service.run_recipe(project, {"mode": "ui", "pipeline": "ui_kit", "ui_look": "pixel", "prompt": "x", "source_image": ""})
         nested = self.dir / "models" / "loras" / "candidates" / ui_kit.PIXEL_LORA

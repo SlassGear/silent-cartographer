@@ -6,7 +6,6 @@ import json
 import os
 import socket
 import sqlite3
-import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
@@ -14,16 +13,15 @@ from unittest import mock
 
 from silent_cartographer import data_move
 from silent_cartographer.data_move import DataMoveError, default_data_dir, move_old_data
-from silent_cartographer.service import StudioService
 from silent_cartographer.worker import dispatch
+from support import IsolatedCase
 
 
-class DataMoveTests(unittest.TestCase):
+class DataMoveTests(IsolatedCase):
     def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
+        super().setUp()
         # A non-ASCII folder, as under many user names: JSON stores it escaped.
-        base = Path(self._tmp.name).resolve() / "数据"
+        base = self.home / "数据"
         self.share = base / "share"
         self.app_data = base / "config"
         self.share.mkdir(parents=True)
@@ -40,7 +38,7 @@ class DataMoveTests(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def _old_project(self) -> tuple[str, str]:
-        svc = StudioService(data_dir=self.old, models_dir=self.models, backend="fixture")
+        svc = self.new_service(data_dir=self.old, models_dir=self.models, backend="fixture")
         sample = svc.create_sample_project("concept-dual")
         pid = sample["project"]["id"]
         svc.chain_artifact(pid, sample["artifact"]["id"], "pixel")
@@ -70,7 +68,7 @@ class DataMoveTests(unittest.TestCase):
         old_text = self._stored_text(self.old)
         self.assertTrue(any(form in old_text for form in self._forms(self.old)))
 
-        svc = StudioService(models_dir=self.models, backend="fixture")
+        svc = self.new_service(models_dir=self.models, backend="fixture")
         self.assertEqual(svc.data_dir, self.new.resolve())
         self.assertFalse(self.old.exists())
         self.assertFalse((self.new / data_move.MOVE_MARKER).exists())
@@ -123,21 +121,7 @@ class DataMoveTests(unittest.TestCase):
         self.old.mkdir()
         with mock.patch.object(data_move, "_old_app_running", return_value=True):
             with self.assertRaises(DataMoveError):
-                StudioService(models_dir=self.models, backend="fixture")
-
-
-class OfflineBundleNameTests(unittest.TestCase):
-    def test_old_bundles_are_refused_and_new_ones_named(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            t = Path(tmp)
-            svc = StudioService(data_dir=t / "data", models_dir=t / "models", backend="fixture")
-            made = svc.models.create_offline_bundle(t / "bundle", groups=[])
-            self.assertTrue(Path(made["manifest"]).name.startswith("silent-cartographer-offline-v"))
-            self.assertTrue(svc.models.verify_offline_bundle(made["manifest"])["ok"])
-            old = t / "bundle" / "krea-image-offline-v0.1.0.json"
-            old.write_text(json.dumps({"schema_version": 1, "bundle_type": "krea-image-offline-bundle/1", "models": []}), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "silent-cartographer-offline"):
-                svc.models.verify_offline_bundle(old)
+                self.new_service(models_dir=self.models, backend="fixture")
 
 
 if __name__ == "__main__":

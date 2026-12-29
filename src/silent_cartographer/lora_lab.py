@@ -15,6 +15,8 @@ from typing import Any
 
 import yaml
 
+from libkakunouko import KitError
+
 from .models import ModelStore, detect_hardware, inspect_safetensors_header, sha256_file
 from .store import StudioStore
 
@@ -283,7 +285,7 @@ def _rank_safetensors_files(files: list[str]) -> list[str]:
     return sorted(files, key=score)
 
 
-def resolve_lora_url(url: str, *, allow_hf_fallback: bool = True, timeout: float = 12.0) -> dict[str, Any]:
+def resolve_lora_url(url: str, *, timeout: float = 12.0) -> dict[str, Any]:
     """Inspect a LoRA URL without downloading weights; auto-detect files, family, base_variant, trigger, and license."""
     loc = parse_lora_url(url)
     platform = loc["platform"]
@@ -301,9 +303,7 @@ def resolve_lora_url(url: str, *, allow_hf_fallback: bool = True, timeout: float
     resolved_via = platform
 
     if platform == "huggingface":
-        api_bases = ["https://hf-mirror.com"]
-        if allow_hf_fallback:
-            api_bases.append("https://huggingface.co")
+        api_bases = ["https://hf-mirror.com", "https://huggingface.co"]
         meta_json = None
         for base in api_bases:
             try:
@@ -398,48 +398,17 @@ def resolve_lora_url(url: str, *, allow_hf_fallback: bool = True, timeout: float
     }
 
 
-def _candidate_download_urls(spec: dict[str, Any], model_store: ModelStore) -> list[str]:
+def _download_urls(spec: dict[str, Any]) -> list[str]:
+    """Where the chosen file is. kakunouko adds the mirror of Hugging Face itself."""
     platform = spec.get("source_platform") or spec.get("platform") or "direct"
-    repo = spec.get("repo", "")
-    file_path = spec.get("file") or spec.get("selected_file") or ""
-    rev = spec.get("revision") or ("master" if platform == "modelscope" else "main")
-    encoded_file = urllib.parse.quote(file_path, safe="/")
+    repo, file = spec.get("repo", ""), urllib.parse.quote(spec.get("file") or spec.get("selected_file") or "", safe="/")
     urls: list[str] = []
-
-    if platform == "huggingface" and repo and file_path:
-        urls.append(f"https://modelscope.cn/models/{repo}/resolve/master/{encoded_file}")
-        urls.append(f"https://hf-mirror.com/{repo}/resolve/{rev}/{encoded_file}")
-        if rev != "main":
-            urls.append(f"https://hf-mirror.com/{repo}/resolve/main/{encoded_file}")
-        if spec.get("download_url"):
-            urls.append(str(spec["download_url"]))
-        if model_store.allow_hf_fallback:
-            urls.append(f"https://huggingface.co/{repo}/resolve/{rev}/{encoded_file}")
-            if rev != "main":
-                urls.append(f"https://huggingface.co/{repo}/resolve/main/{encoded_file}")
-    elif platform == "modelscope" and repo and file_path:
-        urls.append(f"https://modelscope.cn/models/{repo}/resolve/{rev}/{encoded_file}")
-        if spec.get("download_url"):
-            urls.append(str(spec["download_url"]))
-    else:
-        if spec.get("download_url"):
-            urls.append(str(spec["download_url"]))
-        elif spec.get("original_url"):
-            urls.append(str(spec["original_url"]))
-    return list(dict.fromkeys(u for u in urls if u))
-
-
-class _StripAuthOnCrossHostRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if new_req is None:
-            return None
-        old_host = urllib.parse.urlparse(req.full_url).netloc.lower()
-        new_host = urllib.parse.urlparse(newurl).netloc.lower()
-        if old_host != new_host:
-            new_req.remove_header("Authorization")
-            new_req.unredirected_hdrs.pop("Authorization", None)
-        return new_req
+    if platform == "huggingface" and repo and file:
+        urls.append(f"https://huggingface.co/{repo}/resolve/{spec.get('revision') or 'main'}/{file}")
+    elif platform == "modelscope" and repo and file:
+        urls.append(f"https://modelscope.cn/models/{repo}/resolve/{spec.get('revision') or 'master'}/{file}")
+    urls += [str(u) for u in (spec.get("download_url"), "" if urls else spec.get("original_url")) if u]
+    return list(dict.fromkeys(urls))
 
 
 def _load_civitai_token() -> str:
@@ -455,39 +424,17 @@ def _load_civitai_token() -> str:
     return ""
 
 
-def _download_with_mirrors(urls: list[str], dest: Path) -> str:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_suffix(dest.suffix + ".part")
-    last_err: Exception | None = None
-    opener = urllib.request.build_opener(_StripAuthOnCrossHostRedirect)
-    for u in urls:
-        try:
-            headers = {"User-Agent": "Mozilla/5.0 silent-cartographer"}
-            host = urllib.parse.urlparse(u).netloc.lower()
-            if host in ("civitai.com", "www.civitai.com", "civitai.red", "www.civitai.red"):
-                tok = _load_civitai_token()
-                if tok:
-                    headers["Authorization"] = f"Bearer {tok}"
-            req = urllib.request.Request(u, headers=headers)
-            with opener.open(req, timeout=180) as resp:
-                ct = (resp.headers.get("Content-Type") or "").lower()
-                if "text/html" in ct:
-                    raise RuntimeError(
-                        "Remote host returned HTML instead of .safetensors (if Civitai, place your API token in ~/.config/civitai/token with chmod 600 or CIVITAI_API_KEY)."
-                    )
-                with tmp.open("wb") as f:
-                    while True:
-                        chunk = resp.read(1024 * 1024)
-                        if not chunk:
-                            break
-                        f.write(chunk)
-            tmp.replace(dest)
-            return u
-        except Exception as exc:
-            last_err = exc
-            if tmp.exists():
-                tmp.unlink(missing_ok=True)
-    raise RuntimeError(f"Download failed across all mirrors ({len(urls)} tried): {last_err}")
+CIVITAI_HOSTS = ("civitai.com", "www.civitai.com", "civitai.red", "www.civitai.red")
+
+
+def _download(urls: list[str], filename: str, model_store: ModelStore, sha256: str = "") -> dict[str, Any]:
+    token = _load_civitai_token()
+    try:
+        return model_store.kit.fetch_model(urls, f"loras/{filename}", sha256=sha256, tokens={host: token for host in CIVITAI_HOSTS} if token else {})
+    except KitError as exc:
+        if not token and any(urllib.parse.urlparse(u).hostname in CIVITAI_HOSTS for u in urls):
+            raise KitError(exc.key, f"{exc}. Civitai asks for an API key for many files: put it into ~/.config/civitai/token or CIVITAI_API_KEY", exc.values) from exc
+        raise
 
 
 def fetch_remote_registry(
@@ -576,7 +523,7 @@ def install_lora_from_spec(
     *,
     favorite: bool = False,
 ) -> dict[str, Any]:
-    """Download (via China-mirror-first + HF fallback, zero redownload), audit, and register a LoRA into My Library."""
+    """Download unless it is there already, audit, and register a LoRA into My Library."""
     fname = _sanitize_filename(spec.get("filename") or spec.get("local_filename") or spec.get("file") or "custom_lora.safetensors")
     prod_dir = model_store.primary_dir / "loras"
     prod_dir.mkdir(parents=True, exist_ok=True)
@@ -594,6 +541,7 @@ def install_lora_from_spec(
     )
 
     used_source = "existing"
+    verified: bool | None = None  # Only a download can be compared with what its source publishes.
     if dest.exists() and dest.stat().st_size > 100_000:
         used_source = "existing"
     elif staged_cand is not None:
@@ -604,10 +552,11 @@ def install_lora_from_spec(
             shutil.copy2(staged_cand, dest)
             used_source = "copied_cache"
     else:
-        urls = _candidate_download_urls(spec, model_store)
+        urls = _download_urls(spec)
         if not urls:
             raise ValueError("No downloadable URL resolved for this LoRA.")
-        used_source = _download_with_mirrors(urls, dest)
+        fetched = _download(urls, fname, model_store, str(spec.get("sha256") or ""))
+        used_source, dest, verified = "downloaded", Path(fetched["path"]), fetched["verified"]
 
     audit = audit_lora_safetensors(dest)
     family = spec.get("family") or audit.get("detected_family") or "krea2"
@@ -641,15 +590,16 @@ def install_lora_from_spec(
         "lora": rec,
         "audit": audit,
         "used_source": used_source,
+        "verified": verified,
     }
 
 
 def scan_local_loras(model_store: ModelStore, studio_store: StudioStore) -> list[dict[str, Any]]:
-    """Scan ~/Models/shared/loras (top-level active directory only; never auto-enables candidates/ staging)."""
+    """Scan the loras folder of every model folder (top-level active directory only; never auto-enables candidates/ staging)."""
     discovered: list[dict[str, Any]] = []
     seen: set[str] = set()
     known_map = _known_metadata_lookup()
-    for base in model_store.search_dirs():
+    for base in model_store.folders():
         lora_dir = base / "loras"
         if not lora_dir.exists():
             continue
@@ -871,7 +821,7 @@ def promote_candidate_loras(
     *,
     download_missing: bool = True,
 ) -> dict[str, Any]:
-    """Promote user-approved candidate LoRAs into ~/Models/shared/loras/ and register them in the studio library."""
+    """Promote user-approved candidate LoRAs into the model folder and register them in the studio library."""
     by_id = {c["id"]: c for c in load_candidate_catalog()}
     cand_dir = model_store.primary_dir / "loras" / "candidates"
     prod_dir = model_store.primary_dir / "loras"

@@ -1,4 +1,4 @@
-"""4-layer shared model store, safetensors inspection, deduplicated downloads, and offline bundles."""
+"""Models and runtime packs, kept by kakunouko in the folders that all SG tools share, and safetensors inspection."""
 
 from __future__ import annotations
 
@@ -9,41 +9,57 @@ import platform
 import shutil
 import struct
 import subprocess
-import urllib.request
+import threading
 from pathlib import Path
 from typing import Any, Callable
+
+from libkakunouko import Kit, KitError
 
 from . import __version__
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
-LOCK_FILE = DATA_DIR / "models.lock.json"
-BUNDLE_TYPE = "silent-cartographer-offline-bundle/1"
-
-DEFAULT_PRIMARY_MODEL_DIR = Path.home() / "Models" / "shared"
-DEFAULT_CHINA_MIRRORS = [
-    "https://modelscope.cn/models",
-    "https://hf-mirror.com",
-]
-
-
-def _default_secondary_dirs() -> list[Path]:
-    dirs: list[Path] = []
-    aw_home = os.environ.get("ASSET_WORKBENCH_HOME")
-    if aw_home:
-        dirs.append(Path(aw_home).expanduser() / "models")
-    dirs.append(Path.home() / ".asset-workbench" / "models")
-    dirs.append(Path.home() / "Models" / "jibijibi-comfyui")
-    return dirs
-
-
-SECONDARY_MODEL_DIRS = _default_secondary_dirs()
+# What this version needs, with the size and SHA-256 of every file. It only changes with the app.
+COMPONENTS_FILE = DATA_DIR / "components.json"
+# What the app says about them: titles of the groups, roles, licenses for commercial work.
+MODELS_FILE = DATA_DIR / "models.json"
+RUNTIME = "runtime"
+SHARED_PACK = "comfy-runtime-cu130"
+OWN_PACK = "silent-cartographer-comfy"
+# The folders of ComfyUI that our models lie in.
+COMFY_FOLDERS = ("checkpoints", "diffusion_models", "loras", "text_encoders", "vae", "upscale_models", "model_patches", "controlnet")
 
 SAFE_WEIGHT_EXTENSIONS = {".safetensors", ".gguf"}
 TRUSTED_LEGACY_FILES = {"RealESRGAN_x4plus.pth", "RealESRNet_x4plus.pth", "toonout.pth"}
+USABLE = ("ready", "unverified")
 
 
-def load_lockfile() -> dict[str, Any]:
-    return json.loads(LOCK_FILE.read_text(encoding="utf-8"))
+def kit_program() -> Path:
+    """The kakunouko program: in resources/studio/bin of an installed app, in desktop/kit of a checkout."""
+    given = os.environ.get("SILENT_CARTOGRAPHER_KAKUNOUKO")
+    if given:
+        return Path(given)
+    root, name = Path(__file__).resolve().parents[2], "kakunouko.exe" if os.name == "nt" else "kakunouko"
+    for path in (root / "bin" / name, root / "desktop" / "kit" / name):
+        if path.is_file():
+            return path
+    raise KitError("kit.gone", "The kakunouko program is missing. In a checkout, run: python3 desktop/package.py kit")
+
+
+def _chosen_before(folder: Path) -> bool:
+    """Whether the user had named this folder as the one for new models."""
+    named = os.environ.get("SILENT_CARTOGRAPHER_MODELS_DIR")
+    return bool(named) and Path(named).expanduser().absolute() == folder
+
+
+def _folders_of_older_versions() -> list[Path]:
+    named, workbench = os.environ.get("SILENT_CARTOGRAPHER_MODELS_DIR"), os.environ.get("ASSET_WORKBENCH_HOME")
+    folders = [Path(workbench) / "models"] if workbench else []
+    folders += [Path.home() / ".asset-workbench" / "models", Path.home() / "Models" / "jibijibi-comfyui"]
+    folders = [f for folder in folders for f in (folder, folder / "custom") if f.is_dir()]
+    if named:
+        folders.append(Path(named))
+        folders[-1].expanduser().mkdir(parents=True, exist_ok=True)
+    return [f.expanduser().absolute() for f in folders]
 
 
 def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
@@ -155,64 +171,76 @@ def detect_hardware() -> dict[str, Any]:
 
 
 class ModelStore:
-    """Manages shared model resolution without ever re-downloading weights already on disk."""
+    """Every model and pack of this app. One per process, because moving a folder waits until nobody else uses it."""
 
-    def __init__(
-        self,
-        primary_dir: Path | str | None = None,
-        extra_dirs: list[Path | str] | None = None,
-        hf_mirror: str | None = None,
-        mirrors: list[str] | None = None,
-        allow_hf_fallback: bool | None = None,
-    ) -> None:
-        self.primary_dir = Path(primary_dir or os.environ.get("SILENT_CARTOGRAPHER_MODELS_DIR") or DEFAULT_PRIMARY_MODEL_DIR).expanduser()
-        self.extra_dirs = [Path(d).expanduser() for d in (extra_dirs if extra_dirs is not None else _default_secondary_dirs())]
-        self.lock = load_lockfile()
-        if mirrors is not None:
-            self.mirrors = [m.rstrip("/") for m in mirrors if m.strip()]
-        elif hf_mirror:
-            self.mirrors = [hf_mirror.rstrip("/")]
-        elif os.environ.get("SILENT_CARTOGRAPHER_MIRRORS"):
-            self.mirrors = [m.strip().rstrip("/") for m in os.environ["SILENT_CARTOGRAPHER_MIRRORS"].split(",") if m.strip()]
-        elif os.environ.get("HF_ENDPOINT"):
-            env_ep = os.environ["HF_ENDPOINT"].rstrip("/")
-            self.mirrors = [env_ep] + [m for m in DEFAULT_CHINA_MIRRORS if m != env_ep]
-        else:
-            self.mirrors = list(self.lock.get("china_mirrors") or DEFAULT_CHINA_MIRRORS)
-        self.hf_mirror = self.mirrors[0]
-        self.allow_hf_fallback = (
-            allow_hf_fallback
-            if allow_hf_fallback is not None
-            else os.environ.get("SILENT_CARTOGRAPHER_ALLOW_HF_FALLBACK", "1").lower() in ("1", "true", "yes")
-        )
+    def __init__(self, models_dir: Path | str | None = None, data_dir: Path | str | None = None) -> None:
+        self._first = Path(models_dir).expanduser().absolute() if models_dir else None
+        self._brought = Path(data_dir) / "model-folders.json" if data_dir else None
+        self.info = json.loads(MODELS_FILE.read_text(encoding="utf-8"))
+        lock = json.loads(COMPONENTS_FILE.read_text(encoding="utf-8"))
+        self.components = {c["id"]: c for c in lock["components"]}
+        self.features = {f["id"]: f["components"] for f in lock["features"]}
+        self._kit: Kit | None = None
+        self._opening = threading.Lock()
 
-    def search_dirs(self) -> list[Path]:
-        dirs = [self.primary_dir]
-        for d in self.extra_dirs:
-            if d != self.primary_dir and d not in dirs:
-                dirs.append(d)
-        return dirs
+    @property
+    def kit(self) -> Kit:
+        """Started on first use, so that commands without models do without it."""
+        with self._opening:
+            if self._kit is None:
+                program = kit_program()
+                try:
+                    kit = Kit(program, COMPONENTS_FILE, __version__, os.environ.get("SILENT_CARTOGRAPHER_APP", ""))
+                except OSError as exc:
+                    raise KitError("kit.gone", f"Could not start {program}: {exc}") from exc
+                try:
+                    self._bring_folders(kit)
+                except BaseException:
+                    kit.close()
+                    raise
+                self._kit = kit
+            return self._kit
 
-    def locate_model(self, entry: dict[str, Any]) -> tuple[Path | None, str]:
-        """Locate model in primary or secondary shared dirs. Returns (path, source_kind)."""
-        subdir = entry["subdir"]
-        filename = entry["filename"]
-        primary_target = self.primary_dir / subdir / filename
-        if primary_target.exists() and primary_target.stat().st_size > 0:
-            return primary_target, "primary"
-        for idx, base in enumerate(self.extra_dirs):
-            cand = base / subdir / filename
-            if cand.exists() and cand.stat().st_size > 0:
-                return cand, f"reused:{base}"
-            # Also check direct basename under custom/ subdir if present
-            alt = base / "custom" / subdir / filename
-            if alt.exists() and alt.stat().st_size > 0:
-                return alt, f"reused:{base}"
-        return None, "missing"
+    def close(self) -> None:
+        with self._opening:
+            if self._kit:
+                self._kit.close()
+                self._kit = None
+
+    def _bring_folders(self, kit: Kit) -> None:
+        """Take over the folders this app was given before kakunouko, each of them once."""
+        if self._first and Path(kit.locations()["models"][0]["path"]) != self._first:
+            kit.set_location("models", self._first)
+        if not self._brought:
+            return
+        try:
+            done = json.loads(self._brought.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            done = []
+        news = [f for f in _folders_of_older_versions() if str(f) not in done]
+        for folder in news:
+            current = [Path(row["path"]) for row in kit.locations()["models"]]
+            if folder not in current:
+                kit.set_location("models", folder)
+                if not _chosen_before(folder):
+                    kit.set_location("models", current[0])  # Still only read from the other one.
+        if news:
+            self._brought.write_text(json.dumps(done + [str(f) for f in news], ensure_ascii=False) + "\n", encoding="utf-8")
+
+    def folders(self) -> list[Path]:
+        """The model folders on connected disks. The first receives new files."""
+        return [Path(row["path"]) for row in self.kit.locations()["models"] if row["connected"]]
+
+    @property
+    def primary_dir(self) -> Path:
+        first = self.kit.locations()["models"][0]
+        if not first["connected"]:
+            raise KitError("location.offline", f"{first['path']} is not connected", {"path": first["path"]})
+        return Path(first["path"])
 
     def find_lora(self, filename: str) -> str | None:
         """The name ComfyUI knows a LoRA by, in whichever shared folder or subfolder it lies."""
-        for base in self.search_dirs():
+        for base in self.folders():
             root = base / "loras"
             if (root / filename).is_file():
                 return filename
@@ -221,158 +249,63 @@ class ModelStore:
                 return found.relative_to(root).as_posix()
         return None
 
+    def comfy_folders(self) -> dict[str, list[str]]:
+        """Where ComfyUI has to look, by its own folder names. A single file chosen elsewhere brings its folder along."""
+        out = {name: [str(base / name) for base in self.folders()] for name in COMFY_FOLDERS}
+        for feature in self.info["groups"]:
+            for row in self.kit.status(feature):
+                name = self.components[row["id"]]["path"].split("/")[0]
+                if row["state"] in USABLE and name in out:
+                    folder = str(Path(row["path"]).parent)
+                    if folder not in out[name]:
+                        out[name].append(folder)
+        return out
+
+    def runtime_ready(self) -> bool:
+        return self.kit.ready(RUNTIME)
+
+    def missing_for(self, graph: dict[str, Any]) -> list[str]:
+        """Groups that have to be installed before ComfyUI can run this graph."""
+        named = {str(v) for node in graph.values() for v in (node.get("inputs") or {}).values() if isinstance(v, str)}
+        groups = []
+        for group in self.info["groups"]:
+            if any(row["state"] not in USABLE and self.components[row["id"]]["files"][0]["name"] in named for row in self.kit.status(group)):
+                groups.append(group)
+        return groups
+
     def inspect(self) -> dict[str, Any]:
-        groups_meta = self.lock["groups"]
-        group_status: dict[str, dict[str, Any]] = {}
-        for gid, gmeta in groups_meta.items():
-            group_status[gid] = {
-                **gmeta,
-                "id": gid,
-                "ready": True,
-                "installed_count": 0,
-                "total_count": 0,
-                "installed_bytes": 0,
-                "total_bytes": 0,
-                "reused_count": 0,
-                "models": [],
-            }
-
-        for m in self.lock["models"]:
-            loc, source = self.locate_model(m)
-            present = loc is not None
-            g = group_status[m["group"]]
-            g["total_count"] += 1
-            g["total_bytes"] += int(m.get("size_bytes", 0))
-            if present:
-                g["installed_count"] += 1
-                g["installed_bytes"] += loc.stat().st_size if loc else 0
-                if source.startswith("reused:"):
-                    g["reused_count"] += 1
-            else:
-                g["ready"] = False
-            g["models"].append({
-                "id": m["id"],
-                "filename": m["filename"],
-                "subdir": m["subdir"],
-                "repo": m["repo"],
-                "revision": m["revision"],
-                "role": m["role"],
-                "family": m["family"],
-                "license": m["license"],
-                "commercial_ok": m.get("commercial_ok", True),
-                "nsfw": m.get("nsfw", False),
-                "size_bytes": m.get("size_bytes", 0),
-                "present": present,
-                "source": source,
-                "path": str(loc) if loc else None,
+        groups = []
+        for group, info in self.info["groups"].items():
+            models = []
+            for row in self.kit.status(group):
+                component = self.components[row["id"]]
+                folder, _, filename = component["path"].rpartition("/")
+                models.append({
+                    "id": row["id"], "filename": filename, "subdir": folder, "license": component["license"],
+                    **self.info["models"][row["id"]],
+                    "size_bytes": row["size"], "state": row["state"], "present": row["state"] in USABLE, "path": row.get("path"),
+                })
+            groups.append({
+                **info, "id": group, "ready": all(m["present"] for m in models),
+                "installed_count": sum(m["present"] for m in models), "total_count": len(models),
+                "total_bytes": sum(m["size_bytes"] for m in models), "models": models,
             })
-
+        folders = self.kit.locations()["models"]
         return {
-            "primary_dir": str(self.primary_dir),
-            "search_dirs": [str(d) for d in self.search_dirs()],
-            "hf_mirror": self.hf_mirror,
-            "mirrors": list(self.mirrors),
-            "groups": list(group_status.values()),
-            "custom_nodes": self.lock.get("custom_nodes", []),
-            "not_found_on_hf": self.lock.get("not_found_on_hf", []),
+            "primary_dir": folders[0]["path"],
+            "search_dirs": [row["path"] for row in folders],
+            "groups": groups,
+            "runtime": self.kit.status(RUNTIME),
+            "not_found_on_hf": self.info["not_found_on_hf"],
             "hardware": detect_hardware(),
         }
 
-    def candidate_urls_for(self, entry: dict[str, Any]) -> list[str]:
-        """Build ordered China-mirror-first URLs (modelscope.cn -> hf-mirror.com) with optional last-resort HF fallback."""
-        urls: list[str] = []
-        for base in self.mirrors:
-            low = base.lower()
-            if "modelscope.cn" in low:
-                # ModelScope mirrors HuggingFace repos under 'master'
-                urls.append(f"{base}/{entry['repo']}/resolve/master/{entry['file']}")
-            else:
-                urls.append(f"{base}/{entry['repo']}/resolve/{entry['revision']}/{entry['file']}")
-                if entry["revision"] != "main":
-                    urls.append(f"{base}/{entry['repo']}/resolve/main/{entry['file']}")
-        if self.allow_hf_fallback:
-            urls.append(f"https://huggingface.co/{entry['repo']}/resolve/{entry['revision']}/{entry['file']}")
-            if entry["revision"] != "main":
-                urls.append(f"https://huggingface.co/{entry['repo']}/resolve/main/{entry['file']}")
-        return list(dict.fromkeys(urls))
-
-    def download_url_for(self, entry: dict[str, Any]) -> str:
-        return self.candidate_urls_for(entry)[0]
-
-    def download_group(
-        self,
-        group_id: str,
-        *,
-        dry_run: bool = False,
-        progress_cb: Callable[[dict[str, Any]], None] | None = None,
-    ) -> dict[str, Any]:
-        if group_id not in self.lock["groups"]:
-            raise KeyError(f"Unknown model group: {group_id}")
-        entries = [m for m in self.lock["models"] if m["group"] == group_id]
-        results = []
-        for m in entries:
-            loc, source = self.locate_model(m)
-            dest = self.primary_dir / m["subdir"] / m["filename"]
-            if loc is not None:
-                if source.startswith("reused:") and not dest.exists() and not dry_run:
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    try:
-                        os.symlink(loc, dest)
-                    except OSError:
-                        pass
-                results.append({"id": m["id"], "status": "reused" if source != "primary" else "present", "path": str(loc)})
-                if progress_cb:
-                    progress_cb({"id": m["id"], "status": "skipped_existing", "path": str(loc)})
-                continue
-
-            urls = self.candidate_urls_for(m)
-            if dry_run:
-                results.append({"id": m["id"], "status": "would_download", "url": urls[0], "candidate_urls": urls, "dest": str(dest)})
-                continue
-
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            part = dest.with_suffix(dest.suffix + ".part")
-            downloaded_from = None
-            last_err: Exception | None = None
-            for url in urls:
-                try:
-                    existing = part.stat().st_size if part.exists() else 0
-                    headers = {"User-Agent": "Mozilla/5.0 silent-cartographer"}
-                    if existing > 0:
-                        headers["Range"] = f"bytes={existing}-"
-                    req = urllib.request.Request(url, headers=headers)
-                    with urllib.request.urlopen(req, timeout=120) as resp:
-                        mode = "ab" if existing > 0 and resp.status == 206 else "wb"
-                        total = int(resp.headers.get("Content-Length") or 0) + (existing if mode == "ab" else 0)
-                        written = existing if mode == "ab" else 0
-                        with part.open(mode) as out:
-                            while True:
-                                buf = resp.read(2 * 1024 * 1024)
-                                if not buf:
-                                    break
-                                out.write(buf)
-                                written += len(buf)
-                                if progress_cb:
-                                    progress_cb({"id": m["id"], "status": "downloading", "mirror": url, "downloaded": written, "total": total})
-                    downloaded_from = url
-                    break
-                except Exception as exc:
-                    last_err = exc
-                    continue
-
-            if not downloaded_from:
-                results.append({
-                    "id": m["id"],
-                    "status": "mirror_unavailable",
-                    "error": str(last_err),
-                    "tried_urls": urls,
-                })
-                continue
-
-            part.rename(dest)
-            digest = sha256_file(dest)
-            results.append({"id": m["id"], "status": "downloaded", "mirror": downloaded_from, "path": str(dest), "sha256": digest})
-        return {"group": group_id, "dry_run": dry_run, "mirrors": list(self.mirrors), "results": results}
+    def install(self, feature: str, progress: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
+        """Download what is missing in a model group or in the runtime, and check what was never checked."""
+        if feature not in self.features:
+            raise KeyError(f"Unknown group: {feature}. Valid: {', '.join(self.features)}")
+        self.kit.install(feature, progress)
+        return {"group": feature, "components": self.kit.status(feature)}
 
     def register_local_weight(
         self,
@@ -409,89 +342,3 @@ class ModelStore:
             "source_path": str(src),
             "mode": mode,
         }
-
-    def create_offline_bundle(self, output_dir: Path | str, groups: list[str] | None = None) -> dict[str, Any]:
-        out = Path(output_dir).expanduser().resolve()
-        out.mkdir(parents=True, exist_ok=True)
-        selected_groups = set(groups or list(self.lock["groups"].keys()))
-        manifest_models = []
-        checksum_lines = []
-        models_out = out / "models"
-        for m in self.lock["models"]:
-            if m["group"] not in selected_groups:
-                continue
-            loc, _ = self.locate_model(m)
-            if loc is None:
-                continue
-            rel = Path("models") / m["subdir"] / m["filename"]
-            dst = out / rel
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            if not dst.exists():
-                shutil.copy2(loc, dst)
-            digest = sha256_file(dst)
-            checksum_lines.append(f"{digest}  {rel.as_posix()}")
-            manifest_models.append({
-                "id": m["id"],
-                "group": m["group"],
-                "relpath": rel.as_posix(),
-                "subdir": m["subdir"],
-                "filename": m["filename"],
-                "size_bytes": dst.stat().st_size,
-                "sha256": digest,
-                "license": m["license"],
-            })
-        manifest = {
-            "schema_version": 1,
-            "bundle_type": BUNDLE_TYPE,
-            "groups": sorted(selected_groups),
-            "models": manifest_models,
-        }
-        manifest_path = out / f"silent-cartographer-offline-v{__version__}.json"
-        manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        (out / "SHA256SUMS.txt").write_text("\n".join(checksum_lines) + ("\n" if checksum_lines else ""), encoding="utf-8")
-        return {"manifest": str(manifest_path), "model_count": len(manifest_models), "output_dir": str(out)}
-
-    def verify_offline_bundle(self, manifest_path: Path | str) -> dict[str, Any]:
-        mp = Path(manifest_path).expanduser().resolve()
-        data = json.loads(mp.read_text(encoding="utf-8"))
-        if data.get("bundle_type") != BUNDLE_TYPE:
-            raise ValueError(
-                f"{mp.name} is not a The Silent Cartographer offline bundle (bundle_type {data.get('bundle_type')!r}). "
-                "Krea Image Studio bundles (krea-image-offline-*.json) are not accepted; use a silent-cartographer-offline-*.json bundle."
-            )
-        root = mp.parent
-        ok = True
-        issues = []
-        for item in data.get("models", []):
-            fp = root / item["relpath"]
-            if not fp.exists():
-                ok = False
-                issues.append(f"missing: {item['relpath']}")
-                continue
-            actual = sha256_file(fp)
-            if actual != item["sha256"]:
-                ok = False
-                issues.append(f"sha256_mismatch: {item['relpath']}")
-        return {"ok": ok, "bundle_type": data.get("bundle_type"), "model_count": len(data.get("models", [])), "issues": issues}
-
-    def install_offline_bundle(self, manifest_path: Path | str, *, mode: str = "reference") -> dict[str, Any]:
-        check = self.verify_offline_bundle(manifest_path)
-        if not check["ok"]:
-            raise ValueError(f"Offline bundle verification failed: {check['issues']}")
-        mp = Path(manifest_path).expanduser().resolve()
-        data = json.loads(mp.read_text(encoding="utf-8"))
-        root = mp.parent
-        installed = []
-        for item in data.get("models", []):
-            src = root / item["relpath"]
-            dst = self.primary_dir / item["subdir"] / item["filename"]
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            if dst.exists():
-                installed.append({"id": item["id"], "status": "already_present", "path": str(dst)})
-                continue
-            if mode == "copy":
-                shutil.copy2(src, dst)
-            else:
-                os.symlink(src, dst)
-            installed.append({"id": item["id"], "status": f"installed_{mode}", "path": str(dst)})
-        return {"primary_dir": str(self.primary_dir), "mode": mode, "installed": installed}

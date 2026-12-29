@@ -1,6 +1,7 @@
 @layer theme, base, components, utilities;
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@source '../node_modules/@slassgear/libkakunouko-react/dist';
 
 @custom-variant dark (&:where(.dark, .dark *));
 @custom-variant data-open (&[data-state='open']);

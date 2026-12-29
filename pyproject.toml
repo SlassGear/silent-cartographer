@@ -14,6 +14,7 @@ dependencies = [
     "Pillow>=11,<13",
     "PyYAML>=6,<7",
     "opencv-python-headless>=4.10,<6",
+    "libkakunouko @ https://github.com/SlassGear/kakunouko/releases/download/v0.1.0/libkakunouko-0.1.0-py3-none-any.whl#sha256=8df467b33f69c89d7d5a46820caaed435a298f2f74541f95d48dfd495e4fd2ca",
 ]
 
 [project.scripts]

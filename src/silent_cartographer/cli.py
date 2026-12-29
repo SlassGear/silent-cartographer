@@ -5,16 +5,23 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
+from libkakunouko import KitError
+
+from .comfy_runtime import ComfyUIError
 from .graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
 from .qa import evaluate_artifact
 from .server import run_http_server
 from .data_move import DataMoveError
-from .service import StudioService
+from .models import COMPONENTS_FILE, RUNTIME, kit_program
+from .service import MissingModels, StudioService
 from .ui_kit import LOOKS, PARTS
+
+KIT_COMMAND = "kakunouko"
 
 
 def _emit(data: Any, as_json: bool) -> None:
@@ -22,6 +29,14 @@ def _emit(data: Any, as_json: bool) -> None:
         print(json.dumps(data, ensure_ascii=False, indent=2))
     else:
         print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _show_progress(step: dict[str, Any]) -> None:
+    """One line on a terminal that stays in place; nothing into a pipe."""
+    if sys.stderr.isatty():
+        done, total = step["bytes_done"], step["bytes_total"]
+        text = f"{step['stage']} {step.get('component', '')} {done / 1e9:.2f}/{total / 1e9:.2f} GB"
+        print(f"\r{text[:100]:<100}", end="\n" if done == total else "", file=sys.stderr, flush=True)
 
 
 def _parse_lora_flags(values: list[str] | None) -> list[dict[str, Any]]:
@@ -116,8 +131,8 @@ def _args_to_ui_recipe(args: argparse.Namespace) -> dict[str, Any]:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="silent-cartographer", description="The Silent Cartographer unified CLI")
     parser.add_argument("--data-dir", default=None, help="Data folder (default: $SILENT_CARTOGRAPHER_DATA_DIR or ~/.local/share/silent-cartographer)")
-    parser.add_argument("--models-dir", default=None, help="Override primary shared models directory")
-    parser.add_argument("--comfy-url", default=None, help="ComfyUI server URL (default http://127.0.0.1:8188)")
+    parser.add_argument("--models-dir", default=None, help="Put new models into this folder from now on. All SG tools share the setting")
+    parser.add_argument("--comfy-url", default=None, help="Use only this ComfyUI (default: the one at http://127.0.0.1:8188 if it runs, else the installed runtime)")
     parser.add_argument("--backend", choices=["auto", "comfyui", "fixture"], default=None)
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -125,13 +140,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_doc.add_argument("--json", action="store_true", dest="as_json")
 
     # models
-    p_mod = sub.add_parser("models", help="Inspect, download (deduplicated), or register local weights")
+    p_mod = sub.add_parser("models", help="Inspect, download, or register local weights")
     mod_sub = p_mod.add_subparsers(dest="models_cmd", required=True)
     p_mi = mod_sub.add_parser("inspect")
     p_mi.add_argument("--json", action="store_true", dest="as_json")
     p_md = mod_sub.add_parser("download")
     p_md.add_argument("--group", required=True)
-    p_md.add_argument("--dry-run", action="store_true")
+    p_md.add_argument("--dry-run", action="store_true", help="Only show the state of the files")
     p_md.add_argument("--json", action="store_true", dest="as_json")
     p_mr = mod_sub.add_parser("register")
     p_mr.add_argument("path")
@@ -259,17 +274,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_qa.add_argument("--json", action="store_true", dest="as_json")
 
     # bundle
-    p_bu = sub.add_parser("bundle", help="Create, verify, or install portable offline model bundles")
+    p_bu = sub.add_parser("bundle", help="Create, verify, or install offline bundles with models and the runtime")
     bu_sub = p_bu.add_subparsers(dest="bundle_cmd", required=True)
     p_bc = bu_sub.add_parser("create")
     p_bc.add_argument("--output", required=True)
     p_bc.add_argument("--groups", nargs="*", default=None)
     p_bc.add_argument("--json", action="store_true", dest="as_json")
     p_bv = bu_sub.add_parser("verify")
-    p_bv.add_argument("manifest")
+    p_bv.add_argument("bundle", help="Folder of the bundle, or the list inside it")
     p_bv.add_argument("--json", action="store_true", dest="as_json")
     p_bi = bu_sub.add_parser("install")
-    p_bi.add_argument("manifest")
+    p_bi.add_argument("bundle", help="Folder of the bundle, or the list inside it")
     p_bi.add_argument("--mode", choices=["reference", "copy"], default="reference")
     p_bi.add_argument("--json", action="store_true", dest="as_json")
 
@@ -279,14 +294,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_sv.add_argument("--port", type=int, default=18660)
 
     # runtime
-    p_rt = sub.add_parser("runtime", help="Prepare managed ComfyUI runtime and verify live node schemas")
+    p_rt = sub.add_parser("runtime", help="Install the ComfyUI runtime and verify live node schemas")
     rt_sub = p_rt.add_subparsers(dest="runtime_cmd", required=True)
-    p_rtp = rt_sub.add_parser("prepare")
-    p_rtp.add_argument("--runtime-dir", default=None)
-    p_rtp.add_argument("--no-install-reqs", action="store_true")
+    p_rtp = rt_sub.add_parser("install")
     p_rtp.add_argument("--json", action="store_true", dest="as_json")
     p_rtv = rt_sub.add_parser("verify-nodes")
     p_rtv.add_argument("--json", action="store_true", dest="as_json")
+
+    # Handled before the arguments are parsed; here for --help.
+    sub.add_parser(KIT_COMMAND, help="Folders, repair, disk usage, mirrors, checkup: everything about models and runtime. Run it alone for its commands")
 
     # batch
     p_ba = sub.add_parser("batch", help="Run P5/P6 style multi-line batch prompt queue")
@@ -303,14 +319,31 @@ def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
-    parser = build_parser()
-    args = parser.parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
     try:
+        if argv[:1] == [KIT_COMMAND]:
+            return subprocess.run([kit_program(), "--lock", COMPONENTS_FILE, *argv[1:]]).returncode
+        args = build_parser().parse_args(argv)
         svc = StudioService(data_dir=args.data_dir, models_dir=args.models_dir, comfy_url=args.comfy_url, backend=args.backend)
-    except DataMoveError as exc:
+    except (DataMoveError, KitError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
+    try:
+        return _run(args, svc)
+    except KitError as exc:
+        print(f"{exc.key}: {exc}", file=sys.stderr)
+        return 1
+    except MissingModels as exc:
+        print(f"{exc}. Install with: " + "; ".join(f"silent-cartographer models download --group {g}" for g in exc.groups), file=sys.stderr)
+        return 1
+    except ComfyUIError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    finally:
+        svc.close()
 
+
+def _run(args: argparse.Namespace, svc: StudioService) -> int:
     if args.cmd == "doctor":
         _emit(svc.doctor(), args.as_json)
         return 0
@@ -318,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.models_cmd == "inspect":
             _emit(svc.models.inspect(), args.as_json)
         elif args.models_cmd == "download":
-            _emit(svc.models.download_group(args.group, dry_run=args.dry_run), args.as_json)
+            _emit(svc.models.install(args.group, _show_progress) if not args.dry_run else {"group": args.group, "components": svc.models.kit.status(args.group)}, args.as_json)
         elif args.models_cmd == "register":
             _emit(svc.models.register_local_weight(args.path, subdir=args.subdir, mode=args.mode), args.as_json)
         return 0
@@ -422,20 +455,21 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if res["passed"] else 1
     if args.cmd == "bundle":
         if args.bundle_cmd == "create":
-            _emit(svc.models.create_offline_bundle(args.output, groups=args.groups), args.as_json)
+            _emit({"bundle": str(svc.models.kit.create_bundle(args.output, args.groups or (), _show_progress))}, args.as_json)
         elif args.bundle_cmd == "verify":
-            res = svc.models.verify_offline_bundle(args.manifest)
+            res = svc.models.kit.inspect_bundle(args.bundle)
             _emit(res, args.as_json)
-            return 0 if res["ok"] else 1
+            return 0 if res["ready"] else 1
         elif args.bundle_cmd == "install":
-            _emit(svc.models.install_offline_bundle(args.manifest, mode=args.mode), args.as_json)
+            svc.models.kit.import_bundle(args.bundle, _show_progress, reference=args.mode == "reference")
+            _emit(svc.models.inspect(), args.as_json)
         return 0
     if args.cmd == "serve":
         run_http_server(svc, host=args.host, port=args.port)
         return 0
     if args.cmd == "runtime":
-        if args.runtime_cmd == "prepare":
-            _emit(svc.prepare_runtime(runtime_dir=args.runtime_dir, install_requirements=not args.no_install_reqs), args.as_json)
+        if args.runtime_cmd == "install":
+            _emit(svc.models.install(RUNTIME, _show_progress), args.as_json)
         elif args.runtime_cmd == "verify-nodes":
             res = svc.verify_all_graphs_live()
             _emit(res, args.as_json)

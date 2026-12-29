@@ -17,7 +17,13 @@ SG-05 The Silent Cartographer (`silent-cartographer`, formerly Krea Image Studio
    - **States**: `normal`, `hover`, `pressed`, `disabled`, derived from one drawing by colour only, so size and outline are identical.
    - **Kit**: the folder with PNG files, `overview.png` and `ui_kit.json`. `ui_kit.py` owns the part table and the cutting.
 8. **4K / 6K Super-Res (`upscale`)**: Three selectable high-res engines — `Krea 2` dual-pass `bislerp 1.5x` + MKL ColorMatch, `4x SR + Tiled VAE + Krea 2 3-step refine`, and `Ultimate SD Upscale` (`denoise=0.12`) / optional `SeedVR2`.
-9. **LoRA & Model Lab (`loras`)**: Local LoRA asset manager (auto-detecting safetensors target architecture, trigger words, strength, tags, SHA-256), 7 modular model groups sharing `~/Models/shared`, Studio/Native ComfyUI bridge, offline bundle export/import, and `ai-toolkit` / `krea2edit-trainer` dataset + YAML config exporter.
+9. **LoRA & Model Lab (`loras`)**: Local LoRA asset manager (auto-detecting safetensors target architecture, trigger words, strength, tags, SHA-256), 7 model groups and the ComfyUI runtime kept by kakunouko (`data/components.json` pins every file; `data/models.json` describes the models), Studio/Native ComfyUI bridge, offline bundles, and `ai-toolkit` / `krea2edit-trainer` dataset + YAML config exporter.
+
+## Where ComfyUI comes from
+
+In this order: the server named by `--comfy-url` or `SILENT_CARTOGRAPHER_COMFY_URL` (then nothing else is tried); one that answers at `127.0.0.1:8188`; our own, started from the installed runtime on a free port when a picture needs it; the fixture backend.
+
+The runtime is two read-only packs: `comfy-runtime-cu130` with Python and PyTorch, shared with other SG tools, and `silent-cartographer-comfy` with the ComfyUI version, custom nodes and few libraries this app needs (`desktop/comfy_pack.py`). One worker process holds the only kakunouko connection, because moving a folder waits until every user of it is gone.
 
 ## Cross-Mode Pipeline Chaining & Zero-GPU Fixture Mode
 

@@ -4,6 +4,17 @@ contextBridge.exposeInMainWorld(
   'studio',
   Object.freeze({
     call: (method, params = {}) => ipcRenderer.invoke('studio:call', method, params),
+    // One call to kakunouko. `call` is a number of the page's choice; it names the call for progress and cancel.
+    kit: async (call, method, params, onProgress) => {
+      const listen = (_evt, id, step) => id === call && onProgress(step);
+      ipcRenderer.on('studio:kitProgress', listen);
+      try {
+        return await ipcRenderer.invoke('studio:kit', call, method, params);
+      } finally {
+        ipcRenderer.off('studio:kitProgress', listen);
+      }
+    },
+    kitCancel: call => ipcRenderer.send('studio:kitCancel', call),
     choose: kind => ipcRenderer.invoke('studio:choose', kind),
     saveAs: options => ipcRenderer.invoke('studio:saveAs', options),
     reveal: target => ipcRenderer.invoke('studio:reveal', target),
