@@ -109,7 +109,7 @@
       "sources": [
         {
           "type": "github",
-          "repo": "SlassGear/silent-cartographer-releases",
+          "repo": "SlassGear/silent-cartographer",
           "tag": "runtime-1"
         }
       ]
@@ -137,7 +137,7 @@
       "sources": [
         {
           "type": "github",
-          "repo": "SlassGear/silent-cartographer-releases",
+          "repo": "SlassGear/silent-cartographer",
           "tag": "runtime-1"
         }
       ]
