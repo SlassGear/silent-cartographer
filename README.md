@@ -13,7 +13,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/SlassGear/silent-cartographer-releases/releases"><img src="https://img.shields.io/badge/download-0.3.1-3B82F6" alt="Download The Silent Cartographer 0.3.1" /></a>
+    <a href="https://slassgear.com/en/tools/silent-cartographer/"><img src="https://img.shields.io/badge/installers-under%20review-D97706" alt="Installers are under review" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-FSL--1.1--MIT-3B82F6.svg" alt="License: FSL-1.1-MIT" /></a>
     <img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64-252A34.svg" alt="Windows x64 and Linux x64" />
     <img src="https://img.shields.io/badge/VRAM-12%20GB-252A34.svg" alt="Built for 12 GB VRAM" />
@@ -59,7 +59,7 @@ Domain boundaries and vocabulary live in [CONTEXT.md](CONTEXT.md).
 
 ## Quick start
 
-Installers for Windows x64 and Linux x64 are on [SlassGear/silent-cartographer-releases](https://github.com/SlassGear/silent-cartographer-releases/releases). They bring their own Python and a `silent-cartographer` CLI under `resources/studio/bin`. **LoRA & models → Base Models** installs the drawing engine (ComfyUI with PyTorch, about 4 GB) and the model groups, checks and repairs them, and imports offline bundles. Models, runtime and projects can each go to another disk there. A ComfyUI that already runs at `http://127.0.0.1:8188` is used first, and `SILENT_CARTOGRAPHER_COMFY_URL` names the only one to use; without either and without the engine, the app runs the zero-GPU sample backend.
+The installers for Windows x64 and Linux x64 are under review and not offered for download for now; [slassgear.com](https://slassgear.com/en/tools/silent-cartographer/) says when they are back. They bring their own Python and a `silent-cartographer` CLI under `resources/studio/bin`. **LoRA & models → Base Models** installs the drawing engine (ComfyUI with PyTorch, about 4 GB) and the model groups, checks and repairs them, and imports offline bundles. Models, runtime and projects can each go to another disk there. A ComfyUI that already runs at `http://127.0.0.1:8188` is used first, and `SILENT_CARTOGRAPHER_COMFY_URL` names the only one to use; without either and without the engine, the app runs the zero-GPU sample backend.
 
 The engine and the models are kept by [kakunouko](https://github.com/SlassGear/kakunouko) and shared with other SG tools.
 
