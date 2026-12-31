@@ -123,7 +123,7 @@ def make_desktop(args: argparse.Namespace) -> None:
     shutil.copyfile(REPO / "registry" / "loras-registry.json", stage / "registry" / "loras-registry.json")
     licenses = stage / "licenses"
     licenses.mkdir()
-    for name in ("LICENSE", "THIRD_PARTY.md"):
+    for name in ("LICENSE", "LICENSE-VI.md", "THIRD_PARTY.md"):
         shutil.copyfile(REPO / name, licenses / name)
     shutil.copyfile(LOCK, licenses / "python-dependencies.txt")
 
