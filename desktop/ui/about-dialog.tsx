@@ -3,7 +3,7 @@ import { ExternalLinkIcon, XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { version as studioVersion } from '../package.json';
-import { UnitLogo, UnitPlate } from './slassgear-vi';
+import { UnitLogo, UnitPlate } from 'slassgear-vi/sg-05';
 import { t, type Lang } from './i18n';
 
 // slassgear.com pages for the other units; main.cjs only opens links on that site.

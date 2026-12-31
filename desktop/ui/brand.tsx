@@ -1,4 +1,4 @@
-import { UnitLockup } from './slassgear-vi';
+import { UnitLockup } from 'slassgear-vi/sg-05';
 
 // Top bar: animated cartridge, pixel wordmark and the badge that opens the nameplate.
 export function BrandLockup({ onOpenAbout, aboutLabel }: { onOpenAbout: () => void; aboutLabel: string }) {

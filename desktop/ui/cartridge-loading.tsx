@@ -1,4 +1,4 @@
-import { UnitLoading } from './slassgear-vi';
+import { UnitLoading } from 'slassgear-vi/sg-05';
 
 // The cartridge goes into its slot and runs while the service starts; when that
 // fails it sits half ejected with red LEDs, beside the text that says why.
