@@ -182,6 +182,47 @@ class TestDataFolder(IsolatedCase):
             self.assertEqual((left / "projects" / "late.txt").read_text(encoding="utf-8"), "late")
             self.check_whole(self.service, place)
 
+    def test_what_is_written_after_a_cut_is_kept(self) -> None:
+        """The power went after the switch. No later start or move deletes what is new in the originals."""
+        old_note = "; begin = data_move._begin; data_move._begin = lambda place, **more: begin(place, **{k: v for k, v in more.items() if k != 'found'})"
+        cuts = {
+            "before tidying": "data_move.settle = lambda real=data_move.settle: os._exit(9) if 'from' in data_move._choice() else real()",
+            "before deleting": "data_move._drop = lambda place, real=data_move._drop: os._exit(9) if place.name == data_move.OLD else real(place)",
+        }
+        # Releases so far left no list of what they had copied.
+        for name, cut, written in [(name, cut + more, written) for name, cut in cuts.items() for more in ("", old_note) for written in (True, False)]:
+            with self.subTest(name, recorded="begin" not in cut, written=written):
+                note = self.old / "projects" / self.pid / "note.txt"
+                note.write_text("before", encoding="utf-8")
+                self.killed_at(cut)
+                aside = next(p for p in (self.old / data_move.ASIDE, self.old / data_move.OLD) if (p / "projects").exists())
+                project = aside / "projects" / self.pid
+                if written:
+                    (project / "late.txt").write_text("late", encoding="utf-8")
+                    (project / "note.txt").write_text("after!", encoding="utf-8")
+                self.service = self.new_service(backend="fixture")
+                self.check_whole(self.service, self.disk)
+                for place in (self.old, self.disk, self.old):
+                    self.assertEqual(Path(self.service.move_data(place)["path"]), place)
+                kept = self.old / data_move.KEPT
+                self.assertEqual(kept.exists(), written)
+                if written:
+                    texts = [(kept / "projects" / self.pid / name).read_text(encoding="utf-8") for name in ("late.txt", "note.txt")]
+                    self.assertEqual(texts, ["late", "after!"])
+                    self.assertEqual(data_move.left_over(), str(kept))
+                    shutil.rmtree(kept)
+
+    def test_runtime_left_by_an_earlier_version_is_kept(self) -> None:
+        """Earlier versions did not copy `runtime`, only put it with the originals to be deleted."""
+        self.service.move_data(self.disk)
+        old = self.old / data_move.OLD
+        data_move._begin(old, to=str(self.disk))
+        workflow = old / "runtime" / "comfyui" / "user" / "mine.json"
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text("{}", encoding="utf-8")
+        self.service.move_data(self.old)
+        self.assertTrue((self.old / data_move.KEPT / workflow.relative_to(old)).is_file())
+
     def test_a_program_that_never_stops_writing_ends_the_move(self) -> None:
         self.disk.mkdir()
         real, count = data_move._news, iter(range(99))

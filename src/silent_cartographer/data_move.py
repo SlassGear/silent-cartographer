@@ -31,7 +31,8 @@ OLD_APP_DIR_NAME = "Krea Image Studio"
 MOVE_MARKER = ".moved-from.json"
 MOVE_LOG = "data-move.log"
 # In the usual folder: which other folder the user chose. Writing it is the one step that switches; until the move is
-# through it also names the folder that was left (`from`). `left` is a folder of ours that an earlier move could not delete.
+# through it also names the folder that was left (`from`). `left` is a folder of ours that an earlier move could not delete,
+# `kept` are those that nothing deletes.
 CHOICE = "data-folder.json"
 DATABASE = "studio.sqlite"
 # Only folders with these names, and with our note inside, are ever deleted.
@@ -82,11 +83,14 @@ def chosen_data_dir() -> Path:
 
 
 def left_over() -> str:
-    left = _choice().get("left", "")
-    try:
-        return left if left and _ours(Path(left)) else ""
-    except OSError:
-        return ""
+    choice = _choice()
+    for left in (choice.get("left"), *choice.get("kept", [])):
+        try:
+            if left and _ours(Path(left)):
+                return left
+        except OSError:
+            pass
+    return ""
 
 
 def _choice() -> dict:
@@ -363,6 +367,7 @@ def move_data_dir(given: Path, target: Path) -> tuple[Path, Path | None]:
             found |= news
         else:
             raise ValueError(CHANGED)
+        _begin(old / ASIDE, to=str(target), found=_listing(found))  # For whoever deletes them, perhaps at a later start.
         _begin(staged, complete="yes")
         _choose(target, given)
         _publish(target)
@@ -385,14 +390,9 @@ def move_data_dir(given: Path, target: Path) -> tuple[Path, Path | None]:
         _sync(target)
         place = _old_place(old)
         if _ours(place) and _arrived(target):
-            if _changed(place, found):
-                kept = next(free for n in itertools.count(1) if not os.path.lexists(free := old / (KEPT if n == 1 else f"{KEPT}-{n}")))
-                _rename(place, kept)
-                _sync(old)
-            else:
-                _drop(place)
+            kept = _discard(place)
             if "from" not in _choice():
-                _choose(target, left=kept)
+                _choose(target)  # Nothing is left.
         if not _same(old, usual) and not any(old.iterdir()):
             old.rmdir()
     except (OSError, ValueError):
@@ -442,7 +442,7 @@ def settle() -> None:
                 place = _old_place(old)
                 if _ours(old / ASIDE):
                     if _ours(place):
-                        _drop(place)
+                        _discard(place)
                     _rename(old / ASIDE, place)
                 if _ours(place) and not (old / DATABASE).exists():
                     for name in (f"{DATABASE}-wal", f"{DATABASE}-shm"):
@@ -484,7 +484,7 @@ def _take_back(folder: Path) -> None:
     if not _ours(aside) or (folder / DATABASE).exists():
         return
     if _same(Path(choice.get("left", folder)), aside):
-        _drop(aside)  # That move did switch, so they are outdated.
+        _discard(aside)  # That move did switch, so they are outdated.
     elif not _has_projects(Path(choice["path"])) and not _same(Path(choice.get("from", aside)), folder) and not _same(_goal(aside) or aside, Path(choice["path"])):
         _restore(folder)
     # Otherwise they may be older than the projects in use, and `_clear` names the folder.
@@ -658,12 +658,50 @@ def _news(source: Path, known: dict) -> dict:
     return {path: stamp for path, stamp in _look(source).items() if path not in known or known[path] != stamp}
 
 
-def _changed(folder: Path, known: dict) -> bool:
-    log = folder / f"{DATABASE}-wal"
+def _changed(place: Path) -> bool:
+    """Whether the originals in `place` have something that was not copied."""
+    log = place / f"{DATABASE}-wal"
     try:
-        return bool(_news(folder, known)) or log.exists() and log.stat().st_size > 0
+        if log.exists() and log.stat().st_size:
+            return True
+        try:
+            known = {Path(path): tuple(stamp) if isinstance(stamp, list) else stamp for path, stamp in json.loads(json.loads((place / NOTE).read_text(encoding="utf-8"))["found"]).items()}
+            return bool(_news(place, known))
+        except (KeyError, ValueError, TypeError, AttributeError):
+            pass  # A move by an earlier version left no list.
+        goal = _goal(place)
+        if goal is None:
+            return True
+        copied = _look(goal)
+        return any(not _copied(path, stamp, copied) for path, stamp in _look(place).items())
     except OSError:
         return True  # Not certain that the copy has everything.
+
+
+def _copied(path: Path, stamp, copied: dict) -> bool:
+    """Files were copied with their time. Stored paths were rewritten in some, which changes the size."""
+    there = copied.get(path, 0)
+    if isinstance(stamp, tuple) and isinstance(there, tuple):
+        return stamp[1] == there[1] and (stamp[0] == there[0] or path == Path(DATABASE) or path.suffix == ".json")
+    return type(stamp) is type(there)
+
+
+def _listing(found: dict) -> str:
+    """For the note of the originals. Text in text, because a file name need not be valid Unicode."""
+    return json.dumps({path.as_posix(): stamp for path, stamp in found.items()})
+
+
+def _discard(place: Path) -> Path | None:
+    """Delete originals that a move has copied. If something in them is new since then, keep them under a name that nothing deletes."""
+    if not _changed(place):
+        _drop(place)
+        return None
+    kept = next(free for n in itertools.count(1) if not os.path.lexists(free := place.with_name(KEPT if n == 1 else f"{KEPT}-{n}")))
+    choice = _choice()
+    _write(usual_data_dir() / CHOICE, {**choice, "kept": [*choice.get("kept", []), str(kept)]})  # First, so that the user is told of it.
+    _rename(place, kept)
+    _sync(kept.parent)
+    return kept
 
 
 def _copy(source: Path, staged: Path, found: dict, old: Path, final: Path, prefixes: list[str]) -> None:
@@ -720,9 +758,11 @@ def _clear(folder: Path) -> None:
     """Remove what an earlier move left in `folder`, which is not in use."""
     if _complete(folder / UNFINISHED) and not _same(Path(_choice().get("left", folder)), folder / UNFINISHED):
         raise _left_behind(folder / UNFINISHED)  # Perhaps the only copy: its last step got lost with the disk.
-    for name in (UNFINISHED, *OLDS):
+    if _ours(folder / UNFINISHED):
+        _drop(folder / UNFINISHED)
+    for name in OLDS:
         if _ours(folder / name):
-            _drop(folder / name)
+            _discard(folder / name)
     if _ours(folder / ASIDE) and not _inside(folder / ASIDE):
         _drop(folder / ASIDE)  # That move stopped while it was copying.
     for name in (UNFINISHED, ASIDE):  # Somebody else's, or originals of a move that nobody has settled.
@@ -770,6 +810,9 @@ def _choose(folder: Path, came_from: Path | None = None, left: Path | None = Non
         gone = False  # Perhaps it is on a disk that is not connected now.
     if not gone:
         choice["left"] = str(left)
+    kept = [path for path in _choice().get("kept", []) if os.path.lexists(path) or not Path(path).parent.is_dir()]
+    if kept:
+        choice["kept"] = kept
     if came_from:
         choice["from"] = str(came_from)
     if len(choice) == 1 and _same(folder, usual):
