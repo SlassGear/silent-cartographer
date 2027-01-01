@@ -271,6 +271,7 @@ class TestDataFolder(IsolatedCase):
         outside.mkdir()
         (outside / "mine.txt").write_text("mine")
         outside.chmod(0o500)
+        mode = outside.stat().st_mode  # Windows knows only read-only or not.
         self.addCleanup(outside.chmod, 0o700)
         junction = self.disk.parent / "junction"
         junction.symlink_to(outside, target_is_directory=True)
@@ -278,7 +279,7 @@ class TestDataFolder(IsolatedCase):
                 mock.patch.object(Path, "is_junction", lambda path: path == junction), mock.patch.object(os.path, "isjunction", lambda path: Path(path) == junction):
             with mock.patch.object(os, "unlink", side_effect=PermissionError("held")), self.assertRaisesRegex(OSError, "Could not delete"):
                 data_move._remove(junction)
-            self.assertEqual(outside.stat().st_mode & 0o777, 0o500)
+            self.assertEqual(outside.stat().st_mode, mode)
             data_move._remove(junction)
         self.assertFalse(os.path.lexists(junction))
         self.assertEqual((outside / "mine.txt").read_text(), "mine")
@@ -560,7 +561,7 @@ class TestDataFolder(IsolatedCase):
 
     def cli(self, *arguments: str) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, "-m", "silent_cartographer", *arguments], env={**os.environ, "PYTHONPATH": SRC},
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
 
     def test_no_move_while_another_program_uses_the_projects(self) -> None:
         self.assertEqual(self.cli("compile", "--prompt", "x").returncode, 0)  # Side by side is fine.
