@@ -354,7 +354,7 @@ def move_data_dir(given: Path, target: Path) -> tuple[Path, Path | None]:
         _restore(old)
         _set_aside(old, [], target)
         # A mounted folder can show the inside of the old one under any path. Then the new folder turns up in there.
-        if any(UNFINISHED in names for base, names, _ in os.walk(old) if Path(base) != old):
+        if any(UNFINISHED in names for base, names, _ in _walk(old) if Path(base) != old):
             raise ValueError(INSIDE)
         found = _look(old)
         needed, free = sum(stamp[0] for stamp in found.values() if isinstance(stamp, tuple)), shutil.disk_usage(target).free
@@ -658,6 +658,13 @@ def _checkpoint(folder: Path) -> None:
         db.close()
 
 
+def _walk(top: Path, onerror=None):
+    """Like `os.walk`, which does not go into links but on Windows does go into junctions."""
+    for base, names, others in os.walk(top, onerror=onerror):
+        yield base, names, others
+        names[:] = [name for name in names if not os.path.isjunction(os.path.join(base, name))]
+
+
 def _look(source: Path) -> dict[Path, tuple[int, int] | str | None]:
     """What of the user is in `source`, parents first: size and time of a file, where a link leads, None for a folder."""
 
@@ -665,7 +672,7 @@ def _look(source: Path) -> dict[Path, tuple[int, int] | str | None]:
         raise error  # What cannot be read would be missing from the copy.
 
     found: dict[Path, tuple[int, int] | str | None] = {}
-    for base, names, others in os.walk(source, onerror=refuse):
+    for base, names, others in _walk(source, refuse):
         inside = Path(base).relative_to(source)
         names[:], others = ([name for name in some if inside / name not in REGENERATED and not (inside == Path() and _stays(name))] for some in (names, others))
         for name in [*names, *others]:
@@ -792,7 +799,7 @@ def _begin(place: Path, **more: str) -> None:
 
 
 def _ours(place: Path) -> bool:
-    if place.is_symlink() or not place.is_dir():
+    if place.is_symlink() or place.is_junction() or not place.is_dir():
         return False
     return (place / NOTE).is_file() or all(path.name == f"{NOTE}.new" for path in place.iterdir())
 
