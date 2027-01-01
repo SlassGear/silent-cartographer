@@ -823,7 +823,7 @@ def _drop(place: Path) -> None:
 
 def _remove_read_only(remove, path, error) -> None:
     """Windows deletes a read-only file only after that mark is gone. What still cannot be deleted stays; `_remove` tells."""
-    if remove not in (os.unlink, os.rmdir) or os.path.islink(path):
+    if remove not in (os.unlink, os.rmdir) or os.path.islink(path) or os.path.isjunction(path):
         return
     try:
         os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE)
@@ -833,7 +833,7 @@ def _remove_read_only(remove, path, error) -> None:
 
 
 def _remove(path: Path) -> None:
-    if path.is_dir() and not path.is_symlink():
+    if path.is_dir() and not path.is_symlink() and not path.is_junction():
         shutil.rmtree(path, onexc=_remove_read_only)  # As much as possible, not only up to the first problem.
     elif os.path.lexists(path):
         try:

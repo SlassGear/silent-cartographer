@@ -265,6 +265,24 @@ class TestDataFolder(IsolatedCase):
             self.assertEqual(self.service.move_data(self.disk)["left"], "")
         self.assertEqual((self.disk / pack.relative_to(self.old)).read_text(), "git")
 
+    def test_of_a_junction_only_the_link_goes(self) -> None:
+        """Windows calls a junction a folder and not a link."""
+        outside = self.disk.parent / "outside"
+        outside.mkdir()
+        (outside / "mine.txt").write_text("mine")
+        outside.chmod(0o500)
+        self.addCleanup(outside.chmod, 0o700)
+        junction = self.disk.parent / "junction"
+        junction.symlink_to(outside, target_is_directory=True)
+        with mock.patch.object(Path, "is_symlink", return_value=False), mock.patch.object(os.path, "islink", return_value=False), \
+                mock.patch.object(Path, "is_junction", lambda path: path == junction), mock.patch.object(os.path, "isjunction", lambda path: Path(path) == junction):
+            with mock.patch.object(os, "unlink", side_effect=PermissionError("held")), self.assertRaisesRegex(OSError, "Could not delete"):
+                data_move._remove(junction)
+            self.assertEqual(outside.stat().st_mode & 0o777, 0o500)
+            data_move._remove(junction)
+        self.assertFalse(os.path.lexists(junction))
+        self.assertEqual((outside / "mine.txt").read_text(), "mine")
+
     def test_a_link_that_cannot_be_made_is_named(self) -> None:
         link = self.old / "projects" / "aside"
         link.symlink_to(self.home, target_is_directory=True)
