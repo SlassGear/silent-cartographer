@@ -95,6 +95,107 @@ class TestDataFolder(IsolatedCase):
         self.assertEqual(list(self.disk.iterdir()), [])
         self.check_whole(self.service, self.old)
 
+    def test_what_was_saved_in_the_comfyui_of_the_app_comes_along(self) -> None:
+        mine = {"user/default/workflows/mine.json": json.dumps({"path": str(self.old)}), "input/a.png": "in", "output/b.png": "out",
+                "custom_nodes/own/node.py": "node", "models/loras/own.safetensors": "weights", "user/comfyui.db": "db"}
+        ours = ("comfyui.log", "model-paths.yaml", "comfyui/temp/preview.png", "comfyui/custom_nodes/exit_with_app/__init__.py")
+        for name, text in {**{f"comfyui/{name}": text for name, text in mine.items()}, **dict.fromkeys(ours, "")}.items():
+            path = self.old / "runtime" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        for place in (self.disk, self.old):
+            self.service.move_data(place)
+            base = place / "runtime" / "comfyui"
+            self.assertEqual({name: (base / name).read_text(encoding="utf-8") for name in mine}, mine)
+            self.assertFalse([name for name in ours if (place / "runtime" / name).exists()])
+            self.check_whole(self.service, place)
+
+    def test_not_into_the_folder_of_the_program(self) -> None:
+        program = self.home / "apps" / "The Silent Cartographer"
+        (program / "resources").mkdir(parents=True)
+        with mock.patch.object(data_move, "program_folder", return_value=program, create=True):
+            for inside in (program, program / "mine"):
+                with self.assertRaisesRegex(ValueError, "outside the one of the program"):
+                    self.service.move_data(inside)
+            self.assertEqual([p.name for p in program.iterdir()], ["resources"])
+            self.assertEqual(Path(self.service.move_data(program.parent)["path"]), program.parent / "silent-cartographer")
+            shutil.copytree(program.parent / "silent-cartographer", self.disk)
+            (self.disk / "Programs").mkdir()
+        with mock.patch.object(data_move, "program_folder", return_value=self.disk / "Programs", create=True):
+            with self.assertRaisesRegex(ValueError, "outside the one of the program"):
+                self.service.move_data(self.disk)
+        self.check_whole(self.service, program.parent / "silent-cartographer")
+
+    def test_the_folder_of_the_program(self) -> None:
+        for module, program in (
+            ("app/resources/studio/source/silent_cartographer/data_move.py", "app"),
+            ("My.app/Contents/Resources/studio/source/silent_cartographer/data_move.py", "My.app"),
+            ("repo/src/silent_cartographer/data_move.py", "repo"),
+            ("env/site-packages/silent_cartographer/data_move.py", None),
+        ):
+            with mock.patch.object(data_move, "__file__", str(self.home.resolve() / module)):
+                self.assertEqual(data_move.program_folder(), program and self.home.resolve() / program)
+
+    # Another program writes during the move
+
+    def test_what_is_written_during_the_copy_comes_along(self) -> None:
+        real, calls, note = data_move._set_aside, [], self.old / "projects" / self.pid / "note.json"
+        note.write_text("{}", encoding="utf-8")
+
+        def set_aside(old, names, target) -> None:
+            names = list(names)
+            if names:
+                calls.append(names)
+            if names and len(calls) == 2:  # Everything is copied.
+                (old / "projects" / self.pid / "late").mkdir()
+                (old / "projects" / self.pid / "late" / "new.png").write_bytes(b"new")
+                note.write_text(json.dumps({"path": str(self.picture)}), encoding="utf-8")
+                with closing(sqlite3.connect(old / "studio.sqlite")) as conn:
+                    conn.execute("CREATE TABLE late (path TEXT)")
+                    conn.execute("INSERT INTO late VALUES (?)", (str(self.picture),))
+                    conn.commit()
+            real(old, names, target)
+
+        with mock.patch.object(data_move, "_set_aside", set_aside):
+            self.service.move_data(self.disk)
+        moved, picture = self.disk / "projects" / self.pid, str(self.disk / self.picture.relative_to(self.old))
+        self.assertEqual((moved / "late" / "new.png").read_bytes(), b"new")
+        self.assertEqual(json.loads((moved / "note.json").read_text(encoding="utf-8")), {"path": picture})
+        with closing(sqlite3.connect(self.disk / "studio.sqlite")) as conn:
+            self.assertEqual(conn.execute("SELECT path FROM late").fetchone()[0], picture)
+        self.check_whole(self.service, self.disk)
+
+    def test_what_is_written_at_the_very_end_is_kept(self) -> None:
+        real = data_move.settle
+
+        def settle() -> None:
+            real()
+            if (self.old / data_move.OLD / "projects").exists():
+                (self.old / data_move.OLD / "projects" / "late.txt").write_text("late", encoding="utf-8")
+
+        with mock.patch.object(data_move, "settle", settle):
+            left = Path(self.service.move_data(self.disk)["left"])
+        self.assertEqual((left / "projects" / "late.txt").read_text(encoding="utf-8"), "late")
+        self.assertEqual(data_move.left_over(), str(left))
+        for place in (self.old, self.disk):
+            self.assertEqual(Path(self.service.move_data(place)["path"]), place)
+            self.assertEqual((left / "projects" / "late.txt").read_text(encoding="utf-8"), "late")
+            self.check_whole(self.service, place)
+
+    def test_a_program_that_never_stops_writing_ends_the_move(self) -> None:
+        self.disk.mkdir()
+        real, count = data_move._news, iter(range(99))
+
+        def news(source: Path, known: dict) -> dict:
+            (source / "projects" / "busy.txt").write_text("x" * next(count), encoding="utf-8")
+            return real(source, known)
+
+        with mock.patch.object(data_move, "_news", news), self.assertRaisesRegex(ValueError, "keeps changing"):
+            self.service.move_data(self.disk)
+        self.check_whole(self.service, self.old)
+        self.assertTrue((self.old / "projects" / "busy.txt").exists())
+        self.assertEqual(list(self.disk.iterdir()), [])
+
     # Interrupted moves
 
     def killed_at(self, where: str) -> None:
@@ -234,7 +335,7 @@ class TestDataFolder(IsolatedCase):
 
         def rmtree(path, *args, **kwargs):
             if Path(path).is_relative_to(self.old):
-                check(self.disk, *(p for p in self.disk.iterdir() if p.name != "runtime"), self.old, self.old / data_move.CHOICE)
+                check(self.disk, *(p for p in self.disk.iterdir()), self.old, self.old / data_move.CHOICE)
             real_remove(path, *args, **kwargs)
 
         with mock.patch.object(os, "fsync", fsync), mock.patch.object(data_move, "_choose", choose), mock.patch.object(shutil, "rmtree", rmtree):
@@ -569,7 +670,7 @@ class TestDataFolder(IsolatedCase):
                 (self.home / "unplugged").rename(one)
                 if recorded:
                     app.move_data(one)
-                    self.assertIn(one, (app.data_dir, app.data_dir.parent))  # The runtime of the old ones may still be in there.
+                    self.assertEqual(app.data_dir, one)
                     self.assertFalse((one / data_move.ASIDE).exists())
                 else:  # Another folder was left since then. Not certain enough to delete them, but they are not used.
                     choice = json.loads((self.old / data_move.CHOICE).read_text(encoding="utf-8"))
