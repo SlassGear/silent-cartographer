@@ -54,7 +54,7 @@ MOVING = "The projects are being moved to another folder. Wait until that has fi
 CUT_OFF = "A move of the projects was cut off and cannot be ended now. Check the disk and start The Silent Cartographer again."
 NOT_ENDED = "A move of the projects in this folder was cut off. Start The Silent Cartographer once without naming a data folder, so that it can put them back."
 INSIDE = "Choose a folder outside the current one"
-IN_PROGRAM = "Choose a folder outside the one of the program. An update empties that one."
+IN_PROGRAM = "Choose a folder outside the one of the program, which is only for its own files."
 CHANGED = "Another program keeps changing files of the projects, so nothing was moved. Close it and try again."
 IN_USE = "Another window or command of The Silent Cartographer is using the projects. Close it, or wait until it has finished, and try again."
 
