@@ -31,6 +31,7 @@ CANDIDATE_CATALOG_PATHS = [
     Path(__file__).resolve().parent / "data" / "candidate_loras_batch3_hf.json",
 ]
 
+PICTURES = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 UNSAFE_WEIGHT_EXTENSIONS = {".ckpt", ".pt", ".pth", ".bin", ".pkl", ".pickle"}
 
 KNOWN_LORA_METADATA: dict[str, dict[str, Any]] = {
@@ -789,19 +790,19 @@ def export_lora_training_kit(
         ds_dir = out / ("dataset" if number == 1 else f"dataset-{number}")
         if not ds_dir.is_dir():
             break
-        found = {path.name: sha256_file(path) for path in ds_dir.iterdir() if path.is_file() and path.suffix != ".txt"}
+        found = {path.name: sha256_file(path) for path in ds_dir.iterdir() if path.is_file() and not path.name.startswith(".") and (path.suffix.lower() in PICTURES or path.name in hashes)}
         if found in ({}, hashes):
             break
-        captions |= {digest: caption for name, digest in found.items() if (caption := (ds_dir / name).with_suffix(".txt")).is_file()}
+        captions |= {digest: caption for file, digest in found.items() if (caption := (ds_dir / file).with_suffix(".txt")).is_file()}
     ds_dir.mkdir(parents=True, exist_ok=True)
     copied = []
-    for name, src in pictures.items():
-        dst = ds_dir / name
+    for file, src in pictures.items():
+        dst = ds_dir / file
         if not dst.exists():
             shutil.copy2(src, dst)
         caption = dst.with_suffix(".txt")
-        if not caption.exists() and hashes[name] in captions:
-            shutil.copy2(captions[hashes[name]], caption)
+        if not caption.exists() and hashes[file] in captions:
+            shutil.copy2(captions[hashes[file]], caption)
         elif not caption.exists():
             caption.write_text(f"{trigger_word}, high quality concept art\n", encoding="utf-8")
         copied.append(str(dst))

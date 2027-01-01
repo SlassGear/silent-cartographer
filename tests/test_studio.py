@@ -676,6 +676,14 @@ class TestLorasOfTheUser(IsolatedCase):
         picture.write_bytes(b"first")
         kit = lambda: export_lora_training_kit(name="k", target_family="krea2", trigger_word="t", dataset_images=[picture], output_dir=out)
         first = kit()
+        self.assertEqual((first["name"], Path(first["config_yaml"]).name), ("k", "k_krea2_lora.yaml"))
+        self.assertEqual(yaml.safe_load(Path(first["config_yaml"]).read_text(encoding="utf-8"))["config"]["name"], "k")
+        # What a training tool or the file manager leaves there are no other pictures.
+        for name in (".aitk_size.json", ".preview.png", "Thumbs.db"):
+            (out / "dataset" / name).write_text("{}", encoding="utf-8")
+        self.assertEqual(kit()["dataset_dir"], first["dataset_dir"])
+        for name in (".aitk_size.json", ".preview.png", "Thumbs.db"):
+            (out / "dataset" / name).unlink()
         files = {path: f"edited {path.name}".encode() for path in sorted(out.rglob("*")) if path.is_file()}
         self.assertEqual(len(files), 4)
         for path, content in files.items():
