@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import os
 import platform
@@ -352,6 +353,21 @@ class ModelStore:
         (self.kit if feature == RUNTIME else self.kit_for_new_files()).install(feature, progress)
         return {"group": feature, "components": self.kit.status(feature)}
 
+    def place_for(self, subdir: str, name: str, same: Callable[[Path], bool]) -> tuple[Path, bool]:
+        """Where a file of this name goes, and whether it is there already.
+
+        Another file with the name keeps it, also one in a later folder, which the new one would hide: the new one gets a free name.
+        """
+        primary, wanted = self.primary_dir, Path(name)
+        for number in itertools.count(1):
+            free = name if number == 1 else f"{wanted.stem}-{number}{wanted.suffix}"
+            taken = next((path for base in self.folders() if os.path.lexists(path := base / subdir / free)), None)
+            if taken is None:
+                return primary / subdir / free, False
+            if taken.is_file() and same(taken):
+                return taken, True
+        raise AssertionError("unreachable")
+
     def register_local_weight(
         self,
         source_path: Path | str,
@@ -372,15 +388,16 @@ class ModelStore:
                 )
         info = inspect_safetensors_header(src) if ext == ".safetensors" else {"filename": src.name, "family": "shared", "kind": subdir, "trigger_words": []}
         digest = sha256_file(src)
-        dest = self.primary_dir / subdir / src.name
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        if not dest.exists():
+        dest, there = self.place_for(subdir, src.name, lambda path: sha256_file(path) == digest)
+        if not there:
+            dest.parent.mkdir(parents=True, exist_ok=True)
             if mode == "copy":
                 shutil.copy2(src, dest)
             else:
                 os.symlink(src, dest)
         return {
             **info,
+            "filename": dest.name,
             "sha256": digest,
             "subdir": subdir,
             "path": str(dest),

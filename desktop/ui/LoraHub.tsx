@@ -366,19 +366,21 @@ export const LoraHub: React.FC<LoraHubProps> = ({
     if (!resolved) return;
     setInstallingUrl(true);
     setLocalError('');
+    // Installing it again must not replace the user's settings with what the source says, so only changed fields are sent.
+    const changed = <T,>(value: T, found: T) => (value === found ? undefined : value);
     try {
       const res = await window.studio.call<{ lora: LoraRecord; used_source?: string; source?: string; audit?: Record<string, any> }>(
         'loras.installFromUrl',
         {
           url: resolved.original_url,
           file: urlSelectedFile || resolved.selected_file,
-          display_name: urlDisplayName.trim() || resolved.display_name,
-          family: urlFamily,
-          base_variant: urlVariant,
-          category: urlCategory,
-          trigger_word: urlTrigger.trim(),
-          recommended_strength: Number(urlStrength) || 0.9,
-          nsfw: urlNsfw,
+          display_name: changed(urlDisplayName.trim() || resolved.display_name, resolved.display_name),
+          family: changed(urlFamily, resolved.family),
+          base_variant: changed(urlVariant, resolved.base_variant),
+          category: changed(urlCategory, resolved.category),
+          trigger_word: changed(urlTrigger.trim(), resolved.trigger_word),
+          recommended_strength: changed(Number(urlStrength) || 0.9, resolved.recommended_strength),
+          nsfw: changed(urlNsfw, Boolean(resolved.nsfw)),
           favorite: urlFavorite,
         }
       );

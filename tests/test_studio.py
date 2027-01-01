@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import http.server
 import json
 import os
 import queue
+import shutil
 import struct
 import subprocess
 import sys
@@ -24,7 +26,9 @@ from silent_cartographer.graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, com
 from silent_cartographer.lora_lab import (
     audit_lora_safetensors,
     export_lora_training_kit,
+    install_lora_from_spec,
     parse_lora_url,
+    scan_local_loras,
 )
 from silent_cartographer.models import ModelStore, inspect_safetensors_header
 from silent_cartographer.postprocess import compile_pixel_art, composite_face_roi, mkl_color_match, slice_character_sheet
@@ -563,6 +567,114 @@ class TestServiceWorkerAndCLI(IsolatedCase):
             self.assertTrue(cands_after[c0["id"]]["promoted"])
             rpc_res = dispatch(svc, "loras.candidates", {})
             self.assertGreaterEqual(len(rpc_res["candidates"]), 10)
+
+
+class TestLorasOfTheUser(IsolatedCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.loras = self.home / "models" / "loras"
+        self.svc = self.new_service(data_dir=self.home / "data", models_dir=self.home / "models", backend="fixture")
+
+    def lora(self, path: Path, trigger: str, size: int = 0) -> Path:
+        _make_dummy_safetensors(path, ["diffusion_model.blocks.0.attn.lora_A.weight"], {"trigger_word": trigger})
+        with path.open("ab") as f:
+            f.write(b"\0" * size)
+        return path
+
+    def install(self, source: Path, **spec) -> dict:
+        """`source` stands for what would be downloaded."""
+        def fetch(urls, name, sha256="", tokens=None):
+            target = self.home / "models" / name
+            shutil.copy2(source, target)
+            return {"path": str(target), "verified": bool(sha256)}
+
+        with mock.patch.object(self.svc.models.kit, "fetch_model", fetch):
+            return install_lora_from_spec({"filename": "knight.safetensors", "download_url": "https://example.com/x", **spec}, self.svc.models, self.svc.store)
+
+    def test_another_lora_of_the_same_name_gets_a_name_of_its_own(self) -> None:
+        mine = self.lora(self.loras / "knight.safetensors", "mine")
+        content = mine.read_bytes()
+        (self.loras / "gone.safetensors").symlink_to(self.home / "unplugged.safetensors")
+        for mode in ("reference", "copy"):
+            with self.subTest(mode=mode):
+                other = self.lora(self.home / mode / "knight.safetensors", f"other {mode}")
+                rec = self.svc.import_local_lora(str(other), mode=mode)
+                self.assertNotEqual(rec["filename"], "knight.safetensors")
+                self.assertEqual((Path(rec["path"]).name, Path(rec["path"]).read_bytes()), (rec["filename"], other.read_bytes()))
+                self.assertEqual(self.svc.import_local_lora(str(other), mode=mode)["filename"], rec["filename"])
+                dispatch(self.svc, "loras.uninstall", {"lora_id": rec["id"], "delete_file": True})
+                self.assertFalse(os.path.lexists(rec["path"]))
+                self.assertTrue(other.is_file())
+        self.assertEqual(mine.read_bytes(), content)
+        late = self.svc.import_local_lora(str(self.lora(self.home / "gone.safetensors", "late")))
+        self.assertEqual(late["filename"], "gone-2.safetensors")
+        self.assertTrue((self.loras / "gone.safetensors").is_symlink())
+
+    def test_deleting_takes_only_the_file_that_was_installed(self) -> None:
+        mine = self.lora(self.loras / "mine.safetensors", "mine")
+        found = next(r for r in scan_local_loras(self.svc.models, self.svc.store) if r["filename"] == mine.name)
+        installed = self.install(self.lora(self.home / "x.safetensors", "x"))["lora"]
+        own, content = Path(installed["path"]), self.lora(self.home / "y.safetensors", "trained further").read_bytes()
+        original = own.read_bytes()
+        own.write_bytes(content)
+        for rec in (found, installed):
+            with self.assertRaisesRegex(ValueError, "not deleted"):
+                dispatch(self.svc, "loras.uninstall", {"lora_id": rec["id"], "delete_file": True})
+            self.assertIsNotNone(self.svc.store.get_lora(rec["id"]))
+            self.assertTrue(Path(rec["path"]).is_file())
+        own.write_bytes(original)
+        self.assertTrue(dispatch(self.svc, "loras.uninstall", {"lora_id": installed["id"], "delete_file": True})["deleted_file"])
+        self.assertFalse(own.exists())
+
+    def test_installing_never_writes_over_or_takes_over_another_file(self) -> None:
+        source = self.lora(self.home / "x.safetensors", "theirs")
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        for size in (0, 120_000):  # A small one counted as an unfinished download.
+            with self.subTest(size=size):
+                mine = self.lora(self.loras / "knight.safetensors", "mine", size)
+                content = mine.read_bytes()
+                for again in (False, True):
+                    res = self.install(source, sha256=digest)
+                    self.assertEqual((res["lora"]["filename"], res["lora"]["sha256"]), ("knight-2.safetensors", digest))
+                    self.assertEqual(mine.read_bytes(), content)
+                Path(res["lora"]["path"]).unlink()
+        # Without a published hash the file there is used, but it is not certain that it is that LoRA.
+        res = self.install(source)
+        self.assertEqual((res["used_source"], res["lora"]["filename"], res["lora"]["sha256"]), ("existing", "knight.safetensors", ""))
+        self.assertEqual(mine.read_bytes(), content)
+
+    def test_installing_again_keeps_what_the_user_set(self) -> None:
+        source = self.lora(self.home / "knight.safetensors", "published", 120_000)
+        spec = {"display_name": "Knight", "category": "character", "recommended_strength": 0.9, "sha256": hashlib.sha256(source.read_bytes()).hexdigest()}
+        # Found by a scan first: nobody chose its settings yet.
+        shutil.copy2(source, self.lora(self.loras / "knight.safetensors", ""))
+        scan_local_loras(self.svc.models, self.svc.store)
+        rec = self.install(source, **spec)["lora"]
+        self.assertEqual((rec["display_name"], rec["category"], rec["recommended_strength"]), ("Knight", "character", 0.9))
+        mine = {"display_name": "My knight", "category": "pixel", "trigger_word": "mine", "recommended_strength": 0.4, "tags": ["a"], "nsfw": True, "favorite": True}
+        self.svc.update_lora_meta(rec["id"], **mine)
+        for again in (lambda: self.install(source, **spec)["lora"], lambda: dispatch(self.svc, "loras.import", {"path": str(source)})["lora"]):
+            self.assertEqual({key: value for key, value in again().items() if key in mine}, mine)
+        # What is typed now counts.
+        rec = dispatch(self.svc, "loras.import", {"path": str(source), "strength": 0.7})["lora"]
+        self.assertEqual((rec["recommended_strength"], rec["trigger_word"]), (0.7, "mine"))
+
+    def test_the_training_kit_keeps_what_was_edited(self) -> None:
+        picture, out = self.home / "a.png", self.home / "kit"
+        picture.write_bytes(b"first")
+        kit = lambda: export_lora_training_kit(name="k", target_family="krea2", trigger_word="t", dataset_images=[picture], output_dir=out)
+        first = kit()
+        files = {path: f"edited {path.name}".encode() for path in sorted(out.rglob("*")) if path.is_file()}
+        self.assertEqual(len(files), 4)
+        for path, content in files.items():
+            path.write_bytes(content)
+        again = kit()
+        self.assertEqual({path: path.read_bytes() for path in files}, files)
+        self.assertNotEqual(again["config_yaml"], first["config_yaml"])
+        self.assertTrue(Path(again["config_yaml"]).is_file())
+        count = len(list(out.rglob("*")))
+        kit()
+        self.assertEqual(len(list(out.rglob("*"))), count)
 
 
 class TestUniversalLoraEcosystem(IsolatedCase):

@@ -173,10 +173,10 @@ def dispatch(service: StudioService, method: str, params: dict[str, Any]) -> Any
     if method == "loras.import":
         rec = service.import_local_lora(
             params["path"],
-            category=params.get("category", "style"),
-            trigger_word=params.get("trigger_word", ""),
-            recommended_strength=float(params.get("strength", 0.85)),
-            nsfw=bool(params.get("nsfw", False)),
+            category=params.get("category"),
+            trigger_word=params.get("trigger_word"),
+            recommended_strength=None if params.get("strength") is None else float(params["strength"]),
+            nsfw=params.get("nsfw"),
         )
         return {"lora": rec, "loras": service.store.list_loras()}
     if method == "loras.exportTrainingKit":
