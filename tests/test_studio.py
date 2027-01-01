@@ -18,6 +18,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import yaml
 from libkakunouko import KitError
 from PIL import Image
 
@@ -610,6 +611,15 @@ class TestLorasOfTheUser(IsolatedCase):
         self.assertEqual(late["filename"], "gone-2.safetensors")
         self.assertTrue((self.loras / "gone.safetensors").is_symlink())
 
+    def test_importing_a_moved_lora_again_takes_the_place_of_its_dead_link(self) -> None:
+        source = self.lora(self.home / "knight.safetensors", "mine")
+        rec = self.svc.import_local_lora(str(source), recommended_strength=0.4)
+        (self.home / "moved").mkdir()
+        source = source.rename(self.home / "moved" / source.name)
+        again = self.svc.import_local_lora(str(source))
+        self.assertEqual((again["id"], again["filename"], again["recommended_strength"]), (rec["id"], "knight.safetensors", 0.4))
+        self.assertTrue(Path(again["path"]).samefile(source))
+
     def test_deleting_takes_only_the_file_that_was_installed(self) -> None:
         mine = self.lora(self.loras / "mine.safetensors", "mine")
         found = next(r for r in scan_local_loras(self.svc.models, self.svc.store) if r["filename"] == mine.name)
@@ -622,6 +632,8 @@ class TestLorasOfTheUser(IsolatedCase):
                 dispatch(self.svc, "loras.uninstall", {"lora_id": rec["id"], "delete_file": True})
             self.assertIsNotNone(self.svc.store.get_lora(rec["id"]))
             self.assertTrue(Path(rec["path"]).is_file())
+        with self.assertRaisesRegex(ValueError, "only found the file"):
+            dispatch(self.svc, "loras.uninstall", {"lora_id": found["id"], "delete_file": True})
         own.write_bytes(original)
         self.assertTrue(dispatch(self.svc, "loras.uninstall", {"lora_id": installed["id"], "delete_file": True})["deleted_file"])
         self.assertFalse(own.exists())
@@ -675,6 +687,18 @@ class TestLorasOfTheUser(IsolatedCase):
         count = len(list(out.rglob("*")))
         kit()
         self.assertEqual(len(list(out.rglob("*"))), count)
+
+        # Training takes every picture in the folder, so old and new ones do not mix. A written caption goes with its picture.
+        caption = Path(again["dataset_dir"]) / "001_a.txt"
+        caption.write_text("mine", encoding="utf-8")
+        other = self.home / "b.png"
+        other.write_bytes(b"second")
+        third = export_lora_training_kit(name="k", target_family="krea2", trigger_word="t", dataset_images=[other, picture], output_dir=out)
+        folder = Path(third["dataset_dir"])
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["001_b.png", "001_b.txt", "002_a.png", "002_a.txt"])
+        self.assertEqual((folder / "002_a.txt").read_text(encoding="utf-8"), "mine")
+        config = yaml.safe_load(Path(third["config_yaml"]).read_text(encoding="utf-8"))
+        self.assertEqual(config["config"]["process"][0]["datasets"][0]["folder_path"], str(folder))
 
 
 class TestUniversalLoraEcosystem(IsolatedCase):

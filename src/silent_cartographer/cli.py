@@ -227,7 +227,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_lf.add_argument("--json", action="store_true", dest="as_json")
     p_lu = lo_sub.add_parser("uninstall", help="Remove a LoRA from the studio library (optionally delete weight file)")
     p_lu.add_argument("lora_id")
-    p_lu.add_argument("--delete-file", action="store_true")
+    p_lu.add_argument("--delete-file", action="store_true", help="Also delete the file. Refused when this app did not install it or it changed since; of an imported link only the link goes")
     p_lu.add_argument("--json", action="store_true", dest="as_json")
     p_lqt = lo_sub.add_parser("quick-test", help="Run a 1-click same-seed Baseline vs LoRA A/B test")
     p_lqt.add_argument("lora_id")

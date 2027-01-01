@@ -694,7 +694,9 @@ def import_lora(
         }.items()
         if value is not None
     }
-    reg = model_store.register_local_weight(source_path, subdir="loras", mode=mode)
+    reg = model_store.register_local_weight(
+        source_path, subdir="loras", mode=mode, known=lambda name: (studio_store.get_lora(name) or {}).get("sha256", "")
+    )
     aud = audit_lora_safetensors(reg["path"])
     final_family = family or reg.get("family") or aud.get("detected_family") or "krea2"
     settings = {
@@ -731,7 +733,9 @@ def uninstall_lora(
     path = Path(lora["path"]) if delete_file and lora and lora["path"] else None
     # A link is only ours, never the file it leads to.
     deleted_disk = path is not None and (path.is_symlink() or path.is_file())
-    if deleted_disk and not path.is_symlink() and (not lora["sha256"] or sha256_file(path) != lora["sha256"]):
+    if deleted_disk and not path.is_symlink() and not lora["sha256"]:
+        raise ValueError(f"This app only found the file and did not install it, so it is not deleted: {path}. Uninstall without deleting, and delete it yourself if you do not need it.")
+    if deleted_disk and not path.is_symlink() and sha256_file(path) != lora["sha256"]:
         raise ValueError(f"This file is not the one that was installed, so it is not deleted: {path}. Uninstall without deleting, and delete it yourself if you do not need it.")
     removed = studio_store.delete_lora(lora_id)
     if deleted_disk:
@@ -761,8 +765,6 @@ def export_lora_training_kit(
 ) -> dict[str, Any]:
     """Export a clean ai-toolkit / krea2edit-trainer dataset + YAML config with RTX 4070S 12GB/RAM guardrails."""
     out = Path(output_dir).expanduser().resolve()
-    ds_dir = out / "dataset"
-    ds_dir.mkdir(parents=True, exist_ok=True)
     hw = detect_hardware()
 
     warnings: list[str] = []
@@ -775,16 +777,32 @@ def export_lora_training_kit(
         warnings.append(f"Capping local 12GB VRAM training resolution to 768 (requested {resolution}) to avoid OOM.")
         resolution = 768
 
-    copied = []
+    pictures = {}
     for idx, img_p in enumerate(dataset_images, 1):
         src = Path(img_p).expanduser().resolve()
-        if not src.exists():
-            continue
-        dst = _free_place(ds_dir / f"{idx:03d}_{src.name}", src.read_bytes())
+        if src.exists():
+            pictures[f"{idx:03d}_{src.name}"] = src
+    hashes = {name: sha256_file(src) for name, src in pictures.items()}
+    captions: dict[str, Path] = {}  # By picture, from earlier exports: the user may have written them.
+    for number in itertools.count(1):
+        # Training takes every picture in the folder, so other pictures get a folder of their own.
+        ds_dir = out / ("dataset" if number == 1 else f"dataset-{number}")
+        if not ds_dir.is_dir():
+            break
+        found = {path.name: sha256_file(path) for path in ds_dir.iterdir() if path.is_file() and path.suffix != ".txt"}
+        if found in ({}, hashes):
+            break
+        captions |= {digest: caption for name, digest in found.items() if (caption := (ds_dir / name).with_suffix(".txt")).is_file()}
+    ds_dir.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for name, src in pictures.items():
+        dst = ds_dir / name
         if not dst.exists():
             shutil.copy2(src, dst)
         caption = dst.with_suffix(".txt")
-        if not caption.exists():
+        if not caption.exists() and hashes[name] in captions:
+            shutil.copy2(captions[hashes[name]], caption)
+        elif not caption.exists():
             caption.write_text(f"{trigger_word}, high quality concept art\n", encoding="utf-8")
         copied.append(str(dst))
 

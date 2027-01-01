@@ -353,10 +353,11 @@ class ModelStore:
         (self.kit if feature == RUNTIME else self.kit_for_new_files()).install(feature, progress)
         return {"group": feature, "components": self.kit.status(feature)}
 
-    def place_for(self, subdir: str, name: str, same: Callable[[Path], bool]) -> tuple[Path, bool]:
+    def place_for(self, subdir: str, name: str, same: Callable[[Path], bool], dead: Callable[[str], bool] = lambda name: False) -> tuple[Path, bool]:
         """Where a file of this name goes, and whether it is there already.
 
         Another file with the name keeps it, also one in a later folder, which the new one would hide: the new one gets a free name.
+        `dead` says whether a link that leads nowhere stood for this file, so that the new one may take its place.
         """
         primary, wanted = self.primary_dir, Path(name)
         for number in itertools.count(1):
@@ -366,6 +367,8 @@ class ModelStore:
                 return primary / subdir / free, False
             if taken.is_file() and same(taken):
                 return taken, True
+            if taken.is_symlink() and not taken.exists() and dead(free):
+                return taken, False
         raise AssertionError("unreachable")
 
     def register_local_weight(
@@ -375,8 +378,9 @@ class ModelStore:
         subdir: str = "loras",
         mode: str = "reference",
         allow_legacy_pth: bool = False,
+        known: Callable[[str], str] = lambda name: "",
     ) -> dict[str, Any]:
-        """Safely register a user-supplied local .safetensors weight into ~/Models/shared."""
+        """Safely register a user-supplied local .safetensors weight into ~/Models/shared. `known` gives the hash recorded for a name."""
         src = Path(source_path).expanduser().resolve()
         if not src.exists() or not src.is_file():
             raise FileNotFoundError(f"Weight file not found: {src}")
@@ -388,9 +392,11 @@ class ModelStore:
                 )
         info = inspect_safetensors_header(src) if ext == ".safetensors" else {"filename": src.name, "family": "shared", "kind": subdir, "trigger_words": []}
         digest = sha256_file(src)
-        dest, there = self.place_for(subdir, src.name, lambda path: sha256_file(path) == digest)
+        dest, there = self.place_for(subdir, src.name, lambda path: sha256_file(path) == digest, lambda name: known(name) == digest)
         if not there:
             dest.parent.mkdir(parents=True, exist_ok=True)
+            if dest.is_symlink():
+                dest.unlink()  # A dead link to this same file, which was moved.
             if mode == "copy":
                 shutil.copy2(src, dest)
             else:
