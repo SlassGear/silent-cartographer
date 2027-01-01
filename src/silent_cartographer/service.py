@@ -30,6 +30,7 @@ from .data_move import (
     DataMoveError,
     chosen_data_dir,
     default_data_dir,
+    left_kind,
     left_over,
     move_data_dir,
     only_tidying,
@@ -238,10 +239,11 @@ class StudioService:
     def data_location(self) -> dict[str, Any]:
         """Where the projects and pictures are, and whether this can be changed here.
 
-        `left` is a folder that a move could not delete.
+        `left` is a folder that a move could not delete; with `left_kind` "changed" it may have the only copy of something.
         """
         left = "" if self.data_fixed else left_over()
-        return {"path": str(self.data_dir), "free": shutil.disk_usage(self.data_dir).free, "fixed": self.data_fixed, "left": left}
+        return {"path": str(self.data_dir), "free": shutil.disk_usage(self.data_dir).free, "fixed": self.data_fixed, "left": left,
+                "left_kind": left_kind(Path(left)) if left else ""}
 
     def move_data(self, target: Path | str) -> dict[str, Any]:
         """Take projects and pictures to another folder, or use the ones that are already there."""
@@ -267,7 +269,7 @@ class StudioService:
         except DataLockMissing as missing:
             raise DataMoveError(f"The projects cannot be moved safely, because no lock file can be used in {usual_data_dir()}. ({missing})") from None
         place = self.data_location()
-        return {**place, "left": str(left) if left else place["left"]}
+        return {**place, "left": str(left), "left_kind": left_kind(left)} if left else place
 
     def _can_start(self) -> bool:
         return self.may_start and self.models.runtime_ready()

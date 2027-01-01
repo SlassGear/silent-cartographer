@@ -14,6 +14,7 @@ import os
 import shutil
 import socket
 import sqlite3
+import stat
 import sys
 import time
 from contextlib import closing
@@ -84,13 +85,22 @@ def chosen_data_dir() -> Path:
 
 def left_over() -> str:
     choice = _choice()
+    active = Path(choice["path"])
     for left in (choice.get("left"), *choice.get("kept", [])):
         try:
-            if left and _ours(Path(left)):
+            # The user may have gone on working in one of them.
+            if left and _ours(Path(left)) and not any(_same(Path(left), place) for place in (active, *active.parents)):
                 return left
         except OSError:
             pass
     return ""
+
+
+def left_kind(left: Path) -> str:
+    """`changed` when the folder may have something that is nowhere else, `copied` when everything was copied."""
+    if left.name.startswith(KEPT) or left.name in (ASIDE, *OLDS) and _changed(left):
+        return "changed"
+    return "copied"
 
 
 def _choice() -> dict:
@@ -298,11 +308,16 @@ def move_data_dir(given: Path, target: Path) -> tuple[Path, Path | None]:
     """
     settle()
     old, target, usual = given.resolve(), Path(target).expanduser().resolve(), usual_data_dir()
+    _adopt(old)
     if _same(target, old):
         return given, None
     program = program_folder()
     if program and any(_same(place, program) for place in (target, *target.parents)):
         raise ValueError(IN_PROGRAM)
+    for place in (target, *target.parents):
+        # Later moves clean these up, so nothing may live in there; except in one that is taken over as it is.
+        if (place / NOTE).is_file() and _named_by_us(place) and not (place == target and (place / DATABASE).is_file() and (place.name != UNFINISHED or _complete(place))):
+            raise _left_behind(place)
     _take_back(target)
     _clear(target)
     if target.is_dir() and not (target / DATABASE).is_file() and _occupied(target):
@@ -311,11 +326,12 @@ def move_data_dir(given: Path, target: Path) -> tuple[Path, Path | None]:
             return given, None
         _take_back(target)
         _clear(target)
-    if program and any(_same(target, place) for place in program.parents):
-        raise ValueError(IN_PROGRAM)
     if (target / DATABASE).is_file():
         _choose(target)
+        _adopt(target)
         return target, None
+    if program and any(_same(target, place) for place in program.parents):
+        raise ValueError(IN_PROGRAM)
     if any(_same(place, old) for place in target.parents):
         raise ValueError(INSIDE)
     if target.is_dir() and _occupied(target):
@@ -445,8 +461,9 @@ def settle() -> None:
                         _discard(place)
                     _rename(old / ASIDE, place)
                 if _ours(place) and not (old / DATABASE).exists():
-                    for name in (f"{DATABASE}-wal", f"{DATABASE}-shm"):
-                        if os.path.lexists(old / name):
+                    # Earlier versions left `runtime` here and copied nothing of it. With the originals it is checked and named.
+                    for name in ("runtime", f"{DATABASE}-wal", f"{DATABASE}-shm"):
+                        if os.path.lexists(old / name) and not os.path.lexists(place / name):
                             _rename(old / name, place / name)
                     _sync(old)
                 # Where the old disk is not connected, the originals are still under their former name.
@@ -616,6 +633,16 @@ def program_folder() -> Path | None:
     return source.parent if source.name == "src" else None
 
 
+def _named_by_us(folder: Path) -> bool:
+    return folder.name in OURS or folder.name.startswith(KEPT)
+
+
+def _adopt(folder: Path) -> None:
+    """A folder in use is the user's, also when a move once made it: without the note nothing deletes it."""
+    if _named_by_us(folder):
+        (folder / NOTE).unlink(missing_ok=True)
+
+
 def _stays(name: str) -> bool:
     """Not one of the user's things at the top of the folder."""
     return name in {*STAYS, *OURS, NOTE, f"{NOTE}.new", f"{DATABASE}-wal", f"{DATABASE}-shm"} or name.startswith(KEPT)
@@ -664,6 +691,9 @@ def _changed(place: Path) -> bool:
     try:
         if log.exists() and log.stat().st_size:
             return True
+        there = _look(place)
+        if not there:
+            return False
         try:
             known = {Path(path): tuple(stamp) if isinstance(stamp, list) else stamp for path, stamp in json.loads(json.loads((place / NOTE).read_text(encoding="utf-8"))["found"]).items()}
             return bool(_news(place, known))
@@ -673,7 +703,7 @@ def _changed(place: Path) -> bool:
         if goal is None:
             return True
         copied = _look(goal)
-        return any(not _copied(path, stamp, copied) for path, stamp in _look(place).items())
+        return any(not _copied(path, stamp, copied) for path, stamp in there.items())
     except OSError:
         return True  # Not certain that the copy has everything.
 
@@ -711,7 +741,7 @@ def _copy(source: Path, staged: Path, found: dict, old: Path, final: Path, prefi
         if stamp is None:
             (staged / path).mkdir()
         else:
-            (staged / path).unlink(missing_ok=True)  # An earlier state of it. Writing into it would follow a link.
+            _remove(staged / path)  # An earlier state of it. Writing into it would follow a link.
     for path in files:
         shutil.copyfile(source / path, staged / path)
         _sync(staged / path)
@@ -728,7 +758,7 @@ def _copy(source: Path, staged: Path, found: dict, old: Path, final: Path, prefi
             inside = next((folder for folder in (source, old) if place.is_relative_to(folder)), None)
             if inside:
                 place = final / place.relative_to(inside)
-            os.symlink(place, staged / path, target_is_directory=(source / path).is_dir())
+            _link(source / path, place, staged / path)
     for path in files:
         # In `runtime` are ComfyUI's own files and the user's workflows; `finish_move` leaves them alone as well.
         if path == Path(DATABASE) or path.suffix == ".json" and path.parts[0] != "runtime":
@@ -738,6 +768,19 @@ def _copy(source: Path, staged: Path, found: dict, old: Path, final: Path, prefi
         shutil.copystat(source / path, staged / path)  # Last: it may make the copy read-only.
     for folder in dict.fromkeys([staged, *(staged / path.parent for path in found), *(staged / path for path, stamp in found.items() if stamp is None)]):
         _sync(folder)
+
+
+def _link(source: Path, place: Path, link: Path) -> None:
+    """A link like `source` that leads to `place`."""
+    try:
+        if source.is_junction():
+            import _winapi  # Only on Windows, where a junction needs no special right and a link does.
+
+            _winapi.CreateJunction(str(place), str(link))
+        else:
+            os.symlink(place, link, target_is_directory=source.is_dir())
+    except OSError as error:
+        raise ValueError(f"The link {source} cannot be made in the new folder, so nothing was moved. Remove it, or on Windows turn on Developer Mode. ({error})") from error
 
 
 def _begin(place: Path, **more: str) -> None:
@@ -778,11 +821,25 @@ def _drop(place: Path) -> None:
     place.rmdir()
 
 
+def _remove_read_only(remove, path, error) -> None:
+    """Windows deletes a read-only file only after that mark is gone. What still cannot be deleted stays; `_remove` tells."""
+    if remove not in (os.unlink, os.rmdir) or os.path.islink(path):
+        return
+    try:
+        os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE)
+        remove(path)
+    except OSError:
+        pass
+
+
 def _remove(path: Path) -> None:
     if path.is_dir() and not path.is_symlink():
-        shutil.rmtree(path, ignore_errors=True)  # As much as possible, not only up to the first problem.
-    else:
-        path.unlink(missing_ok=True)
+        shutil.rmtree(path, onexc=_remove_read_only)  # As much as possible, not only up to the first problem.
+    elif os.path.lexists(path):
+        try:
+            path.unlink()
+        except OSError as error:
+            _remove_read_only(os.unlink, path, error)
     if os.path.lexists(path):
         raise OSError(f"Could not delete {path}")
 
