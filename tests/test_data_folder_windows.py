@@ -166,6 +166,19 @@ class TestDataFolderOnWindows(IsolatedCase):
         self.check_in(self.disk)
         self.check_gone(self.old)
 
+    def test_files_that_end_like_an_old_text(self) -> None:
+        """Windows takes a last byte 0x1A for the end of a text, and cuts it off when such a file is opened the wrong way."""
+        for name in ("picture.png", "only.bin"):
+            (self.project / "mine" / name).write_bytes(name.encode() * (name != "only.bin") + b"\x1a")
+        self.before = self.saved(self.old)
+        for place in (self.disk, self.old):
+            self.assertFalse(self.service.move_data(place)["left"])
+            self.check_in(place)
+        file = self.outside / "after the comparison.sqlite"
+        file.write_bytes(b"row\x1a")
+        data_move._sync(file)
+        self.assertEqual(file.read_bytes(), b"row\x1a")
+
     def test_read_only_files(self) -> None:
         names = [f"projects/{self.pid}/mine/one.bin", f"projects/{self.pid}/mine/deep/er/three.bin", "runtime/comfyui/input/two.bin"]
         for name in names:

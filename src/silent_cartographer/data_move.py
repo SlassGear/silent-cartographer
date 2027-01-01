@@ -903,7 +903,8 @@ def _sync(path: Path) -> None:
     folder = path.is_dir()
     if folder and os.name == "nt":
         return  # Windows has no such call for folders; NTFS keeps a log of renames.
-    fd = os.open(path, os.O_RDWR if os.name == "nt" else os.O_RDONLY)
+    # Without O_BINARY, Windows opens for reading and writing by cutting off a last byte 0x1A, the old mark for the end of a text.
+    fd = os.open(path, os.O_RDWR | os.O_BINARY if os.name == "nt" else os.O_RDONLY)
     try:
         os.fsync(fd)
     except OSError as error:
