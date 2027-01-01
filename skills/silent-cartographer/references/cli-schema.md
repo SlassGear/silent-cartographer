@@ -18,8 +18,8 @@ All commands accept global flags before the subcommand:
 | `styles search` | Search bilingual styles by keyword or category | `--query TEXT [--category ID] [--limit N] --json` |
 | `styles show` | Show full prompt metadata for a style ID | `<style_id> --json` |
 | `loras list` | List scanned & imported local LoRAs | `[--family krea2\|moss\|zimage] [--category CAT] --json` |
-| `loras import` | Validate safetensors header and import local LoRA | `<path> [--category style] [--trigger WORD] [--strength 0.85] [--nsfw]` |
-| `loras export-trainer` | Export `ai-toolkit` dataset + YAML config with 12GB/RAM warnings | `--name N --family krea2\|moss\|zimage --trigger T --images ... --out DIR` |
+| `loras import` | Validate safetensors header and import local LoRA. Another LoRA with the same file name keeps it; the new one becomes `name-2` (see `filename`) | `<path> [--category style] [--trigger WORD] [--strength 0.85] [--nsfw]` |
+| `loras export-trainer` | Export `ai-toolkit` dataset + YAML config with 12GB/RAM warnings. Files of an earlier export stay, and other pictures get a folder of their own, so use the returned `config_yaml` and `dataset_dir` | `--name N --family krea2\|moss\|zimage --trigger T --images ... --out DIR` |
 | `compile` | Dry-run compile prompt + ComfyUI graph + conflict check | `--mode <mode> --pipeline <pipe> --prompt ... --json` |
 | `gen` | Run Concept & T2I (`moss+krea2`, `krea2`, `moss`, `zimage`, `zimage+krea2`, `krea2+zimage`) | `--pipeline`, `--style`, `--prompt`, `--prompt-zh`, `--lora`, `--aspect`, `--seed`, `--nsfw`, `-o` |
 | `style-transfer` | Run Style Reference or MOSS+Krea2 transfer | `--source <ref.png>`, `--pipeline krea2_style_ref\|moss+krea2`, `--prompt`, `-o` |

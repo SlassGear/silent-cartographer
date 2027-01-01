@@ -46,7 +46,7 @@ silent-cartographer loras list --json
   - Describe style, material and colours in Chinese with `--prompt-zh`. For a screen, also give the layout and put every word to be shown in quotes; a kit never carries text.
   - `--look painted` for high-resolution UI, `--look pixel` for retro UI (needs the LoRA `civ_3024672_moss_pixelart`; the error says how to install it).
   - `--source <screen.png>` carries over colours, material and frames of a reference.
-  - `--export-dir` writes the PNG files with `ui_kit.json` (`margins`, `stretch`, `states`). Scale pixel-look files by whole numbers with nearest-neighbour only.
+  - `--export-dir` writes the PNG files with `ui_kit.json` (`margins`, `stretch`, `states`). If files of an earlier export there were changed, the new ones go to the next free `<folder>-2`: read `exported_to`. Scale pixel-look files by whole numbers with nearest-neighbour only.
   - Not happy with one part: `ui --from-kit <artifact id or folder> --parts button` redraws it and keeps the others.
   - Icons: one `--items` per icon; `--prompt` is the shared style. English names run on Krea 2 (its Community License applies); a list with a Chinese name runs on MOSS, at 64 or 128 px only. Screens and kits run on Apache-2.0 MOSS.
 - **4K / 6K Super-Resolution**: use `upscale --pipeline sr4x_krea2_4k --source <img.png> --target-mp 12` (auto-enables 512/64 Tiled VAE + CPU MKL ColorMatch).

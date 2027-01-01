@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import itertools
 import json
 import os
 import random
@@ -29,6 +30,7 @@ from .data_move import (
     DataMoveError,
     chosen_data_dir,
     default_data_dir,
+    left_kind,
     left_over,
     move_data_dir,
     only_tidying,
@@ -237,10 +239,11 @@ class StudioService:
     def data_location(self) -> dict[str, Any]:
         """Where the projects and pictures are, and whether this can be changed here.
 
-        `left` is a folder that a move could not delete.
+        `left` is a folder that a move could not delete; with `left_kind` "changed" it may have the only copy of something.
         """
         left = "" if self.data_fixed else left_over()
-        return {"path": str(self.data_dir), "free": shutil.disk_usage(self.data_dir).free, "fixed": self.data_fixed, "left": left}
+        return {"path": str(self.data_dir), "free": shutil.disk_usage(self.data_dir).free, "fixed": self.data_fixed, "left": left,
+                "left_kind": left_kind(Path(left)) if left else ""}
 
     def move_data(self, target: Path | str) -> dict[str, Any]:
         """Take projects and pictures to another folder, or use the ones that are already there."""
@@ -266,7 +269,7 @@ class StudioService:
         except DataLockMissing as missing:
             raise DataMoveError(f"The projects cannot be moved safely, because no lock file can be used in {usual_data_dir()}. ({missing})") from None
         place = self.data_location()
-        return {**place, "left": str(left) if left else place["left"]}
+        return {**place, "left": str(left), "left_kind": left_kind(left)} if left else place
 
     def _can_start(self) -> bool:
         return self.may_start and self.models.runtime_ready()
@@ -755,6 +758,9 @@ class StudioService:
         ours = any((dst / m).is_file() for m in (MANIFEST, ICONS_MANIFEST))
         if not ours and dst.is_dir() and any(p.name in names for p in dst.iterdir()):
             raise ValueError(f"The folder already has files with the same names: {dst}")
+        if ours and any((old := dst / p.relative_to(source)).exists() and old.read_bytes() != p.read_bytes() for p in Path(source).rglob("*") if p.is_file()):
+            # An earlier export. The user may have painted over its pictures.
+            dst = next(free for n in itertools.count(2) if not os.path.lexists(free := dst.with_name(f"{dst.name}-{n}")))
         shutil.copytree(source, dst, dirs_exist_ok=True)
         return {"artifact_id": artifact_id, "exported_to": str(dst), "files": sorted(names)}
 
@@ -822,7 +828,12 @@ class StudioService:
             spec["recommended_strength"] = float(recommended_strength)
         if nsfw is not None:
             spec["nsfw"] = bool(nsfw)
-        return install_lora_from_spec(spec, self.models, self.store, favorite=favorite)
+        typed = {
+            "display_name": display_name, "family": family, "base_variant": base_variant, "category": category,
+            "trigger_word": trigger_word, "recommended_strength": recommended_strength, "nsfw": nsfw,
+        }
+        given = {name for name, value in typed.items() if value is not None}
+        return install_lora_from_spec(spec, self.models, self.store, favorite=favorite, given=given)
 
     def update_lora_meta(self, lora_id: str, **fields: Any) -> dict[str, Any]:
         return self.store.update_lora_meta(lora_id, **fields)

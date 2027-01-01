@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -11,7 +12,7 @@ import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 import yaml
 
@@ -30,6 +31,7 @@ CANDIDATE_CATALOG_PATHS = [
     Path(__file__).resolve().parent / "data" / "candidate_loras_batch3_hf.json",
 ]
 
+PICTURES = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 UNSAFE_WEIGHT_EXTENSIONS = {".ckpt", ".pt", ".pth", ".bin", ".pkl", ".pickle"}
 
 KNOWN_LORA_METADATA: dict[str, dict[str, Any]] = {
@@ -494,7 +496,10 @@ def fetch_remote_registry(
     enriched: list[dict[str, Any]] = []
     for item in payload.get("loras", []):
         fname = item.get("filename") or _sanitize_filename(item.get("file", item.get("id", "lora")))
+        digest = str(item.get("sha256") or "").lower()
         inst = installed_map.get(fname)
+        if digest and (not inst or inst["sha256"] not in ("", digest)):  # Another LoRA of that name; this one may have got a free name.
+            inst = next((lora for lora in installed_map.values() if lora["sha256"] == digest), None)
         enriched.append({
             **item,
             "filename": fname,
@@ -522,12 +527,21 @@ def install_lora_from_spec(
     studio_store: StudioStore,
     *,
     favorite: bool = False,
+    given: Iterable[str] = (),
 ) -> dict[str, Any]:
-    """Download unless it is there already, audit, and register a LoRA into My Library."""
+    """Download unless it is there already, audit, and register a LoRA into My Library.
+
+    `given` names the settings in `spec` that the user typed now; the others do not replace the user's earlier ones.
+    """
     fname = _sanitize_filename(spec.get("filename") or spec.get("local_filename") or spec.get("file") or "custom_lora.safetensors")
     prod_dir = model_store.primary_dir / "loras"
     prod_dir.mkdir(parents=True, exist_ok=True)
-    dest = prod_dir / fname
+    wanted = str(spec.get("sha256") or "").lower()
+    known = wanted or (studio_store.get_lora(fname) or {}).get("sha256")
+    # Only a hash tells this LoRA from another one of the same name. Without one, a file of some size is taken for it.
+    dest, there = model_store.place_for(
+        "loras", fname, lambda path: bool(known) and sha256_file(path) == known or not wanted and path.stat().st_size > 100_000
+    )
     staged_cand = next(
         (
             p
@@ -535,14 +549,14 @@ def install_lora_from_spec(
                 prod_dir / "candidates" / fname,
                 prod_dir / "candidates" / "civitai_pixel" / fname,
             )
-            if p.exists() and p.stat().st_size > 100_000
+            if p.exists() and p.stat().st_size > 100_000 and (not wanted or sha256_file(p) == wanted)
         ),
         None,
     )
 
     used_source = "existing"
     verified: bool | None = None  # Only a download can be compared with what its source publishes.
-    if dest.exists() and dest.stat().st_size > 100_000:
+    if there:
         used_source = "existing"
     elif staged_cand is not None:
         try:
@@ -555,7 +569,7 @@ def install_lora_from_spec(
         urls = _download_urls(spec)
         if not urls:
             raise ValueError("No downloadable URL resolved for this LoRA.")
-        fetched = _download(urls, fname, model_store, str(spec.get("sha256") or ""))
+        fetched = _download(urls, dest.name, model_store, str(spec.get("sha256") or ""))
         used_source, dest, verified = "downloaded", Path(fetched["path"]), fetched["verified"]
 
     audit = audit_lora_safetensors(dest)
@@ -565,20 +579,25 @@ def install_lora_from_spec(
     base_variant = spec.get("base_variant") or ("turbo" if "turbo" in str(spec.get("family", "")).lower() else "default")
     trig = str(spec.get("trigger_word") or "") or ", ".join(audit.get("trigger_words", []))
 
+    settings = {
+        "display_name": spec.get("display_name") or spec.get("name_zh") or spec.get("name_en") or dest.stem,
+        "family": family,
+        "base_variant": base_variant,
+        "category": spec.get("category") or "style",
+        "trigger_word": trig,
+        "recommended_strength": float(spec.get("recommended_strength") or 0.85),
+        "tags": list(spec.get("tags") or [family, base_variant, spec.get("category") or "style"]),
+        "nsfw": bool(spec.get("nsfw") or spec.get("nsfw_capable") or False),
+    }
+    digest = sha256_file(dest)
     rec = studio_store.upsert_lora(
-        filename=fname,
+        filename=dest.name,
         path=str(dest),
-        display_name=spec.get("display_name") or spec.get("name_zh") or spec.get("name_en") or Path(fname).stem,
-        family=family,
-        base_variant=base_variant,
-        category=spec.get("category") or "style",
-        trigger_word=trig,
-        recommended_strength=float(spec.get("recommended_strength") or 0.85),
-        tags=list(spec.get("tags") or [family, base_variant, spec.get("category") or "style"]),
-        sha256=sha256_file(dest),
+        **_keep_settings(studio_store.get_lora(dest.name), settings, given),
+        # No hash for a file that may be another one: `uninstall_lora` deletes only what is known.
+        sha256=digest if not there or digest == known else "",
         license_name=str(spec.get("license") or "community"),
-        nsfw=bool(spec.get("nsfw") or spec.get("nsfw_capable") or False),
-        favorite=favorite,
+        favorite=favorite or None,  # Not choosing it here does not take it from the favourites.
         source_url=str(spec.get("source_url") or spec.get("original_url") or ""),
         repo=str(spec.get("repo") or ""),
         compat_status=audit["compat_status"],
@@ -591,6 +610,20 @@ def install_lora_from_spec(
         "audit": audit,
         "used_source": used_source,
         "verified": verified,
+    }
+
+
+def _keep_settings(existing: dict[str, Any] | None, settings: dict[str, Any], given: Iterable[str]) -> dict[str, Any]:
+    """Installing or importing a LoRA again leaves what the user set for it, except for what was `given` now."""
+    if not existing:
+        return settings
+    # A scan of the folders filled these in; they are nobody's choice.
+    scanned = existing["license"] == "custom" and not existing["source_url"]
+    defaults = {"display_name": Path(existing["filename"]).stem, "family": "unknown", "base_variant": "default", "category": "style",
+                "trigger_word": "", "recommended_strength": 0.85, "tags": [existing["family"], "style"], "nsfw": False}
+    return {
+        name: value if name in given or scanned and existing[name] == defaults[name] else existing[name]
+        for name, value in settings.items()
     }
 
 
@@ -645,32 +678,45 @@ def import_lora(
     model_store: ModelStore,
     studio_store: StudioStore,
     *,
-    category: str = "style",
-    trigger_word: str = "",
-    recommended_strength: float = 0.85,
+    category: str | None = None,
+    trigger_word: str | None = None,
+    recommended_strength: float | None = None,
     tags: list[str] | None = None,
     mode: str = "reference",
-    nsfw: bool = False,
+    nsfw: bool | None = None,
     family: str | None = None,
-    base_variant: str = "default",
+    base_variant: str | None = None,
 ) -> dict[str, Any]:
-    reg = model_store.register_local_weight(source_path, subdir="loras", mode=mode)
+    given = {
+        name: value
+        for name, value in {
+            "category": category, "trigger_word": trigger_word, "recommended_strength": recommended_strength, "tags": tags,
+            "nsfw": nsfw, "family": family, "base_variant": base_variant,
+        }.items()
+        if value is not None
+    }
+    reg = model_store.register_local_weight(
+        source_path, subdir="loras", mode=mode, known=lambda name: (studio_store.get_lora(name) or {}).get("sha256", "")
+    )
     aud = audit_lora_safetensors(reg["path"])
-    final_trigger = trigger_word or ", ".join(reg.get("trigger_words", []))
     final_family = family or reg.get("family") or aud.get("detected_family") or "krea2"
+    settings = {
+        "display_name": Path(reg["filename"]).stem,
+        "family": final_family,
+        "base_variant": "default",
+        "category": "style",
+        "trigger_word": ", ".join(reg.get("trigger_words", [])),
+        "recommended_strength": 0.85,
+        "tags": [final_family, category or "style"],
+        "nsfw": False,
+        **given,
+    }
     return studio_store.upsert_lora(
         filename=reg["filename"],
         path=reg["path"],
-        display_name=Path(reg["filename"]).stem,
-        family=final_family,
-        base_variant=base_variant,
-        category=category,
-        trigger_word=final_trigger,
-        recommended_strength=recommended_strength,
-        tags=tags or [final_family, category],
+        **_keep_settings(studio_store.get_lora(reg["filename"]), settings, given),
         sha256=reg["sha256"],
         license_name="user-imported",
-        nsfw=nsfw,
         compat_status=aud["compat_status"],
         compat_note=aud["compat_note"],
         size_mb=aud["size_mb"],
@@ -684,14 +730,27 @@ def uninstall_lora(
     *,
     delete_file: bool = False,
 ) -> dict[str, Any]:
+    lora = studio_store.get_lora(lora_id)
+    path = Path(lora["path"]) if delete_file and lora and lora["path"] else None
+    # A link is only ours, never the file it leads to.
+    deleted_disk = path is not None and (path.is_symlink() or path.is_file())
+    if deleted_disk and not path.is_symlink() and not lora["sha256"]:
+        raise ValueError(f"This app only found the file and did not install it, so it is not deleted: {path}. Uninstall without deleting, and delete it yourself if you do not need it.")
+    if deleted_disk and not path.is_symlink() and sha256_file(path) != lora["sha256"]:
+        raise ValueError(f"This file is not the one that was installed, so it is not deleted: {path}. Uninstall without deleting, and delete it yourself if you do not need it.")
     removed = studio_store.delete_lora(lora_id)
-    deleted_disk = False
-    if delete_file and removed.get("path"):
-        p = Path(removed["path"])
-        if p.exists() and p.is_file():
-            p.unlink()
-            deleted_disk = True
+    if deleted_disk:
+        path.unlink()
     return {"removed": removed, "deleted_file": deleted_disk}
+
+
+def _free_place(path: Path, content: bytes) -> Path:
+    """`path`, or the next free name when something else is there: the user may have edited what was exported before."""
+    for number in itertools.count(1):
+        place = path if number == 1 else path.with_name(f"{path.stem}-{number}{path.suffix}")
+        if not os.path.lexists(place) or place.is_file() and place.read_bytes() == content:
+            return place
+    raise AssertionError("unreachable")
 
 
 def export_lora_training_kit(
@@ -707,8 +766,6 @@ def export_lora_training_kit(
 ) -> dict[str, Any]:
     """Export a clean ai-toolkit / krea2edit-trainer dataset + YAML config with RTX 4070S 12GB/RAM guardrails."""
     out = Path(output_dir).expanduser().resolve()
-    ds_dir = out / "dataset"
-    ds_dir.mkdir(parents=True, exist_ok=True)
     hw = detect_hardware()
 
     warnings: list[str] = []
@@ -721,15 +778,32 @@ def export_lora_training_kit(
         warnings.append(f"Capping local 12GB VRAM training resolution to 768 (requested {resolution}) to avoid OOM.")
         resolution = 768
 
-    copied = []
+    pictures = {}
     for idx, img_p in enumerate(dataset_images, 1):
         src = Path(img_p).expanduser().resolve()
-        if not src.exists():
-            continue
-        dst = ds_dir / f"{idx:03d}_{src.name}"
-        shutil.copy2(src, dst)
+        if src.exists():
+            pictures[f"{idx:03d}_{src.name}"] = src
+    hashes = {name: sha256_file(src) for name, src in pictures.items()}
+    captions: dict[str, Path] = {}  # By picture, from earlier exports: the user may have written them.
+    for number in itertools.count(1):
+        # Training takes every picture in the folder, so other pictures get a folder of their own.
+        ds_dir = out / ("dataset" if number == 1 else f"dataset-{number}")
+        if not ds_dir.is_dir():
+            break
+        found = {path.name: sha256_file(path) for path in ds_dir.iterdir() if path.is_file() and not path.name.startswith(".") and (path.suffix.lower() in PICTURES or path.name in hashes)}
+        if found in ({}, hashes):
+            break
+        captions |= {digest: caption for file, digest in found.items() if (caption := (ds_dir / file).with_suffix(".txt")).is_file()}
+    ds_dir.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for file, src in pictures.items():
+        dst = ds_dir / file
+        if not dst.exists():
+            shutil.copy2(src, dst)
         caption = dst.with_suffix(".txt")
-        if not caption.exists():
+        if not caption.exists() and hashes[file] in captions:
+            shutil.copy2(captions[hashes[file]], caption)
+        elif not caption.exists():
             caption.write_text(f"{trigger_word}, high quality concept art\n", encoding="utf-8")
         copied.append(str(dst))
 
@@ -778,8 +852,9 @@ def export_lora_training_kit(
             ],
         },
     }
-    yaml_path = out / f"{name}_{target_family}_lora.yaml"
-    yaml_path.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    yaml_data = yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True).encode()
+    yaml_path = _free_place(out / f"{name}_{target_family}_lora.yaml", yaml_data)
+    yaml_path.write_bytes(yaml_data)
     summary = {
         "name": name,
         "target_family": target_family,
@@ -790,7 +865,8 @@ def export_lora_training_kit(
         "hardware": hw,
         "warnings": warnings,
     }
-    (out / "training_manifest.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    manifest = (json.dumps(summary, indent=2, ensure_ascii=False) + "\n").encode()
+    _free_place(out / "training_manifest.json", manifest).write_bytes(manifest)
     return summary
 
 

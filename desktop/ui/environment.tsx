@@ -104,7 +104,7 @@ export function ModelsPage({ state, lang, busy, onChanged }: { state: StudioStat
   );
 }
 
-interface DataLocation { path: string; free: number; fixed: boolean; left?: string }
+interface DataLocation { path: string; free: number; fixed: boolean; left?: string; left_kind?: '' | 'copied' | 'changed' }
 
 function DataFolder({ zh, lang, busy, onChanged }: { zh: boolean; lang: Lang; busy: boolean; onChanged: () => Promise<void> }) {
   const [place, setPlace] = useState<DataLocation | null>(null);
@@ -141,7 +141,7 @@ function DataFolder({ zh, lang, busy, onChanged }: { zh: boolean; lang: Lang; bu
       </CardHeader>
       <CardContent className="space-y-2 text-xs">
         {place.left && (
-          <p className="break-all">{zh ? '搬移项目时留下了一些不再需要的文件，可以自行删除这个文件夹：' : 'A move left files behind that are no longer needed. You can delete this folder yourself: '}{place.left}</p>
+          <p className="break-all">{place.left_kind === 'changed' ? (zh ? '上次搬移留下了这个文件夹，里面有新文件夹没有的文件。先看一遍，把需要的复制出来，再删除它：' : 'An earlier move left this folder behind, and it has files that are not in the new one. Look through it and copy what you need before you delete it: ') : zh ? '上次搬移留下了这个文件夹。确认项目都在以后，可以自行删除它：' : 'An earlier move left this folder behind. Check that all your projects are here; then you can delete it yourself: '}{place.left}</p>
         )}
         {place.fixed ? (
           <p className="text-muted-foreground">{zh ? '由启动参数或环境变量指定' : 'Set by a start option or environment variable'}</p>
@@ -153,8 +153,8 @@ function DataFolder({ zh, lang, busy, onChanged }: { zh: boolean; lang: Lang; bu
             </p>
             <p className="text-muted-foreground">
               {zh
-                ? '全部项目会复制过去，核对后再删除原处的。该文件夹里已有本软件的项目时，直接使用它们，原处的不动。'
-                : 'All projects are copied and checked before the old ones are deleted. If the folder already holds projects of this app, those are used and the old ones stay.'}
+                ? '全部项目和软件自带 ComfyUI 里保存的内容会复制过去，核对后再删除原处的。该文件夹里已有本软件的项目时，直接使用它们，原处的不动。'
+                : 'All projects, and what you saved in the app’s ComfyUI, are copied and checked before the old ones are deleted. If the folder already holds projects of this app, those are used and the old ones stay.'}
             </p>
             <div className="flex gap-2">
               <Button size="sm" disabled={busy || moving} onClick={() => void move()} data-testid="data-folder-apply">

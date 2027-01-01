@@ -360,6 +360,9 @@ const STRINGS: Record<string, Text> = {
   'failed.noLock': { 'zh-CN': '无法使用锁文件，不能安全搬移项目。请检查数据文件夹的写入权限。', en: 'The projects cannot be moved safely, because no lock file can be used. Check that you may write in the data folder.' },
   'failed.cutOff': { 'zh-CN': '上次搬移项目中断，现在无法收尾。请检查磁盘后重新打开本软件。（{detail}）', en: 'A move of the projects was cut off and cannot be ended now. Check the disk and start The Silent Cartographer again. ({detail})' },
   'failed.notEnded': { 'zh-CN': '这个文件夹里的项目上次没有搬完。请先不指定数据文件夹打开一次本软件，让它把项目放回去。', en: 'A move of the projects in this folder was cut off. Start The Silent Cartographer once without naming a data folder, so that it can put them back.' },
+  'failed.inProgram': { 'zh-CN': '请选择程序文件夹以外的位置，那里只放程序自己的文件。', en: 'Choose a folder outside the one of the program, which is only for its own files.' },
+  'failed.changed': { 'zh-CN': '有其他程序一直在改动项目里的文件，没有搬移。请关闭它后再试。', en: 'Another program keeps changing files of the projects, so nothing was moved. Close it and try again.' },
+  'failed.link': { 'zh-CN': '无法在新文件夹里建立链接“{path}”，没有搬移。请移除它，或在 Windows 里打开开发者模式。', en: 'The link “{path}” cannot be made in the new folder, so nothing was moved. Remove it, or turn on Developer Mode in Windows.' },
   'failed.inTheWay': { 'zh-CN': '这个文件夹不是空的：{path}。“{aside}”里的项目要放回这里，请先把它移开', en: 'The folder is not empty: {path}. Move it away, because the projects in {aside} belong there' },
   'failed.leftBehind': { 'zh-CN': '上次搬移在“{path}”里留下了项目。请选择另一个文件夹；如果本软件里的项目是完整的，也可以删除它。', en: 'An earlier move left projects in “{path}”. Choose another folder, or delete that one if your projects are complete in The Silent Cartographer.' },
   'failed.modelsOffline': { 'zh-CN': '模型所在的磁盘没有连接，请接上后再试。', en: 'The disk with the models is not connected. Connect it and try again.' },
@@ -382,6 +385,10 @@ export function reasonOf(error: unknown, lang: Lang): string {
   if (text.startsWith('The projects cannot be moved safely')) return t('failed.noLock', lang);
   if (text.startsWith('Another window or command')) return t('failed.inUse', lang);
   if (text.startsWith('A move of the projects in this folder was cut off')) return t('failed.notEnded', lang);
+  if (text.startsWith('Choose a folder outside the one of the program')) return t('failed.inProgram', lang);
+  if (text.startsWith('Another program keeps changing files')) return t('failed.changed', lang);
+  const link = /^The link (.*) cannot be made in the new folder/s.exec(text);
+  if (link) return t('failed.link', lang, { path: link[1] });
   const cutOff = /^A move of the projects was cut off[^(]*\((.*)\)$/s.exec(text);
   if (cutOff) return t('failed.cutOff', lang, { detail: reasonOf(cutOff[1], lang) });
   const inTheWay = /^The folder is not empty: (.*)\. Move it away, because the projects in (.*) belong there/s.exec(text);

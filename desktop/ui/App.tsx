@@ -318,7 +318,7 @@ export const App: React.FC = () => {
       const failed: string[] = [];
       for (const path of paths) {
         try {
-          await window.studio.call('loras.import', { path, category: 'style' });
+          await window.studio.call('loras.import', { path });
           added.push(fileName(path));
         } catch (error) {
           failed.push(`${fileName(path)} (${reasonOf(error, lang)})`);

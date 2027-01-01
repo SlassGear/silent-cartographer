@@ -65,7 +65,7 @@ jobs:
           - runner: windows-2025
             os: windows
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -113,6 +113,15 @@ jobs:
           "$CLI" --backend fixture --data-dir "$RUNNER_TEMP/cli-data" doctor --json
           "$CLI" kakunouko status runtime
           npm --prefix desktop test
+      - name: The user's files in the program folder survive an update from published versions and uninstalling
+        if: matrix.os == 'windows'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for tag in v0.3.0 v0.3.1; do gh release download "$tag" -p 'Silent-Cartographer-*-win-x64.exe' -D "$RUNNER_TEMP/older"; done
+          node desktop/node_modules/@slassgear/libkakunouko-electron/nsis/check-installer.mjs desktop/release/Silent-Cartographer-*-win-x64.exe "$RUNNER_TEMP"/older/*.exe
       - name: Install and launch the Windows installer
         if: matrix.os == 'windows'
         shell: pwsh

@@ -247,7 +247,14 @@ class UiRunTest(IsolatedCase):
         out = self.dir / "game"
         exported = self.service.export_folder(kit["id"], out)
         self.assertIn(ui_kit.MANIFEST, exported["files"])
-        self.service.export_folder(kit["id"], out)
+        self.assertEqual(self.service.export_folder(kit["id"], out)["exported_to"], str(out.resolve()))
+        # What the user painted over since then stays, here and in the folder that the app makes.
+        for subfolder in (False, True):
+            first = Path(self.service.export_folder(kit["id"], out, subfolder=subfolder)["exported_to"])
+            (first / "slot.png").write_bytes(b"painted")
+            again = Path(self.service.export_folder(kit["id"], out, subfolder=subfolder)["exported_to"])
+            self.assertEqual((again, (first / "slot.png").read_bytes()), (first.with_name(f"{first.name}-2"), b"painted"))
+            self.assertTrue((again / ui_kit.MANIFEST).is_file())
         other = self.dir / "other"
         other.mkdir()
         (other / "slot.png").write_text("mine")
