@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FolderPlus, Languages, Layers, Moon, Mountain, Sun } from 'lucide-react';
+import { FolderPlus, Languages, Layers, Moon, Mountain, ScanEye, SlidersHorizontal, Sun } from 'lucide-react';
 import { SettingsFinder, controlId, revealSetting, useFinderShortcut, useStoredFlag, type FinderEntry, type SettingSpec, type Translate } from '@/components/advanced-settings';
 import { DropZone, useFileDrag } from '@/components/drop-zone';
+import { StatusBar } from '@/components/StatusBar';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -15,14 +16,18 @@ import {
   allSettings,
   batchLines,
   buildRecipe,
+  familyOf,
   formFromRecipe,
   iconLines,
   isMode,
   loraEntry,
   loraFamilies,
   pipelineIn,
+  promptKey,
+  settingsFor,
   sourceUse,
   usesSecondSource,
+  valueOf,
   type Form,
   type Mode,
 } from './catalog';
@@ -30,15 +35,31 @@ import { environmentOf } from './environment';
 import { ARTIFACT_DRAG, History } from './history';
 import { PIPELINES, detectSystemLang, reasonOf, t as translate, type Lang } from './i18n';
 import { LoraHub } from './LoraHub';
-import { MAX_LORAS } from './lora-stack';
+import { MAX_LORAS } from './LoraPedalboard';
 import { MaskCanvas } from './MaskCanvas';
 import { MODE_ICONS } from './mode-icons';
 import { PROMPT_ID, RecipePanel, followsPicture } from './recipe-panel';
 import { RunBar } from './run-bar';
 import { Stage, type View } from './stage';
 import { StartScreen } from './start-screen';
+import { StrengthStripView } from './StrengthStripView';
 import { StyleBrowserModal } from './StyleBrowserModal';
-import type { ArtifactRecord, LoraHubSubtab, LoraRecord, SelectedLoraEntry, StudioState, StudioTab, StyleItem } from './types';
+import { StyleReverseView } from './StyleReverseView';
+import type {
+  ArtifactRecord,
+  CuratedPreset,
+  CustomPresetRecord,
+  LoraHubSubtab,
+  LoraRecord,
+  QaFixAction,
+  SelectedLoraEntry,
+  StreamProgress,
+  StrengthSweepResult,
+  StudioState,
+  StudioTab,
+  StyleItem,
+  StyleReverseAnalysis,
+} from './types';
 
 type Theme = 'light' | 'dark' | 'slassgear';
 type Role = 'source' | 'source_b';
@@ -86,6 +107,17 @@ export const App: React.FC = () => {
   const [revealId, setRevealId] = useState<string | null>(null);
   const [artifactDragging, setArtifactDragging] = useState(false);
   const [maskEpoch, setMaskEpoch] = useState(0);
+  const [focusMode, setFocusMode] = useState<'concise' | 'pro'>('concise');
+  const [takeCount, setTakeCount] = useState<1 | 2 | 4>(1);
+  const [runProgress, setRunProgress] = useState<StreamProgress | null>(null);
+  const streamSeq = useRef(0);
+  const activeStreamCall = useRef<number | null>(null);
+  const [compareId, setCompareId] = useState<string | null>(null);
+  const [sweepResult, setSweepResult] = useState<StrengthSweepResult | null>(null);
+  const [sweeping, setSweeping] = useState(false);
+  const [reverseAnalysis, setReverseAnalysis] = useState<StyleReverseAnalysis | null>(null);
+  const [reverseAnalyzing, setReverseAnalyzing] = useState(false);
+  const [vlmProfile, setVlmProfile] = useState('qwen3_vl_4b');
 
   const t = useCallback<Translate>((key, values) => translate(key, lang, values), [lang]);
   const say = (text: string) => setNotice({ text });
@@ -111,7 +143,7 @@ export const App: React.FC = () => {
   }, [theme]);
   useEffect(() => {
     currentTab.current = tab;
-    if (tab !== 'loras') lastMode.current = tab;
+    if (tab !== 'loras' && tab !== 'reverse') lastMode.current = tab;
   }, [tab]);
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -136,6 +168,24 @@ export const App: React.FC = () => {
     if ((next.active_project?.id ?? '') === projectId.current) setState(next);
   };
 
+  /** Hydrates `form.style` via styles.search when `formFromRecipe()` could not find `recipe.style_id` locally. */
+  const hydrateFormStyle = async (
+    recipe: Record<string, any> | null | undefined,
+    formSnapshot: Form,
+    targetProject = projectId.current,
+  ) => {
+    const sid = recipe?.style_id ? String(recipe.style_id) : '';
+    if (!sid || formSnapshot.style?.id === sid) return;
+    try {
+      const sr = await window.studio.call<{ styles: StyleItem[] }>('styles.search', { query: sid, limit: 10 });
+      const matched = sr.styles.find(s => s.id === sid) ?? null;
+      if (!matched) return;
+      edit(f => (f.style ? f : { ...f, style: matched }), targetProject);
+    } catch {
+      // Non-fatal: keep recipe usable even if lookup fails.
+    }
+  };
+
   /** Puts a project on screen. `keepForm` carries the choices made before it existed. */
   const enter = (next: StudioState, keepForm = false) => {
     const id = next.active_project?.id ?? '';
@@ -147,6 +197,7 @@ export const App: React.FC = () => {
       forms.current[id] = formFromRecipe(recipe, next.pipelines, next.artifacts);
       const painted = recipe.mask_image && next.artifacts.find(a => a.image_path === recipe.source_image);
       if (painted) restoreMask(id, painted.id, String(recipe.mask_image));
+      void hydrateFormStyle(recipe, forms.current[id], id);
     }
     projectId.current = id;
     setForm(forms.current[id]);
@@ -195,7 +246,7 @@ export const App: React.FC = () => {
     });
   }, [environment]);
 
-  const mode: Mode = tab === 'loras' ? lastMode.current : tab;
+  const mode: Mode = tab === 'loras' || tab === 'reverse' ? lastMode.current : tab;
   const createProject = async (name: string, forMode: Mode, keepForm: boolean) => {
     const res = await window.studio.call<{ state: StudioState }>('project.new', { name, mode: forMode });
     enter(res.state, keepForm);
@@ -233,7 +284,7 @@ export const App: React.FC = () => {
     setTab(next);
     setWantedView(view);
     if (artifacts.length === 0) setGraph(null);
-    if (next === 'loras' || next === tab || !projectId.current) return;
+    if (next === 'loras' || next === 'reverse' || next === tab || !projectId.current) return;
     window.studio
       .call<StudioState>('project.setMode', { project_id: projectId.current, mode: next })
       .then(show)
@@ -417,36 +468,65 @@ export const App: React.FC = () => {
 
   // --- Runs ---
 
-  const run = async (vary = false) => {
+  const cancelActiveRun = () => {
+    if (activeStreamCall.current !== null && window.studio.streamCancel) {
+      window.studio.streamCancel(activeStreamCall.current);
+    } else {
+      void window.studio.call('job.cancel', {});
+    }
+  };
+
+  const run = async (vary = false, takesOverride?: 1 | 2 | 4, modeOverride?: Mode) => {
     if (busy) return;
     if (vary) edit(f => ({ ...f, values: { ...f.values, 'shared.seed': Math.floor(Math.random() * 2 ** 31) } }));
     setRunningSince(Date.now());
+    setRunProgress(null);
     setNotice(null);
     try {
       if (!(await maskReady())) return;
       const turn = maskTurn.current;
-      const pipeline = pipelineIn(currentForm(), mode, pipelines);
-      const words = (pipeline === 'ui_icons' ? iconLines(currentForm())[0] : currentForm().prompts[mode]) ?? '';
-      const project = await ensureProject(words || batchLines(currentForm())[0] || t(`mode.${mode}`), mode);
+      const activeMode = modeOverride ?? mode;
+      const effectiveTakes = takesOverride ?? takeCount;
+      const pipeline = pipelineIn(currentForm(), activeMode, pipelines);
+      const words = (pipeline === 'ui_icons' ? iconLines(currentForm())[0] : currentForm().prompts[activeMode]) ?? '';
+      const project = await ensureProject(words || batchLines(currentForm())[0] || t(`mode.${activeMode}`), activeMode);
       const chosen = currentForm();
-      const recipe = buildRecipe(chosen, mode, pipelines, source);
-      const batch = mode === 'concept' && chosen.batch;
-      const res = await window.studio.call<{ artifact?: ArtifactRecord; artifacts?: ArtifactRecord[]; state: StudioState }>(
-        batch ? 'job.runBatch' : 'job.run',
-        batch
-          ? { project_id: project, recipe, prompts: batchLines(chosen) }
-          : { project_id: project, recipe, parent_artifact_id: recipe.source_image ? source?.id : null }
-      );
+      const recipe = buildRecipe(chosen, activeMode, pipelines, source);
+      const batch = activeMode === 'concept' && chosen.batch;
+      const multiTake = !batch && activeMode === 'concept' && effectiveTakes > 1;
+      const rpcMethod = batch ? 'job.runBatch' : multiTake ? 'job.vary' : 'job.run';
+      const rpcParams = batch
+        ? { project_id: project, recipe, prompts: batchLines(chosen) }
+        : multiTake
+          ? { project_id: project, recipe, count: effectiveTakes, strategy: 'safe_creative' }
+          : { project_id: project, recipe, parent_artifact_id: recipe.source_image ? source?.id : null };
+      let res: { artifact?: ArtifactRecord; artifacts?: ArtifactRecord[]; state: StudioState };
+      if (!batch && window.studio.stream) {
+        const callId = ++streamSeq.current;
+        activeStreamCall.current = callId;
+        try {
+          res = await window.studio.stream(callId, rpcMethod, rpcParams, p => setRunProgress(p));
+        } finally {
+          if (activeStreamCall.current === callId) activeStreamCall.current = null;
+        }
+      } else {
+        res = await window.studio.call(rpcMethod, rpcParams);
+      }
       if (project !== projectId.current) return;
       show(res.state);
       // Someone who went on to other work, or is brushing, is told instead of being moved.
-      if (currentTab.current !== mode || drawing.current || turn !== maskTurn.current) return say(t('done.run'));
+      if (currentTab.current !== activeMode || drawing.current || turn !== maskTurn.current) return say(t('done.run'));
       setSelectedId((res.artifact ?? res.artifacts?.at(-1))?.id ?? null);
       setWantedView('preview');
     } catch (error) {
-      complain('failed.run', error);
+      if (String((error as Error)?.message ?? '').toLowerCase().includes('cancel')) {
+        say(t('done.cancelled'));
+      } else {
+        complain('failed.run', error);
+      }
     } finally {
       setRunningSince(null);
+      setRunProgress(null);
     }
   };
 
@@ -502,6 +582,295 @@ export const App: React.FC = () => {
     }
   };
 
+  // --- V2.1 Presets, Style Reverse, QA Auto-Fix, Strength Sweep & History Actions ---
+
+  const applyCuratedPreset = async (preset: CuratedPreset, variantId: string, mixOnly = false) => {
+    try {
+      const ref = variantId && variantId !== 'default' ? `${preset.id}@${variantId}` : preset.id;
+      const resolved = await window.studio.call<Record<string, any>>('presets.resolve', { preset_ref: ref });
+      const targetMode: Mode = isMode(String(resolved.mode ?? preset.mode)) ? (String(resolved.mode ?? preset.mode) as Mode) : 'concept';
+      const targetPipe = String(resolved.pipeline ?? preset.pipeline ?? '');
+      let matchedStyle: StyleItem | null = null;
+      if (resolved.style_id) {
+        const sr = await window.studio.call<{ styles: StyleItem[] }>('styles.search', { query: String(resolved.style_id), limit: 10 });
+        matchedStyle = sr.styles.find(s => s.id === resolved.style_id) ?? null;
+      }
+      const installedLoras = state?.loras ?? [];
+      const mappedLoras: SelectedLoraEntry[] =
+        Array.isArray(resolved.loras) && resolved.loras.length > 0
+          ? resolved.loras
+              .map((item: any) => {
+                const matched = installedLoras.find(
+                  inst =>
+                    (item.filename && inst.filename === item.filename) ||
+                    (item.id && inst.id === item.id) ||
+                    (item.registry_id && inst.id === item.registry_id),
+                );
+                const filename = String(item.filename || matched?.filename || item.id || item.registry_id || '');
+                if (!filename) return null;
+                return {
+                  filename,
+                  display_name: matched?.display_name || item.display_name || item.name || filename,
+                  strength: typeof item.strength === 'number' ? item.strength : (matched?.recommended_strength ?? 0.85),
+                  trigger_word: item.trigger_word || matched?.trigger_word || '',
+                  family: familyOf({ family: item.family || matched?.family || targetPipe }),
+                  base_variant: item.base_variant || matched?.base_variant || 'default',
+                } as SelectedLoraEntry;
+              })
+              .filter((x: SelectedLoraEntry | null): x is SelectedLoraEntry => x !== null)
+          : [];
+      edit(f => {
+        const nextValues = { ...f.values };
+        const availablePipes = pipelines[targetMode] ?? [];
+        const effectivePipe =
+          targetPipe && availablePipes.includes(targetPipe) ? targetPipe : pipelineIn(f, targetMode, pipelines);
+        if (targetPipe && availablePipes.includes(targetPipe)) nextValues[`${targetMode}.pipeline`] = targetPipe;
+        const modeSettings = settingsFor(targetMode, effectivePipe, availablePipes);
+        const setParam = (param: string, val: unknown) => {
+          if (val === undefined || val === null) return;
+          const spec = modeSettings.find(s => s.param === param);
+          if (spec) nextValues[spec.key] = val;
+          else nextValues[`${targetMode}.${param}`] = val;
+        };
+        if (!mixOnly && resolved.aspect !== undefined) setParam('aspect', resolved.aspect);
+        for (const param of [
+          'fast_8step',
+          'pixel_grid',
+          'max_colors',
+          'steps',
+          'cfg',
+          'ui_look',
+          'full_image_polish',
+          'remove_bg',
+        ] as const) {
+          if (resolved[param] !== undefined) setParam(param, resolved[param]);
+        }
+        if (mappedLoras.length > 0) nextValues['shared.loras'] = mappedLoras;
+        const nextPrompts = { ...f.prompts };
+        if (!mixOnly) {
+          const skel = lang === 'zh-CN' ? resolved.prompt_skeleton?.['zh-CN'] || resolved.prompt_skeleton?.en : resolved.prompt_skeleton?.en;
+          const subj = lang === 'zh-CN' ? resolved.example_subject?.['zh-CN'] || resolved.example_subject?.en : resolved.example_subject?.en;
+          const pk = promptKey(targetMode, effectivePipe);
+          if (!nextPrompts[pk]?.trim() && (subj || skel)) nextPrompts[pk] = subj || skel;
+        }
+        return {
+          ...f,
+          values: nextValues,
+          prompts: nextPrompts,
+          style: matchedStyle ?? f.style,
+          presetId: ref,
+          visualBlocks: Array.isArray(resolved.default_blocks) ? resolved.default_blocks.map(String) : f.visualBlocks,
+        };
+      });
+      if (!mixOnly && targetMode !== mode) goTo(targetMode);
+      say(`${lang === 'zh-CN' ? '已套用配方' : 'Applied preset'}: ${preset.name[lang]}`);
+    } catch (error) {
+      complain('failed.other', error);
+    }
+  };
+
+  const applyCustomPreset = (preset: CustomPresetRecord) => {
+    const next = formFromRecipe(preset.recipe, pipelines, artifacts);
+    edit(() => next);
+    void hydrateFormStyle(preset.recipe, next);
+    const targetMode = String(preset.recipe?.mode ?? mode);
+    if (isMode(targetMode) && targetMode !== mode) goTo(targetMode);
+    say(`${lang === 'zh-CN' ? '已加载我的预设' : 'Loaded preset'}: ${preset.name}`);
+  };
+
+  const saveCurrentAsCustomPreset = () =>
+    attempt('failed.other', async () => {
+      const recipe = buildRecipe(currentForm(), mode, pipelines, source);
+      const label =
+        (form.style ? (lang === 'zh-CN' ? form.style.label_zh : form.style.label_en) : '') ||
+        String(recipe.prompt ?? '').trim().slice(0, 24) ||
+        `${t(`mode.${mode}`)} ${(state?.my_presets?.length ?? 0) + 1}`;
+      await window.studio.call('presets.saveCustom', { name: label, category: mode, recipe });
+      await refresh();
+      say(t('done.presetSaved', { name: label }));
+    });
+
+  const deleteCustomPreset = (presetId: string) =>
+    attempt('failed.other', async () => {
+      await window.studio.call('presets.deleteCustom', { preset_id: presetId });
+      await refresh();
+    });
+
+  const runStrengthSweepFromPedal = async (loraId: string) => {
+    if (sweeping || busy) return;
+    setSweeping(true);
+    setRunningSince(Date.now());
+    setRunProgress(null);
+    setNotice(null);
+    try {
+      let res: StrengthSweepResult;
+      if (window.studio.stream) {
+        const callId = ++streamSeq.current;
+        activeStreamCall.current = callId;
+        try {
+          res = await window.studio.stream<StrengthSweepResult>(
+            callId,
+            'loras.strengthSweep',
+            { lora_id: loraId },
+            p => setRunProgress(p),
+          );
+        } finally {
+          if (activeStreamCall.current === callId) activeStreamCall.current = null;
+        }
+      } else {
+        res = await window.studio.call<StrengthSweepResult>('loras.strengthSweep', { lora_id: loraId });
+      }
+      setSweepResult(res);
+    } catch (error) {
+      if (String((error as Error)?.message ?? '').toLowerCase().includes('cancel')) {
+        say(t('done.cancelled'));
+      } else {
+        complain('failed.run', error);
+      }
+    } finally {
+      setSweeping(false);
+      setRunningSince(null);
+      setRunProgress(null);
+    }
+  };
+
+  const applyQaFixAction = (fix: QaFixAction) =>
+    attempt('failed.other', async () => {
+      const recipe = buildRecipe(currentForm(), mode, pipelines, source);
+      const res = await window.studio.call<{ recipe: Record<string, any> }>('qa.applyFix', { recipe, fix_action: fix });
+      const next = formFromRecipe(res.recipe, pipelines, artifacts);
+      edit(() => next);
+      await hydrateFormStyle(res.recipe, next);
+      say(t('done.qaFixed'));
+    });
+
+  const analyzeReverseImage = async (imagePath: string) => {
+    setReverseAnalyzing(true);
+    setNotice(null);
+    try {
+      const res = await window.studio.call<StyleReverseAnalysis>('reverse.analyze', { image_path: imagePath, vlm_profile: vlmProfile });
+      setReverseAnalysis(res);
+    } catch (error) {
+      complain('failed.image', error);
+    } finally {
+      setReverseAnalyzing(false);
+    }
+  };
+
+  const applyReverseRecipe = async (compiledRecipe: Record<string, any>, runNow: boolean, takes?: 1 | 2 | 4) => {
+    const targetMode: Mode = isMode(String(compiledRecipe.mode ?? 'concept')) ? (String(compiledRecipe.mode) as Mode) : 'concept';
+    let nextForm = formFromRecipe(compiledRecipe, pipelines, artifacts);
+    if (compiledRecipe.style_id && !nextForm.style) {
+      try {
+        const sr = await window.studio.call<{ styles: StyleItem[] }>('styles.search', { query: String(compiledRecipe.style_id), limit: 10 });
+        const matched = sr.styles.find(s => s.id === compiledRecipe.style_id) ?? null;
+        if (matched) nextForm = { ...nextForm, style: matched };
+      } catch {
+        // Non-fatal
+      }
+    }
+    edit(() => nextForm);
+    if (takes) setTakeCount(takes);
+    const srcPath = typeof compiledRecipe.source_image === 'string' ? compiledRecipe.source_image.trim() : '';
+    if (srcPath && source?.image_path !== srcPath) {
+      const existing = artifacts.find(a => a.image_path === srcPath);
+      try {
+        if (existing && projectId.current) {
+          show(await window.studio.call<StudioState>('pipeline.chain', { project_id: projectId.current, artifact_id: existing.id, target_mode: targetMode }));
+        } else {
+          const known = projectId.current;
+          const res = await window.studio.call<{ artifact: ArtifactRecord; state: StudioState }>('project.importImage', {
+            ...(known ? { project_id: known } : { name: fileName(srcPath).replace(/\.[^.]+$/, '').slice(0, 32), mode: targetMode }),
+            path: srcPath,
+            role: 'source',
+            make_active: true,
+          });
+          if (!known) enter(res.state, true);
+          show(res.state);
+        }
+      } catch {
+        // Non-fatal: still switch to targetMode with compiled form
+      }
+    }
+    goTo(targetMode);
+    if (runNow) {
+      requestAnimationFrame(() => void run(false, takes, targetMode));
+    }
+  };
+
+  const loadRecipeFromArtifact = (art: ArtifactRecord) => {
+    const next = formFromRecipe(art.recipe, pipelines, artifacts);
+    edit(() => next);
+    void hydrateFormStyle(art.recipe, next);
+    if (isMode(art.mode) && art.mode !== mode) goTo(art.mode);
+    say(t('done.recipeLoaded'));
+  };
+
+  const toggleStarArtifact = (id: string, starred: boolean) =>
+    attempt('failed.other', async () => {
+      const res = await window.studio.call<{ state: StudioState }>('artifact.star', { artifact_id: id, starred });
+      show(res.state);
+    });
+
+  const deleteArtifact = (id: string) =>
+    attempt('failed.other', async () => {
+      const res = await window.studio.call<{ state: StudioState }>('artifact.delete', { artifact_id: id });
+      if (compareId === id) setCompareId(null);
+      if (selectedId === id) setSelectedId(res.state.artifacts[0]?.id ?? null);
+      show(res.state);
+    });
+
+  const pinProjectStyleLock = (art: ArtifactRecord) =>
+    attempt('failed.other', async () => {
+      if (!projectId.current) return;
+      const curLock = state?.active_project?.config?.style_lock;
+      const nextLock = curLock?.artifact_id === art.id ? null : { artifact_id: art.id, image_path: art.image_path, style_id: art.recipe?.style_id ?? null, pipeline: art.pipeline };
+      const res = await window.studio.call<{ state: StudioState }>('project.setStyleLock', { project_id: projectId.current, style_lock: nextLock });
+      show(res.state);
+      if (nextLock) say(t('done.styleLocked'));
+    });
+
+  const setRemoteEndpoint = async (url: string) => {
+    await window.studio.call('runtime.setEndpoint', { remote_url: url });
+    await refresh();
+  };
+
+  const modifiedCount = useMemo(() => {
+    const pipe = pipelineIn(form, mode, pipelines);
+    const specs = settingsFor(mode, pipe, pipelines[mode] ?? []);
+    let n = 0;
+    for (const s of specs) {
+      if (s.param === 'compile') continue;
+      if (JSON.stringify(valueOf(form, s)) !== JSON.stringify(s.defaultValue)) n++;
+    }
+    return n;
+  }, [form, mode, pipelines]);
+
+  const routingNote = useMemo(() => {
+    const currentPipe = pipelineIn(form, mode, pipelines);
+    const families = loraFamilies(mode, currentPipe);
+    const stack = (form.values['shared.loras'] as SelectedLoraEntry[] | undefined) ?? [];
+    if (form.autoRoute && stack.length > 0) {
+      const foreign = stack.find(l => !families.includes(l.family));
+      if (foreign) {
+        const targetLabel =
+          foreign.family === 'anima'
+            ? 'Anima'
+            : foreign.family === 'moss'
+              ? 'MOSS-Image'
+              : foreign.family === 'zimage'
+                ? 'Z-Image'
+                : 'Krea 2';
+        return lang === 'zh-CN'
+          ? `自动匹配引擎：将切换至 ${targetLabel} 加载已选 LoRA`
+          : `Auto-route active: switching to ${targetLabel} for stacked LoRA`;
+      }
+    }
+    const extraNote = artifact?.extras?.routing_note;
+    if (typeof extraNote === 'string' && extraNote.trim()) return extraNote.trim();
+    return null;
+  }, [form, mode, pipelines, artifact, lang]);
+
   // --- LoRA library ---
 
   const useLora = (lora: LoraRecord) => {
@@ -522,7 +891,6 @@ export const App: React.FC = () => {
       },
     }));
     goTo(fits ? back : 'concept');
-    setAdvancedOpen(true);
     setRevealId('shared.loras');
     say(t('done.loraUsed', { name: entry.display_name ?? entry.filename }));
   };
@@ -559,7 +927,7 @@ export const App: React.FC = () => {
 
   const goToSetting = (id: string, scope: string) => {
     if (scope !== 'shared' && scope !== tab) goTo(scope as Mode);
-    else if (tab === 'loras') goTo(mode);
+    else if (tab === 'loras' || tab === 'reverse') goTo(mode);
     if (finderEntries.find(e => e.spec.id === id)?.spec.group) setAdvancedOpen(true);
     setRevealId(id);
   };
@@ -592,13 +960,14 @@ export const App: React.FC = () => {
     );
   }
 
+  const compareOther = compareId && compareId !== artifact?.id ? artifacts.find(a => a.id === compareId) ?? null : null;
   const parent = artifact?.parent_artifact_id ? artifacts.find(a => a.id === artifact.parent_artifact_id) ?? null : null;
-  // Only a picture that was really drawn from another one can be compared with it.
+  // Only a picture that was really drawn from another one can be compared with it (unless user pinned an arbitrary A/B).
   const before = artifact && isMode(artifact.mode) && artifact.mode !== 'ui' && sourceUse(artifact.mode, artifact.pipeline) !== 'none' ? parent : null;
   const views: View[] = [];
   if (artifact) views.push('preview');
   if (artifact?.extras?.ui?.manifest?.parts) views.push('kit');
-  if (before) views.push('compare');
+  if (before || compareOther) views.push('compare');
   if (artifact?.extras?.sheet?.panels) views.push('panels');
   if (tab === 'edit' && source) views.push('mask');
   if (graph) views.push('graph');
@@ -656,6 +1025,16 @@ export const App: React.FC = () => {
           </Button>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
+          <Button
+            size="xs"
+            variant={focusMode === 'pro' ? 'secondary' : 'ghost'}
+            onClick={() => setFocusMode(m => (m === 'concise' ? 'pro' : 'concise'))}
+            title={t('focus.hint')}
+            data-testid="focus-view-toggle"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            {t(`focus.${focusMode}`)}
+          </Button>
           <span className="backend-status" data-backend={backend} title={t(`backend.${backend}.hint`)} data-testid="backend-badge">
             <i />
             {t(`backend.${backend}`)}
@@ -696,7 +1075,39 @@ export const App: React.FC = () => {
             ))}
           </div>
         ))}
-        <div className="ml-auto">{tabButton('loras', t('nav.library'), Layers)}</div>
+        <div className="ml-auto flex items-center gap-1 shrink-0">
+          <DropZone
+            armed={artifactDragging || fileDragging}
+            hint={t('drop.tab')}
+            itemType={ARTIFACT_DRAG}
+            onItem={artId => {
+              setArtifactDragging(false);
+              const pic = artifacts.find(a => a.id === artId);
+              if (pic?.image_path) {
+                setTab('reverse');
+                void analyzeReverseImage(pic.image_path);
+              }
+            }}
+            onFiles={files => {
+              const first = files.find(f => IMAGE_FILE.test(f.name));
+              if (!first) {
+                const name = files[0]?.name ?? '';
+                setNotice({ text: t(UNSAFE_MODEL.test(name) ? 'drop.unsafe' : 'drop.unsupported', { name }), error: true });
+                return;
+              }
+              const path = window.studio.getDroppedFilePath(first);
+              if (!path) {
+                setNotice({ text: t('drop.noPath', { name: first.name }), error: true });
+                return;
+              }
+              setTab('reverse');
+              void analyzeReverseImage(path);
+            }}
+          >
+            {tabButton('reverse', t('nav.reverse'), ScanEye)}
+          </DropZone>
+          {tabButton('loras', t('nav.library'), Layers)}
+        </div>
       </nav>
 
       {notice && (
@@ -713,7 +1124,29 @@ export const App: React.FC = () => {
         </Alert>
       )}
 
-      {tab === 'loras' ? (
+      {tab === 'reverse' ? (
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          <StyleReverseView
+            lang={lang}
+            artifacts={artifacts}
+            analysis={reverseAnalysis}
+            analyzing={reverseAnalyzing}
+            vlmProfile={vlmProfile}
+            onVlmProfileChange={setVlmProfile}
+            onAnalyzeImage={analyzeReverseImage}
+            onChooseImage={() => window.studio.choose('image')}
+            onApplyRecipe={(recipe, runNow, takes) => void applyReverseRecipe(recipe, runNow, takes)}
+            onApplyStyleId={async sid => {
+              const sr = await window.studio.call<{ styles: StyleItem[] }>('styles.search', { query: sid, limit: 5 });
+              const st = sr.styles.find(x => x.id === sid);
+              if (st) {
+                edit(f => ({ ...f, style: st }));
+                goTo('concept');
+              }
+            }}
+          />
+        </div>
+      ) : tab === 'loras' ? (
         <DropZone armed={fileDragging} hint={t('drop.lora')} onFiles={files => void dropFiles(files, 'source', null)} className="flex-1 min-h-0 flex" data-testid="library-drop">
           <LoraHub
             state={state}
@@ -754,6 +1187,10 @@ export const App: React.FC = () => {
               onOpenLibrary={() => openLibrary(state.loras.length > 0 ? 'library' : 'store')}
               onCompile={() => void compile()}
               onOpenComfy={() => void window.studio.openExternal(state.comfy_url)}
+              focusMode={focusMode}
+              onSaveCustomPreset={() => void saveCurrentAsCustomPreset()}
+              onStrengthSweep={id => void runStrengthSweepFromPedal(id)}
+              sweeping={sweeping}
             />
             <RunBar
               t={t}
@@ -766,6 +1203,11 @@ export const App: React.FC = () => {
               runningSince={runningSince}
               busy={busy}
               canVary={artifacts.some(a => a.mode === mode)}
+              progress={runProgress}
+              takeCount={takeCount}
+              onTakeCountChange={setTakeCount}
+              onCancel={cancelActiveRun}
+              routingNote={routingNote}
               onRun={() => void run()}
               onVary={() => void run(true)}
               onChooseSource={() => void chooseImage('source')}
@@ -774,7 +1216,25 @@ export const App: React.FC = () => {
             />
           </section>
 
-          {artifacts.length === 0 && !graph ? (
+          {sweepResult ? (
+            <div className="stage overflow-y-auto p-3">
+              <StrengthStripView
+                lang={lang}
+                result={sweepResult}
+                onPickStrength={strength => {
+                  edit(f => {
+                    const stack = ((f.values['shared.loras'] as SelectedLoraEntry[] | undefined) ?? []).map(item =>
+                      item.filename === sweepResult.lora.filename ? { ...item, strength } : item
+                    );
+                    return { ...f, values: { ...f.values, 'shared.loras': stack } };
+                  });
+                  setSweepResult(null);
+                  say(`${sweepResult.lora.display_name || sweepResult.lora.filename}: ${strength.toFixed(2)}`);
+                }}
+                onClose={() => setSweepResult(null)}
+              />
+            </div>
+          ) : artifacts.length === 0 && !graph ? (
             <div className="stage overflow-y-auto">
               <StartScreen
                 t={t}
@@ -806,11 +1266,13 @@ export const App: React.FC = () => {
                 onViewChange={setWantedView}
                 artifact={artifact}
                 before={before}
+                compareOther={compareOther}
                 graph={graph}
                 busy={busy}
                 onExport={() => void exportWork()}
                 onRedoPart={id => void redoPart(id)}
                 onContinue={target => artifact && useArtifact(artifact.id, 'source', target)}
+                onApplyQaFix={fix => void applyQaFixAction(fix)}
                 maskEditor={
                   source && (
                     <MaskCanvas
@@ -829,16 +1291,44 @@ export const App: React.FC = () => {
 
           <History
             t={t}
+            lang={lang}
             artifacts={artifacts}
             selectedId={artifact?.id ?? null}
+            compareId={compareId}
+            styleLockArtifactId={state.active_project?.config?.style_lock?.artifact_id ?? null}
             onSelect={id => {
               setSelectedId(id);
               setWantedView('preview');
             }}
+            onToggleStar={(id, starred) => void toggleStarArtifact(id, starred)}
+            onLoadRecipe={loadRecipeFromArtifact}
+            onToggleCompare={id => {
+              setCompareId(prev => (prev === id ? null : id));
+              setWantedView('compare');
+            }}
+            onPinStyleLock={art => void pinProjectStyleLock(art)}
+            onDeleteArtifact={id => void deleteArtifact(id)}
             onDragChange={setArtifactDragging}
           />
         </main>
       )}
+
+      <StatusBar
+        lang={lang}
+        state={state}
+        runningSince={runningSince}
+        progress={runProgress}
+        modifiedCount={modifiedCount}
+        styleLocked={Boolean(state.active_project?.config?.style_lock)}
+        onCancelJob={cancelActiveRun}
+        onOpenFinder={openFinder}
+        onOpenModels={() => openLibrary('models')}
+        onSetRemoteEndpoint={setRemoteEndpoint}
+        onClearStyleLock={() => {
+          if (!projectId.current) return;
+          void window.studio.call<{ state: StudioState }>('project.setStyleLock', { project_id: projectId.current, style_lock: null }).then(r => show(r.state));
+        }}
+      />
 
       <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} lang={lang} />
       <SettingsFinder
@@ -855,8 +1345,18 @@ export const App: React.FC = () => {
         open={stylesOpen}
         lang={lang}
         categories={state.style_categories}
+        currentPipeline={pipelineIn(form, mode, pipelines)}
+        myPresets={state.my_presets ?? []}
         onClose={() => setStylesOpen(false)}
         onSelect={(style: StyleItem) => edit(f => ({ ...f, style }))}
+        onSelectPreset={(preset, variantId, mixOnly) => void applyCuratedPreset(preset, variantId, mixOnly)}
+        onApplyExample={subject => {
+          const pk = promptKey(mode, pipelineIn(form, mode, pipelines));
+          edit(f => ({ ...f, prompts: { ...f.prompts, [pk]: subject } }));
+        }}
+        onSwitchPipeline={pipe => edit(f => ({ ...f, values: { ...f.values, [`${mode}.pipeline`]: pipe } }))}
+        onSelectCustomPreset={applyCustomPreset}
+        onDeleteCustomPreset={id => void deleteCustomPreset(id)}
       />
     </div>
   );

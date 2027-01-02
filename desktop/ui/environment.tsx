@@ -62,9 +62,19 @@ export function ModelsPage({ state, lang, busy, onChanged }: { state: StudioStat
       'silent-cartographer-comfy': { 'zh-CN': 'ComfyUI 与节点', en: 'ComfyUI and nodes' },
     };
     for (const model of state.models.groups.flatMap(g => g.models)) {
+      const zhSuffix = model.commercial_ok
+        ? ''
+        : model.outputs_commercial_ok
+          ? '，生成图可商用·权重非商用'
+          : '，不可商用';
+      const enSuffix = model.commercial_ok
+        ? ''
+        : model.outputs_commercial_ok
+          ? ', commercial outputs OK · NC weights'
+          : ', no commercial use';
       rows[model.id] = {
-        'zh-CN': `${model.filename}（${model.license}${model.commercial_ok ? '' : '，不可商用'}）`,
-        en: `${model.filename} (${model.license}${model.commercial_ok ? '' : ', no commercial use'})`,
+        'zh-CN': `${model.filename}（${model.license}${zhSuffix}）`,
+        en: `${model.filename} (${model.license}${enSuffix})`,
       };
     }
     return rows;

@@ -131,7 +131,7 @@ test('the cartridge loads while the service starts, then the workspace appears',
   test.skip(!!packagedExecutable || process.platform === 'win32', 'needs a shell-script Python wrapper in a checkout');
   const box = sandbox();
   const slow = path.join(box.root, 'slow-python');
-  writeFileSync(slow, '#!/bin/sh\nsleep 3\nexec python3 "$@"\n');
+  writeFileSync(slow, `#!/bin/sh\nsleep 3\nexec "${interpreter}" "$@"\n`);
   chmodSync(slow, 0o755);
   const { app, page } = await launch(box, {
     SILENT_CARTOGRAPHER_DATA_DIR: path.join(box.root, 'data'),

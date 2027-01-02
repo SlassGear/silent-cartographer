@@ -8,8 +8,8 @@
   <h1>SG-05 The Silent Cartographer</h1>
 
   <p>
-    <strong>Local image and style workshop for games and concept art</strong> · Krea 2, MOSS-Image and Z-Image in one desktop app, CLI and agent Skill<br />
-    <sub>SG-05 安静制图机 · Part of <a href="https://slassgear.com">SlassGear</a> · Formerly <em>Krea Image Studio</em></sub>
+    <strong>Local 4-engine image &amp; style workshop for games, anime and concept art</strong> · Krea 2, MOSS-Image, Z-Image &amp; Anima in one Calm-UI desktop app, CLI and Agent Skill<br />
+    <sub>SG-05 安静制图机 V2.1 · Part of <a href="https://slassgear.com">SlassGear</a> · Formerly <em>Krea Image Studio</em></sub>
   </p>
 
   <p>
@@ -30,40 +30,50 @@
   <img src="docs/screenshots/04-cartridge-loading.png" alt="Cartridge loading: insert, power on, survey sweep" width="49%" />
 </p>
 
-**English** — The Silent Cartographer is a desktop app and CLI for making game and concept art with local image models. Write a prompt or bring a reference, then generate concepts, transfer a style, turn a character into a four-view sheet, edit and inpaint, transfer a pose, forge pixel sprites, design game UI, or upscale to 4K/6K, and route any result straight into the next mode. It runs **Krea 2 (Raw/Turbo)**, **MOSS-Image (Base/SFT)** and **Z-Image (Base/Turbo)** through ComfyUI on your own GPU, tuned for 12 GB of VRAM; nothing is uploaded. A zero-GPU fixture backend lets you try every mode before downloading any weights.
+**English** — The Silent Cartographer (V2.1) is a local-first desktop app, CLI, and Agent Skill for making game, anime, and concept art with local open weights. Write a prompt, pick from **48 curated presets (+ 112 `@variant`s)** or **397 upgraded bilingual styles**, reverse-engineer the visual DNA of any reference image, then generate concepts, anime illustrations, style-locked lineups, four-view turnaround sheets, edits and inpaints, pose transfers, pixel sprites, game UI kits, or 4K/6K renders — chaining any result straight into the next mode. Under the hood it orchestrates four local engines through ComfyUI — **Krea 2 (Turbo/Raw)**, **MOSS-Image (SFT)**, **Z-Image (Base/Turbo)**, and **Anima (2D Anime)** (explicitly no FLUX.2) — tuned for **12 GB VRAM** with zero cloud uploads and a zero-GPU fixture backend to explore every workflow before downloading weights.
 
-**简体中文** — The Silent Cartographer（SG-05 安静制图机）是用本地图像模型做游戏美术和概念设计的桌面应用和命令行工具。写提示词或导入参考图后，可以出概念图、迁移风格、把角色做成四视图、编辑和局部重绘、迁移姿势、锻造像素精灵、设计游戏界面，或放大到 4K/6K，并把任何结果一键送进下一个模式。底层通过 ComfyUI 在本机 GPU 上运行 **Krea 2（Raw/Turbo）**、**MOSS-Image（Base/SFT）** 和 **Z-Image（Base/Turbo）**，按 12 GB 显存调优，图片不上传。内置零 GPU 示例后端，下载权重前就能把每个模式走一遍。
+**简体中文** — The Silent Cartographer V2.1（SG-05 安静制图机）是用本地开源图像模型做游戏美术、二次元插画与概念设计的桌面应用、命令行工具和 Agent Skill。输入提示词、挑选 **48 个精选配方（含 112 个 `@variant` 变体）** 或 **397 套升级双语画风**，或直接用 **GPU 画风逆向** 解析参考图视觉基因，即可出概念图、二次元插画、风格一致角色队列、四视图设定稿、编辑与局部重绘、姿势迁移、像素精灵、游戏 UI 套件或 4K/6K 超分大图，任何产出都能一键送入下一个模式。底层通过 ComfyUI 调度四套本地引擎——**Krea 2（Turbo/Raw）**、**MOSS-Image（SFT）**、**Z-Image（Base/Turbo）** 与 **Anima（二次元专用）**（明确不含 FLUX.2），按 **12 GB 显存** 调优，全程零云端上传，内置零 GPU 示例后端便于下载权重前完整体验。
 
-## Finding your way
+## The 4-Engine Local Lineup (No FLUX.2)
 
-The app shows what a job needs first: a picture or a description, then **Generate**. Everything else sits in **Advanced**, closed until you want it.
+| Engine | Role in V2.1 | Key Pipelines | License Note |
+| :--- | :--- | :--- | :--- |
+| **Krea 2 (Turbo / Raw)** | Fast stylization, 2.5D/concept polish, style transfer, pixel sprites, 4K/6K refine | `krea2`, `krea2_style_ref`, `krea2_identity_sheet`, `krea2_edit_v2`, `krea2_inpaint`, `krea2_pixel`, `sr4x_krea2_4k` | Krea 2 Community License (`krea2-identity-edit` is Non-Commercial) |
+| **MOSS-Image (SFT)** | Complex compositions, strict Chinese/English layout & text, commercial editing, Game UI | `moss`, `moss+krea2`, `moss_edit`, `moss_depth`, `ui_screen`, `ui_kit` | **Apache-2.0** (fully commercial-friendly) |
+| **Z-Image (Base / Turbo)** | East-Asian photorealism, natural texture polish (`--full-image-polish`), fast pose control | `zimage`, `zimage+krea2`, `krea2+zimage`, `zimage_pose`, `zimage_pose+krea2` | **Apache-2.0** (fully commercial-friendly) |
+| **Anima (Aesthetic v1.1 + Turbo + LLLite)** | Native 2D anime, cel shading, Danbooru-tag art, pose/lineart/depth/inpaint (`qwen_image_vae` reused) | `anima`, `anima_pose`, `anima_inpaint` | CircleStone NC v1.2 (**generated outputs 100% commercial-OK**; weights non-commercial) |
 
-- **Create** and **Refine** group the eight functions; **LoRA & models** is on the right. Start by writing a sentence, or drop a picture on the function that should use it.
-- **Drag anywhere it lights up**: picture files and pictures from the history go into picture boxes or onto a function, `.safetensors` files go into the LoRA library, and loaded LoRAs can be reordered. Every drag also has a button.
-- **`Ctrl+K`** finds any setting by name, effect or CLI parameter, such as `ref_boost`, and takes you to it. Each setting says what it affects, and can go back to its default.
-- The line above **Generate** says what will run, or what is still missing and where to fix it.
+## Calm-UI V2.1 & Core Highlights
 
-## The nine modes
+- **Calm-UI progressive disclosure** — shows only what the current job needs (prompt, preset/style, reference, **Generate**), keeping low-level sampler dials tucked inside **Advanced** until opened. Press **`Ctrl+K`** to jump to any setting by name, effect, or CLI flag, or drag images and `.safetensors` LoRAs straight onto slots.
+- **48 Curated Presets (+ 112 `@variant`s) & 5-Rail Visual Director** — compose lighting, medium, camera, palette, and finish across **36 visual building blocks** without memorizing prompt incantations.
+- **Preserved Crown Jewels**:
+  - **397 Upgraded Bilingual Styles (`styles`)** — searchable English/Chinese style presets with upgraded prompt metadata.
+  - **Pixel Art Forge (`pixel`)** — `Krea 2 + k2-pixel32/64/128` (MIT) with grid-aligned sampling, automatic border cutout, hard binary alpha, and `<=32`-color quantization ready for `pixel-asset-studio` / SG-01 Rift Frame.
+  - **Game UI Workbench (`ui`)** — painted or pixel-art **whole screens** with readable Chinese/English text, **nine-slice kits** (panel, title, button, tab, slot, close, bar + 4 button states + `ui_kit.json`), and **32/64/128 px icon sets**, with single-part redraw (`--from-kit`).
+- **Painless LoRA Lab (`loras`)** — browse the remote `slassgear.com` registry or install any HuggingFace/ModelScope/Civitai/direct URL with `safetensors` header audit, auto-route dual-pass bridges (`--auto-route`), run same-seed **A/B `quick-test`** or **4-tile `strength-sweep`**, check family stacking `budget`, manage Civitai API tokens (`0600`), and export `ai-toolkit` training kits (`krea2`, `moss`, `zimage`, `anima`).
+- **GPU Style Reverse (`reverse`)** — extract palette, lighting, medium, camera, and Danbooru tags from any reference via local **Qwen3-VL-4B/8B GGUF + WD-EVA02-Large-Tagger-v3 ONNX** (zero `.pth` pickle weights, plus automatic CPU fallback), toggle **Keep** dimensions, and compile into `stay_close`, `fresh_twist`, or `mashup` recipes.
+- **7-Domain Objective QA Gate (`qa` & `qa-gate`)** — 100-point automated scoring across 6 image domains (`concept_style`, `pixel_art`, `character_sheet`, `edit_inpaint`, `ui_kit`, `upscale`) + pre-render recipe linter, Two-Tier Severity, machine-executable `apply-fix`, and full catalog/reverse/preset release checks (`qa-gate report`).
+- **10 SHA-256-Pinned Model Groups & Remote ComfyUI** — managed via [kakunouko](https://github.com/SlassGear/kakunouko) with automatic `~/Models/shared` weight reuse (Anima reuses Krea 2's `qwen_image_vae.safetensors`), offline bundles, and one-command remote ComfyUI switching (`runtime set-remote`).
+
+## Modes at a Glance
 
 Domain boundaries and vocabulary live in [CONTEXT.md](CONTEXT.md).
 
-1. **Concept & T2I (`concept`)** — single-pass (`krea2`, `moss`, `zimage`) and dual-pass (`moss+krea2` composition lock + stylization, `zimage+krea2` East-Asian portrait + 4K texture, `krea2+zimage` strong style + face refinement), **397 curated bilingual style presets**, 5-slot LoRA stacking, and an opt-in NSFW profile.
-2. **Style Transfer (`style`)** — zero-shot `krea2_style_reference.safetensors` or MOSS + Krea 2 LoRA transfer for style-consistent character lineups.
-3. **Character Sheet (`sheet`)** — one reference → `2000×1200` four-view turnaround (`QuadView_krea2_v1` / `Krea2 Identity Edit V2`) sliced into `portrait`, `front`, `side`, `back`, ready for SG-01 Rift Frame.
-4. **Edit & Inpaint (`edit`)** — single- and dual-image instruction editing (`Krea2 Edit V2` non-commercial or Apache-2.0 `MOSS-Image-Edit`), a brush that saves the area as you paint, and mask inpainting.
-5. **Pose Transfer (`pose`)** — reference pose control (`Z-Image-Turbo-Fun-Controlnet-Union-2.1` or MOSS-Image color/depth control) with an optional Krea 2 stylization pass.
-6. **Pixel Art Forge (`pixel`)** — `Krea 2 + k2-pixel32/64/128` from a description, with sampling on the drawn pixel grid (alpha-weighted downsampling when there is none), border cutout, `<=32`-color palette quantization and hard binary alpha.
-7. **Game UI (`ui`)** — from one description, with an optional reference screen: a whole screen at about 4 MP (2 MP when it follows a reference) with readable Chinese text, a **kit** of transparent parts (panel, title plate, button, tab, item slot, close button, bar) with nine-slice margins and four button states, or a set of 32/64/128 px **pixel icons**. Screens and kits come in a painted and a pixel look; kits are plain PNG files plus `ui_kit.json`.
-8. **4K / 6K Super-Resolution (`upscale`)** — `4x SR + Tiled VAE + Krea 2 3-step`, Krea 2 dual-pass `bislerp 1.5x`, and `Ultimate SD Upscale`, with MKL ColorMatch and an A/B split slider.
-9. **LoRA & Model Lab (`loras`)** — 7 model groups pinned by SHA-256, `~/Models/shared` reuse (existing weights are never downloaded again), licenses, offline bundles and an `ai-toolkit` dataset exporter.
+1. **Concept & T2I (`concept`)** — `moss+krea2`, `krea2`, `moss`, `zimage`, `zimage+krea2`, `krea2+zimage` (face-ROI or `--full-image-polish`), and `anima` (Base 32-step or Turbo 10-step).
+2. **Style Transfer (`style`)** — zero-shot `krea2_style_ref` or `moss+krea2` for style-consistent character lineups.
+3. **Character Sheet (`sheet`)** — `2000×1200` four-view turnaround (`krea2_identity_sheet` / `krea2_quadview`) auto-sliced into `portrait`, `front`, `side`, `back`.
+4. **Edit & Inpaint (`edit`)** — commercial Apache-2.0 `moss_edit`, high-likeness single/dual-image `krea2_edit_v2` (non-commercial), `krea2_inpaint`, and `anima_inpaint`.
+5. **Pose Transfer (`pose`)** — `zimage_pose`, `zimage_pose+krea2`, `moss_depth`, and `anima_pose` (LLLite pose/depth/lineart).
+6. **Pixel Art Forge (`pixel`)** — `32/64/128` px crisp game sprites with binary alpha and palette quantization.
+7. **Game UI (`ui`)** — `ui_screen`, `ui_kit` (nine-slice + 4 states), and `ui_icons`.
+8. **4K / 6K Super-Resolution (`upscale`)** — `sr4x_krea2_4k`, `krea2_dual_15x`, and `usdu_4k` with MKL ColorMatch and A/B split view.
+9. **GPU Style Reverse (`reverse`)** — `reverse analyze` & `reverse compile` turning reference art into editable multi-engine recipes.
+10. **LoRA & Model Lab (`loras` / `models`)** — 10 SHA-256 model groups, Painless LoRA install/sweep/budget, offline bundles, and `ai-toolkit` export.
 
 ## Quick start
 
-The installers for Windows x64 and Linux x64 are under review and not offered for download for now; [slassgear.com](https://slassgear.com/en/tools/silent-cartographer/) says when they are back. They bring their own Python and a `silent-cartographer` CLI under `resources/studio/bin`. **LoRA & models → Base Models** installs the drawing engine (ComfyUI with PyTorch, about 4 GB) and the model groups, checks and repairs them, and imports offline bundles. Models, runtime and projects can each go to another disk there. A ComfyUI that already runs at `http://127.0.0.1:8188` is used first, and `SILENT_CARTOGRAPHER_COMFY_URL` names the only one to use; without either and without the engine, the app runs the zero-GPU sample backend.
-
-The engine and the models are kept by [kakunouko](https://github.com/SlassGear/kakunouko) and shared with other SG tools.
-
-From source:
+The installers for Windows x64 and Linux x64 are under review; [slassgear.com](https://slassgear.com/en/tools/silent-cartographer/) announces when downloads reopen. From source:
 
 ```bash
 # Desktop app in zero-GPU fixture mode
@@ -72,46 +82,50 @@ python3 desktop/package.py kit
 npm --prefix desktop run build
 SILENT_CARTOGRAPHER_TEST_BACKEND=fixture npm --prefix desktop start
 
-# CLI: the same projects as the desktop app
+# CLI (shares the same project store as the desktop app; 62 commands with --json)
 python3.12 -m pip install -e .
 silent-cartographer doctor --json
+silent-cartographer presets list --query "anime" --json
+silent-cartographer blocks list --json
+silent-cartographer --backend fixture gen --pipeline anima --fast-8step --prompt "1girl, silver hair, moonlit shrine" -o out/shrine.png --json
 silent-cartographer --backend fixture pixel --prompt "chibi demon queen" --pixel-grid 64 --max-colors 32 -o out/queen64.png --json
-silent-cartographer --backend fixture ui --make kit --look pixel --prompt "aged bronze frame" --export-dir out/kit --json
+silent-cartographer --backend fixture ui --make kit --look pixel --prompt-zh "青铜边框奇幻界面" --export-dir out/kit --json
+silent-cartographer reverse analyze out/shrine.png --vlm-profile cpu_only --json
+silent-cartographer qa out/queen64.png --mode pixel --json
+silent-cartographer qa-gate report --json
 ```
 
-Click **[SG-05]** in the top bar for the unit nameplate. The theme button in the top bar cycles light → dark → **SlassGear Dark**; the default theme is unchanged.
+Click **[SG-05]** in the top bar for the unit nameplate, or toggle themes (light → dark → **SlassGear Dark**). Point CLI or desktop runs at a remote ComfyUI server anytime with `silent-cartographer runtime set-remote http://<host>:8188`.
 
 ### Coming from Krea Image Studio
 
-The Silent Cartographer used to be Krea Image Studio. The first start of the desktop app or the CLI moves the old data once: `~/.local/share/krea-image-studio` becomes `~/.local/share/silent-cartographer`, and the paths stored in projects follow. The desktop profile moves the same way (`Krea Image Studio` → `The Silent Cartographer` under the app data folder). Close Krea Image Studio first; if it is still running, the move is refused and nothing changes. Model weights stay in `~/Models/shared` and are not downloaded again.
+First start migrates `~/.local/share/krea-image-studio` → `~/.local/share/silent-cartographer` (and the desktop profile folder) automatically once the old app is closed. Weights in `~/Models/shared` are reused without re-downloading. Use `silent-cartographer` and `SILENT_CARTOGRAPHER_*` instead of `krea-studio` / `KREA_STUDIO_*`.
 
-The old `krea-studio` command and the `KREA_STUDIO_*` variables are no longer recognised: use `silent-cartographer` and `SILENT_CARTOGRAPHER_*`.
+## Documentation Index
 
-## CLI (`silent-cartographer`) & Agent Skill
-
-`silent-cartographer` exposes the desktop app's capabilities on the same project store (`--data-dir` or `SILENT_CARTOGRAPHER_DATA_DIR` picks the folder; stdout is one JSON document). `silent-cartographer kakunouko` moves folders, repairs, and shows disk usage.
-
-```bash
-silent-cartographer styles search --query "gothic" --json
-silent-cartographer compile --mode concept --pipeline moss+krea2 --prompt "two-handed sword" --json
-silent-cartographer qa out/queen64.png --mode pixel --json
-```
-
-For agent workflows see [skills/silent-cartographer/SKILL.md](skills/silent-cartographer/SKILL.md); `make install-skill` links it into `~/.agents/skills/silent-cartographer`.
+| Document | Audience & Contents |
+| :--- | :--- |
+| [docs/USER_MANUAL.md](docs/USER_MANUAL.md) | End-user guide to Calm-UI V2.1, all modes, Style Reverse, Painless LoRA, and CLI usage |
+| [docs/CARTOGRAPHER_HANDBOOK.md](docs/CARTOGRAPHER_HANDBOOK.md) | Prompt craft, 4-engine recipes, Anima/Krea 2/MOSS/Z-Image playbooks, and LoRA tuning |
+| [docs/USER_STORIES.md](docs/USER_STORIES.md) | End-to-end production scenarios for indie game teams, anime illustrators, and AI agents |
+| [docs/RUNBOOK.md](docs/RUNBOOK.md) | Local & remote ComfyUI operations, 12 GB VRAM troubleshooting, offline bundles, and recovery |
+| [docs/MODEL_SURVEY_2027.md](docs/MODEL_SURVEY_2027.md) | Benchmark survey behind the V2.1 4-engine selection (and why FLUX.2 is excluded) |
+| [docs/DESIGN_INFORMATION_ARCHITECTURE.md](docs/DESIGN_INFORMATION_ARCHITECTURE.md) | Calm-UI V2.1 information architecture, 48 presets, 5-rail visual blocks, and workflow design |
+| [docs/QA_SPEC.md](docs/QA_SPEC.md) & [docs/QA_REPORT.md](docs/QA_REPORT.md) | 7-domain 100-point QA specification, Two-Tier Severity rules, and release gate report |
+| [skills/silent-cartographer/SKILL.md](skills/silent-cartographer/SKILL.md) | Compact Agent Skill (`make install-skill` links into `~/.agents/skills/silent-cartographer`) |
+| [THIRD_PARTY.md](THIRD_PARTY.md) | Complete model, LoRA, runtime, and package license inventory |
 
 ## Development
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -v   # Python tests, no GPU
-npm --prefix desktop run build                            # typecheck + Vite bundle
-npm --prefix desktop test                                 # headless Electron E2E (Xvfb on Linux)
-python3 desktop/branding/build_icons.py                   # desktop icons from the SG-05 cartridge pixels
-python3 desktop/package.py kit                            # the kakunouko program, needed by the tests and the app
-python3 desktop/package.py desktop                        # stage the bundled Python, wheels and source
-npm --prefix desktop run pack                             # installers in desktop/release
+PYTHONPATH=src python3 -m unittest discover -s tests -v   # Python tests (no GPU required)
+npm --prefix desktop run build                            # TypeScript check + Vite bundle
+npm --prefix desktop test                                 # Headless Electron E2E (Xvfb on Linux)
+python3 desktop/branding/build_icons.py                   # Rebuild desktop icons from SG-05 pixels
+python3 desktop/package.py kit                            # Stage kakunouko binary
+python3 desktop/package.py desktop                        # Stage bundled Python, wheels, and source
+npm --prefix desktop run pack                             # Build installers in desktop/release
 ```
-
-Pushing a `v*` tag builds and tests the Windows and Linux installers in CI and attaches them to a draft release.
 
 ## License
 
@@ -121,12 +135,10 @@ The Silent Cartographer is licensed under the **[Functional Source License, Vers
 - **No commercial competing use, paid reselling, or hosted substitutes**: for 2 years from each version's release, you may not sell it, repackage or rebrand it as a competing commercial product, or offer it as a paid hosted service.
 - **Converts to MIT after 2 years**: each version becomes available under the MIT License on the second anniversary of its release.
 - **Your outputs**: SlassGear claims no rights or royalties over what you create.
-- **SlassGear visual identity**: the names, logos, animations and machine artwork are not covered by this license, nor by MIT later. They are under [LICENSE-VI.md](LICENSE-VI.md).
+- **SlassGear visual identity**: names, logos, animations and machine artwork are under [LICENSE-VI.md](LICENSE-VI.md).
 - **Third-party components and models** stay under their own licenses, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
 
-**简体中文说明**：本软件采用 **[`FSL-1.1-MIT`](LICENSE)**（功能源许可，2 年后自动转 MIT），以英文许可正文为准。个人、独立团队和公司都可以免费使用，包括商用；保留版权和许可声明即可免费转发。每个版本发布后 2 年内，禁止收费倒卖、套壳竞品和收费托管；满 2 年后该版本自动转为 MIT。SlassGear 对你的产出不主张任何权利；SlassGear 的名称、标志、动画和机体图片（VI）不在本许可范围内，按 [LICENSE-VI.md](LICENSE-VI.md) 使用；第三方组件和 AI 模型各按 [THIRD_PARTY.md](THIRD_PARTY.md) 所列的原许可。
-
-Models and LoRAs have their own licenses, and some are non-commercial; see [THIRD_PARTY.md](THIRD_PARTY.md).
+**简体中文说明**：本软件采用 **[`FSL-1.1-MIT`](LICENSE)**（功能源许可，2 年后自动转 MIT），以英文许可正文为准。个人、独立团队和公司均可免费用于个人及商业项目；保留版权与许可声明即可免费转发；每个版本发布后 2 年内禁止收费倒卖、套壳竞品与收费托管，满 2 年自动转为 MIT。SlassGear 对你的产出不主张任何权利；品牌 VI 按 [LICENSE-VI.md](LICENSE-VI.md) 使用；第三方组件与 AI 模型各按 [THIRD_PARTY.md](THIRD_PARTY.md) 所列原许可。
 
 ## The unit
 
@@ -141,4 +153,4 @@ Models and LoRAs have their own licenses, and some are non-commercial; see [THIR
 - **[SG-04 Shot Rail](https://slassgear.com/tools/shot-rail/)** — 视频导演台 · Local AI video director's desk (`#A855F7`)
 - **SG-05 The Silent Cartographer** *(this repo)* — 安静制图机 · Local image and style workshop (`#3B82F6`)
 
-<sub>Tool hangar & downloads: <a href="https://slassgear.com">slassgear.com</a> · Made by <b>winkidney</b></sub>
+<sub>Tool hangar &amp; downloads: <a href="https://slassgear.com">slassgear.com</a> · Made by <b>winkidney</b></sub>

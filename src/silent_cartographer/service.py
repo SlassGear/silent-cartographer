@@ -7,9 +7,11 @@ import itertools
 import json
 import os
 import random
+import re
 import shutil
 import threading
 import time
+import urllib.parse
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -38,26 +40,40 @@ from .data_move import (
     unsettled,
     usual_data_dir,
 )
-from .comfy_runtime import ComfyUIClient, ComfyUIError, ManagedComfyUI, write_model_paths
+from .comfy_runtime import ComfyUIClient, ComfyUIError, JobCancelledError, ManagedComfyUI, write_model_paths
 from .fixture import render_fixture_image, render_ui_stage
-from .graphs import SUPPORTED_MODES, SUPPORTED_PIPELINES, compile_recipe
+from .graphs import (
+    SUPPORTED_MODES,
+    SUPPORTED_PIPELINES,
+    compile_recipe,
+    compile_vary_recipes,
+)
 from .lora_lab import (
     DEFAULT_REGISTRY_URL,
+    UNSAFE_WEIGHT_EXTENSIONS,
+    _sanitize_filename,
+    compute_lora_budget,
     export_lora_training_kit,
     fetch_remote_registry,
+    get_civitai_token_status,
     import_lora,
     install_lora_from_spec,
     list_candidate_loras,
     promote_candidate_loras,
+    recommended_test_prompt,
     resolve_lora_url,
     scan_local_loras,
+    set_civitai_token,
     uninstall_lora,
 )
 from .models import ModelStore, sha256_file
 from .postprocess import compile_pixel_art, mkl_color_match, slice_character_sheet
-from .prompts import StyleCatalog
+from .prompts import PresetCatalog, StyleCatalog, VisualBlockCatalog
 from .qa import evaluate_artifact
+from .qa_gate import check_presets_catalog, check_reverse_benchmark, check_static_catalog
+from .qa_linter import apply_qa_fix, lint_recipe_before_render
 from .store import StudioStore
+from .style_reverse import analyze_reference_image, compile_reverse_recipe, release_reverse_vram
 from .ui_kit import ICONS_MANIFEST, MANIFEST, PIXEL_LORA, check_kit, cut_part, has_chinese, parse_items, snap_screen, write_icons, write_kit
 
 SAMPLES: dict[str, dict[str, Any]] = {
@@ -125,6 +141,9 @@ class MissingModels(ComfyUIError):
         self.groups = groups
 
 
+_SAFE_IMPORT_ROLE_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+
+
 def _flaws(cut: dict[str, Any]) -> int:
     """What makes a cut part worth another drawing."""
     return len(cut["fixed_axes"]) + int(cut["off_grid"]) + 3 * int(cut["keyed_face"])
@@ -139,6 +158,10 @@ class StudioService:
         backend: str | None = None,
     ) -> None:
         self.styles = StyleCatalog()
+        self.presets = PresetCatalog()
+        self.visual_blocks = VisualBlockCatalog()
+        self._active_cancel: threading.Event | None = None
+        self._active_client: ComfyUIClient | None = None
         given = comfy_url or os.environ.get("SILENT_CARTOGRAPHER_COMFY_URL")
         self.comfy_url = given or "http://127.0.0.1:8188"
         # A named server is the only one used. Otherwise one that runs at the usual address goes first, then our own.
@@ -231,10 +254,46 @@ class StudioService:
         self.store = StudioStore(folder / "studio.sqlite")
 
     def close(self) -> None:
+        release_reverse_vram()
         self.managed.stop()
         self.models.close()
         if self.data_lock:
             self.data_lock.close()
+
+    def cancel_active_job(self) -> dict[str, Any]:
+        cancelled = False
+        cancel_ev = self._active_cancel
+        client = self._active_client
+        if cancel_ev is not None:
+            cancel_ev.set()
+            cancelled = True
+        if client is not None:
+            try:
+                client.interrupt(clear_queue=True)
+                cancelled = True
+            except Exception:
+                pass
+        return {"cancelled": cancelled}
+
+    def set_runtime_endpoint(self, remote_url: str | None) -> dict[str, Any]:
+        url = (remote_url or "").strip().rstrip("/")
+        if url:
+            parsed = urllib.parse.urlparse(url)
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                raise ValueError(f"Invalid ComfyUI runtime endpoint '{url}': must start with http:// or https://")
+        self.managed.remote_url = url or None
+        if url:
+            self.comfy_url = url
+            self.client = ComfyUIClient(url)
+        else:
+            self.comfy_url = os.environ.get("SILENT_CARTOGRAPHER_COMFY_URL") or "http://127.0.0.1:8188"
+            self.client = ComfyUIClient(self.comfy_url)
+        return {
+            "remote_comfy_url": self.managed.remote_url or "",
+            "comfy_url": self.comfy_url,
+            "comfy_alive": self.client.is_alive() or self.managed.running,
+            "backend_effective": self._effective_backend(),
+        }
 
     def data_location(self) -> dict[str, Any]:
         """Where the projects and pictures are, and whether this can be changed here.
@@ -279,8 +338,12 @@ class StudioService:
             return self.backend
         return "comfyui" if self.client.is_alive() or self._can_start() else "fixture"
 
-    def _comfy(self, compiled: dict[str, Any] | None = None) -> ComfyUIClient:
+    def _comfy(self, compiled: dict[str, Any] | None = None, *, cancel_event: threading.Event | None = None) -> ComfyUIClient:
         """The server for the next picture."""
+        if cancel_event is not None and cancel_event.is_set():
+            raise JobCancelledError("Generation cancelled before ComfyUI startup")
+        # Ensure GPU Style Reverse VLM subprocess releases 100% of VRAM before every ComfyUI draw.
+        release_reverse_vram()
         if self.client.is_alive():
             self.managed.stop()  # Only one of them can have the graphics card.
             return self.client
@@ -327,13 +390,24 @@ class StudioService:
             "backend_effective": self._effective_backend(),
             "comfy_alive": self.client.is_alive() or self.managed.running,
             "comfy_url": self.managed.url if self.managed.running else self.comfy_url,
+            "remote_comfy_url": self.managed.remote_url or "",
             "runtime_ready": self.models.runtime_ready(),
             "logs": [str(self.managed.log)] if self.managed.log.is_file() else [],
             "comfy_mode": self.comfy_mode,
             "modes": list(SUPPORTED_MODES),
             "pipelines": SUPPORTED_PIPELINES,
             "style_categories": self.styles.categories(),
+            "style_moods": self.styles.moods(),
             "style_count": self.styles.count(),
+            "preset_categories": self.presets.categories(),
+            "preset_moods": self.presets.moods(),
+            "preset_count": self.presets.count(),
+            "visual_blocks": {
+                "rails": self.visual_blocks.rails(),
+                "blocks": self.visual_blocks.list(),
+            },
+            "my_presets": self.store.list_my_presets(),
+            "civitai_token": get_civitai_token_status(),
             "samples": [{"id": k, "name": v["name"], "mode": v["mode"]} for k, v in SAMPLES.items()],
             "projects": projects,
             "active_project": active,
@@ -373,6 +447,10 @@ class StudioService:
         proj = self.store.get_project(project_id)
         if not proj:
             raise KeyError(f"Project not found: {project_id}")
+        clean_role = str(role or "").strip()
+        if not _SAFE_IMPORT_ROLE_RE.fullmatch(clean_role):
+            raise ValueError(f"Invalid image role {role!r}: only alphanumeric characters, '_' and '-' are allowed")
+        role = clean_role
         src = self.check_image(source_path)
         inputs_dir = Path(proj["workspace_dir"]) / "inputs"
         inputs_dir.mkdir(parents=True, exist_ok=True)
@@ -446,16 +524,58 @@ class StudioService:
         output_path: Path | str | None = None,
         force_fixture: bool = False,
         remember: bool = True,
+        progress_cb: Any = None,
+        cancel_event: threading.Event | None = None,
     ) -> dict[str, Any]:
         proj = self.store.get_project(project_id)
         if not proj:
             raise KeyError(f"Project not found: {project_id}")
 
-        if recipe.get("mode") == "ui":
-            recipe = self._prepare_ui(recipe, demo=force_fixture or self._effective_backend() == "fixture")
-
         # Resolve chained source artifact automatically if source_image wasn't explicitly set
         eff_recipe = dict(recipe)
+        # Resolve curated preset@variant into base defaults if specified
+        if eff_recipe.get("preset_id") and not eff_recipe.get("_preset_resolved"):
+            try:
+                resolved_p = self.presets.resolve(str(eff_recipe["preset_id"]))
+                if resolved_p:
+                    for str_key in ("mode", "pipeline", "aspect", "style_id", "ui_look"):
+                        if not eff_recipe.get(str_key) and resolved_p.get(str_key):
+                            eff_recipe[str_key] = resolved_p[str_key]
+                    if not eff_recipe.get("visual_blocks") and resolved_p.get("default_blocks"):
+                        eff_recipe["visual_blocks"] = list(resolved_p["default_blocks"])
+                    for val_key in (
+                        "steps",
+                        "cfg",
+                        "sampler",
+                        "scheduler",
+                        "fast_8step",
+                        "pixel_grid",
+                        "max_colors",
+                        "full_image_polish",
+                        "remove_bg",
+                    ):
+                        if (val_key not in eff_recipe or eff_recipe[val_key] is None) and resolved_p.get(val_key) is not None:
+                            eff_recipe[val_key] = resolved_p[val_key]
+                    if not eff_recipe.get("loras") and resolved_p.get("loras"):
+                        norm_loras: list[dict[str, Any]] = []
+                        for item in resolved_p["loras"]:
+                            if isinstance(item, dict):
+                                entry = dict(item)
+                                fname = str(entry.get("filename") or entry.get("name") or entry.get("file") or entry.get("id") or "").strip()
+                                if fname:
+                                    entry["filename"] = fname
+                                entry["strength"] = float(entry.get("strength", entry.get("recommended_strength", 0.85)))
+                                norm_loras.append(entry)
+                            elif isinstance(item, str) and item.strip():
+                                norm_loras.append({"filename": item.strip(), "strength": 0.85})
+                        if norm_loras:
+                            eff_recipe["loras"] = norm_loras
+                    eff_recipe["_preset_resolved"] = True
+            except KeyError:
+                pass
+
+        if eff_recipe.get("mode") == "ui":
+            eff_recipe = self._prepare_ui(eff_recipe, demo=force_fixture or self._effective_backend() == "fixture")
         # An empty string means "deliberately none", so the active source stays out of runs that do not use it.
         if eff_recipe.get("source_image") is None and proj.get("active_source_artifact_id"):
             parent = self.store.get_artifact(proj["active_source_artifact_id"])
@@ -492,22 +612,42 @@ class StudioService:
         backend = "fixture" if force_fixture else self._effective_backend()
         raw_out = run_dir / f"raw_{compiled['mode']}_{compiled['pipeline'].replace('+', '_')}.png"
         extras: dict[str, Any] = {"backend": backend, "run_dir": str(run_dir)}
+        if compiled.get("routing_note"):
+            extras["routing_note"] = compiled["routing_note"]
         t_start = time.monotonic()
 
         ui_report: dict[str, Any] | None = None
+        if cancel_event is not None and cancel_event.is_set():
+            raise JobCancelledError("Generation cancelled before execution")
         if compiled["mode"] == "ui":
-            raw_out, extras["ui"], ui_report = self._run_ui(compiled, eff_recipe, run_dir, backend)
+            raw_out, extras["ui"], ui_report = self._run_ui(
+                compiled,
+                eff_recipe,
+                run_dir,
+                backend,
+                progress_cb=progress_cb,
+                cancel_event=cancel_event,
+            )
             stage0_ref = None
         elif backend == "comfyui":
-            exec_res = self._comfy(compiled).execute_compiled(
-                compiled,
-                run_dir,
-                local_inputs={
-                    "source_a": eff_recipe.get("source_image", ""),
-                    "source_b": eff_recipe.get("source_image_b", ""),
-                    "mask": eff_recipe.get("mask_image", ""),
-                },
-            )
+            client = self._comfy(compiled, cancel_event=cancel_event)
+            self._active_client = client
+            self._active_cancel = cancel_event or threading.Event()
+            try:
+                exec_res = client.execute_compiled(
+                    compiled,
+                    run_dir,
+                    local_inputs={
+                        "source_a": eff_recipe.get("source_image", ""),
+                        "source_b": eff_recipe.get("source_image_b", ""),
+                        "mask": eff_recipe.get("mask_image", ""),
+                    },
+                    progress_cb=progress_cb,
+                    cancel_event=self._active_cancel,
+                )
+            finally:
+                self._active_client = None
+                self._active_cancel = None
             raw_out = Path(exec_res["final_image"])
             extras["stage_outputs"] = exec_res.get("stage_outputs", [])
             if len(exec_res["stage_outputs"]) > 1:
@@ -519,6 +659,10 @@ class StudioService:
             if exec_res.get("face_roi"):
                 extras["face_roi"] = exec_res["face_roi"]
         else:
+            if cancel_event is not None and cancel_event.is_set():
+                raise JobCancelledError("Generation cancelled")
+            if progress_cb:
+                progress_cb({"stage_index": 0, "stage_total": 1, "stage_label": compiled["pipeline"], "step": 1, "max_steps": 1, "percent": 50, "elapsed_s": 0.0})
             render_fixture_image(
                 compiled,
                 raw_out,
@@ -526,6 +670,10 @@ class StudioService:
                 source_image_b=eff_recipe.get("source_image_b"),
                 mask_image=eff_recipe.get("mask_image"),
             )
+            if cancel_event is not None and cancel_event.is_set():
+                raise JobCancelledError("Generation cancelled")
+            if progress_cb:
+                progress_cb({"stage_index": 0, "stage_total": 1, "stage_label": compiled["pipeline"], "step": 1, "max_steps": 1, "percent": 100, "elapsed_s": round(time.monotonic() - t_start, 2)})
             stage0_ref = Path(eff_recipe["source_image"]) if eff_recipe.get("source_image") and Path(eff_recipe["source_image"]).exists() else None
 
         extras["elapsed_s"] = round(time.monotonic() - t_start, 2)
@@ -572,8 +720,11 @@ class StudioService:
             final_path,
             mode=compiled["mode"],
             reference_path=stage0_ref,
+            mask_path=eff_recipe.get("mask_image") or None,
             max_colors=int(pp["pixel"]["max_colors"]) if pp.get("pixel") else 32,
             ui_report=ui_report,
+            pipeline=compiled["pipeline"],
+            recipe=eff_recipe,
         )
 
         art = self.store.record_artifact(
@@ -626,23 +777,73 @@ class StudioService:
             r["ui_pixel_lora"] = found
         return r
 
-    def _run_ui(self, compiled: dict[str, Any], recipe: dict[str, Any], run_dir: Path, backend: str) -> tuple[Path, dict[str, Any], dict[str, Any]]:
+    def _run_ui(
+        self,
+        compiled: dict[str, Any],
+        recipe: dict[str, Any],
+        run_dir: Path,
+        backend: str,
+        *,
+        progress_cb: Any = None,
+        cancel_event: threading.Event | None = None,
+    ) -> tuple[Path, dict[str, Any], dict[str, Any]]:
         """Draws each screen, part or icon on its own and turns the drawings into files a game can load.
 
         Returns the picture to show, what was made, and what the checks found.
         """
         cfg = compiled["postprocess"]["ui"]
         make, look = cfg["make"], cfg["look"]
+        total_stages = max(1, len(compiled["stages"]))
 
-        def draw(plan: dict[str, Any], stage: dict[str, Any], folder: str = "drawings") -> Path:
+        def _make_stage_cb(stage_idx: int, stage_total: int, label: str) -> Any:
+            if not progress_cb:
+                return None
+
+            def _cb(p: dict[str, Any]) -> None:
+                inner = float(p.get("percent", 0.0))
+                overall = round(min(100.0, ((stage_idx + min(100.0, max(0.0, inner)) / 100.0) / max(1, stage_total)) * 100.0), 1)
+                progress_cb({
+                    **p,
+                    "stage_index": stage_idx,
+                    "stage_total": stage_total,
+                    "stage_label": label,
+                    "percent": overall,
+                })
+
+            return _cb
+
+        def draw(plan: dict[str, Any], stage: dict[str, Any], folder: str = "drawings", *, stage_idx: int = 0, stage_total: int = 1) -> Path:
+            if cancel_event is not None and cancel_event.is_set():
+                raise JobCancelledError("UI generation cancelled")
+            label = str(stage.get("part") or stage.get("item") or stage.get("name") or "ui")
+            stage_cb = _make_stage_cb(stage_idx, stage_total, label)
             if backend != "comfyui":
-                return render_ui_stage(plan, stage, run_dir / folder / f"{stage['name']}.png")
+                if stage_cb:
+                    stage_cb({"step": 0, "max_steps": 1, "percent": 50.0})
+                out_path = render_ui_stage(plan, stage, run_dir / folder / f"{stage['name']}.png")
+                if cancel_event is not None and cancel_event.is_set():
+                    raise JobCancelledError("UI generation cancelled")
+                if stage_cb:
+                    stage_cb({"step": 1, "max_steps": 1, "percent": 100.0})
+                return out_path
             # One stage at a time: the models stay loaded, and a part can be cut before the next one is drawn.
-            done = self._comfy(plan).execute_compiled({**plan, "stages": [stage]}, run_dir / folder)
+            client = self._comfy(plan, cancel_event=cancel_event)
+            self._active_client = client
+            self._active_cancel = cancel_event or threading.Event()
+            try:
+                done = client.execute_compiled(
+                    {**plan, "stages": [stage]},
+                    run_dir / folder,
+                    progress_cb=stage_cb,
+                    cancel_event=self._active_cancel,
+                )
+            finally:
+                self._active_client = None
+                self._active_cancel = None
             return Path(done["final_image"])
 
         if make == "screen":
-            path = draw(compiled, compiled["stages"][0])
+            path = draw(compiled, compiled["stages"][0], stage_idx=0, stage_total=1)
             info: dict[str, Any] = {"make": make, "look": look}
             if look != "pixel":
                 return path, info, {}
@@ -654,8 +855,15 @@ class StudioService:
 
         if make == "icons":
             sprites, warnings = [], []
-            for stage in compiled["stages"]:
-                sprite = compile_pixel_art(draw(compiled, stage), run_dir / "sprites" / stage["name"], target_size=cfg["grid"], max_colors=cfg["max_colors"])
+            for idx, stage in enumerate(compiled["stages"]):
+                if cancel_event is not None and cancel_event.is_set():
+                    raise JobCancelledError("UI icon generation cancelled")
+                sprite = compile_pixel_art(
+                    draw(compiled, stage, stage_idx=idx, stage_total=total_stages),
+                    run_dir / "sprites" / stage["name"],
+                    target_size=cfg["grid"],
+                    max_colors=cfg["max_colors"],
+                )
                 if not sprite["grid_aligned"]:
                     warnings.append(f"{stage['item']}: not drawn on one pixel grid, so edges may be uneven")
                 if not sprite["color_count"]:
@@ -666,13 +874,21 @@ class StudioService:
             return folder / manifest["overview"], {"make": make, "look": look, "folder": str(folder), "manifest": manifest}, {"warnings": warnings, "icons": len(sprites)}
 
         cuts: dict[str, dict[str, Any]] = {}
-        for stage in compiled["stages"]:
+        for idx, stage in enumerate(compiled["stages"]):
+            if cancel_event is not None and cancel_event.is_set():
+                raise JobCancelledError("UI kit generation cancelled")
             part_id = stage["part"]
-            cut, error = self._try_cut(draw(compiled, stage), part_id, look)
+            cut, error = self._try_cut(draw(compiled, stage, stage_idx=idx, stage_total=total_stages), part_id, look)
             if cut is None or _flaws(cut):
+                if cancel_event is not None and cancel_event.is_set():
+                    raise JobCancelledError("UI kit generation cancelled")
                 # Mostly a matter of luck: another seed usually gives plain edges, an even pixel grid and a clean face.
                 again = compile_recipe({**recipe, "ui_parts": [part_id], "seed": compiled["seed"] + 100}, catalog=self.styles)
-                second, error = self._try_cut(draw(again, again["stages"][0], "drawings_retry"), part_id, look)
+                second, error = self._try_cut(
+                    draw(again, again["stages"][0], "drawings_retry", stage_idx=idx, stage_total=total_stages),
+                    part_id,
+                    look,
+                )
                 if second and (cut is None or _flaws(second) < _flaws(cut)):
                     cut = second
             if cut is None:
@@ -785,12 +1001,14 @@ class StudioService:
         *,
         registry_url: str | None = None,
         favorite: bool = False,
+        progress_cb: Any = None,
+        cancel_event: threading.Event | None = None,
     ) -> dict[str, Any]:
         reg = self.fetch_lora_registry(registry_url=registry_url, refresh=False)
         match = next((x for x in reg["loras"] if x["id"] == registry_id), None)
         if not match:
             raise KeyError(f"LoRA '{registry_id}' not found in registry ({reg['registry_url']})")
-        return install_lora_from_spec(match, self.models, self.store, favorite=favorite)
+        return install_lora_from_spec(match, self.models, self.store, favorite=favorite, progress_cb=progress_cb, cancel_event=cancel_event)
 
     def install_lora_from_url(
         self,
@@ -805,13 +1023,31 @@ class StudioService:
         recommended_strength: float | None = None,
         nsfw: bool | None = None,
         favorite: bool = False,
+        progress_cb: Any = None,
+        cancel_event: threading.Event | None = None,
     ) -> dict[str, Any]:
+        clean_file_rel: str | None = None
+        clean_filename: str | None = None
+        if file is not None and str(file).strip():
+            raw_file = str(file).strip()
+            norm_rel = raw_file.replace("\\", "/")
+            parts = [p for p in norm_rel.split("/") if p]
+            if norm_rel.startswith("/") or ".." in parts or "." in parts:
+                raise ValueError(f"Invalid LoRA file override {file!r}: path traversal is not allowed")
+            suffix = Path(parts[-1]).suffix.lower()
+            if suffix in UNSAFE_WEIGHT_EXTENSIONS or suffix != ".safetensors":
+                raise ValueError(
+                    f"Blocked unsafe weight format '{suffix or '<none>'}'. Only .safetensors LoRAs are allowed (zero pickle risk)."
+                )
+            clean_file_rel = "/".join(parts)
+            clean_filename = _sanitize_filename(parts[-1])
+
         resolved = self.resolve_lora_url(url)
         spec = dict(resolved)
-        if file:
-            spec["file"] = file
-            spec["selected_file"] = file
-            spec["filename"] = Path(file).name
+        if clean_file_rel and clean_filename:
+            spec["file"] = clean_file_rel
+            spec["selected_file"] = clean_file_rel
+            spec["filename"] = clean_filename
         else:
             spec["file"] = resolved["selected_file"]
         if display_name:
@@ -833,7 +1069,7 @@ class StudioService:
             "trigger_word": trigger_word, "recommended_strength": recommended_strength, "nsfw": nsfw,
         }
         given = {name for name, value in typed.items() if value is not None}
-        return install_lora_from_spec(spec, self.models, self.store, favorite=favorite, given=given)
+        return install_lora_from_spec(spec, self.models, self.store, favorite=favorite, given=given, progress_cb=progress_cb, cancel_event=cancel_event)
 
     def update_lora_meta(self, lora_id: str, **fields: Any) -> dict[str, Any]:
         return self.store.update_lora_meta(lora_id, **fields)
@@ -855,14 +1091,10 @@ class StudioService:
         lora = self.store.get_lora(lora_id)
         if not lora:
             raise KeyError(f"Installed LoRA not found: {lora_id}")
-        fam = lora["family"] if lora["family"] in ("krea2", "moss", "zimage") else "krea2"
+        fam = lora["family"] if lora["family"] in ("krea2", "moss", "zimage", "anima") else "krea2"
         variant = lora.get("base_variant", "default")
         trig = lora.get("trigger_word", "").strip()
-        base_prompt = (prompt or "").strip() or (
-            "A detailed cinematic portrait of a traveler standing on a sunlit stone bridge overlooking misty mountains"
-            if fam != "moss"
-            else "一位身着精致服饰的旅人站在晨光薄雾古桥上，电影级戏剧光影"
-        )
+        base_prompt = (prompt or "").strip() or recommended_test_prompt(lora.get("category", "style"), fam, trigger_word="")
         full_prompt = f"{trig}, {base_prompt}" if (trig and trig.lower() not in base_prompt.lower()) else base_prompt
 
         common: dict[str, Any] = {
@@ -876,6 +1108,8 @@ class StudioService:
             "source_image": "",
         }
         if fam == "moss":
+            common["fast_8step"] = True
+        elif fam == "anima":
             common["fast_8step"] = True
         elif fam == "zimage" and variant == "turbo":
             common["checkpoint"] = "z_image_turbo_int8_convrot.safetensors"
@@ -928,3 +1162,303 @@ class StudioService:
 
     def export_training_kit(self, **kwargs: Any) -> dict[str, Any]:
         return export_lora_training_kit(**kwargs)
+
+    # --- V2.1 Presets, Visual Blocks, Style Reverse, Strength Sweep, QA & Project Mgmt ---
+
+    def _scratch_project_id(self) -> str:
+        proj = self.store.get_project("lora-quick-test")
+        if not proj:
+            proj = self.store.create_project(
+                "LoRA Quick A/B Test",
+                self.projects_root / "lora-quick-test",
+                project_id="lora-quick-test",
+            )
+        return proj["id"]
+
+    def list_presets(
+        self,
+        *,
+        query: str = "",
+        category: str | None = None,
+        mood: str | None = None,
+        engine: str | None = None,
+        include_non_commercial: bool = False,
+        include_nsfw: bool = False,
+        limit: int = 100,
+    ) -> dict[str, Any]:
+        items = self.presets.search(
+            query=query,
+            category=category,
+            mood=mood,
+            engine=engine,
+            limit=limit,
+        )
+        if not include_non_commercial:
+            items = [p for p in items if p.get("commercial_ok", True) or p.get("outputs_commercial_ok", False)]
+        if not include_nsfw:
+            items = [p for p in items if not p.get("nsfw", False)]
+        return {
+            "presets": items,
+            "categories": self.presets.categories(),
+            "moods": self.presets.moods(),
+            "total": self.presets.count(),
+            "opt_in_packs": self.presets.opt_in_packs() if callable(self.presets.opt_in_packs) else self.presets.opt_in_packs,
+        }
+
+    def resolve_preset(self, preset_ref: str) -> dict[str, Any]:
+        resolved = self.presets.resolve(preset_ref)
+        if not resolved:
+            raise KeyError(f"Preset not found: {preset_ref}")
+        return resolved
+
+    def list_visual_blocks(self) -> dict[str, Any]:
+        return {
+            "rails": self.visual_blocks.rails(),
+            "blocks": self.visual_blocks.list(),
+        }
+
+    def reverse_analyze(self, image_path: str, *, vlm_profile: str = "qwen3_vl_4b") -> dict[str, Any]:
+        src = self.check_image(image_path)
+        backend = self._effective_backend()
+
+        def _pre_release() -> None:
+            if backend == "comfyui" and (self.client.is_alive() or self.managed.running):
+                try:
+                    c = self.client if self.client.is_alive() else ComfyUIClient(self.managed.url)
+                    c.free_vram()
+                except Exception:
+                    pass
+
+        reg = self.fetch_lora_registry(refresh=False)
+        try:
+            folders = self.models.folders()
+        except Exception:
+            folders = []
+        return analyze_reference_image(
+            src,
+            backend=backend,
+            vlm_profile=vlm_profile,
+            model_folders=folders,
+            pre_release_cb=_pre_release,
+            style_catalog=self.styles,
+            preset_catalog=self.presets,
+            loras=reg.get("loras") or [],
+        )
+
+    def reverse_compile(
+        self,
+        analysis: dict[str, Any],
+        *,
+        keep: dict[str, bool] | None = None,
+        strategy: str = "fresh_twist",
+        custom_subject: str = "",
+        custom_subject_zh: str = "",
+        target_engine: str | None = None,
+        selected_style_id: str | None = None,
+        selected_lora_id: str | None = None,
+    ) -> dict[str, Any]:
+        return compile_reverse_recipe(
+            analysis,
+            keep=keep,
+            strategy=strategy,
+            custom_subject=custom_subject,
+            custom_subject_zh=custom_subject_zh,
+            target_engine=target_engine,
+            selected_style_id=selected_style_id,
+            selected_lora_id=selected_lora_id,
+        )
+
+    def run_strength_sweep(
+        self,
+        lora_id: str,
+        *,
+        prompt: str | None = None,
+        strengths: list[float] | None = None,
+        seed: int = 4242,
+        progress_cb: Any = None,
+        cancel_event: threading.Event | None = None,
+    ) -> dict[str, Any]:
+        lora = self.store.get_lora(lora_id)
+        if not lora:
+            raise KeyError(f"Installed LoRA not found: {lora_id}")
+        fam = lora["family"] if lora["family"] in ("krea2", "moss", "zimage", "anima") else "krea2"
+        trig = lora.get("trigger_word", "").strip()
+        base_prompt = (prompt or "").strip() or recommended_test_prompt(lora.get("category", "style"), fam, trigger_word="")
+        full_prompt = f"{trig}, {base_prompt}" if (trig and trig.lower() not in base_prompt.lower()) else base_prompt
+        vals = [float(s) for s in (strengths or ([0.0, 0.6, 0.85, 1.0] if lora.get("category") == "pixel" else [0.0, 0.5, 0.8, 1.1]))]
+        pid = self._scratch_project_id()
+        base_recipe: dict[str, Any] = {
+            "mode": "concept",
+            "pipeline": fam,
+            "prompt": full_prompt,
+            "prompt_zh": full_prompt,
+            "width": 768,
+            "height": 768,
+            "seed": int(seed),
+            "source_image": "",
+            "fast_8step": fam in ("moss", "anima", "zimage"),
+            "loras": [
+                {
+                    "id": lora["id"],
+                    "filename": lora["filename"],
+                    "strength": float(lora.get("recommended_strength", 0.85)),
+                    "family": fam,
+                    "base_variant": lora.get("base_variant", "default"),
+                    "trigger_word": trig,
+                }
+            ],
+        }
+        items: list[dict[str, Any]] = []
+        total = max(1, len(vals))
+        for idx, strength in enumerate(vals):
+            if cancel_event is not None and cancel_event.is_set():
+                raise JobCancelledError("Strength sweep cancelled")
+            r = dict(base_recipe)
+            if strength <= 0.0:
+                r["loras"] = []
+            else:
+                r["loras"] = [{**base_recipe["loras"][0], "strength": strength}]
+            label = f"Strength {strength:.2f}"
+            if progress_cb:
+                progress_cb({"stage_index": idx, "stage_total": total, "stage_label": label, "step": 0, "max_steps": 1, "percent": round((idx / total) * 100.0, 1)})
+
+            def _tile_progress(p: dict[str, Any], _idx: int = idx, _label: str = label) -> None:
+                if not progress_cb:
+                    return
+                inner = float(p.get("percent", 0.0))
+                overall = round(min(100.0, ((_idx + min(100.0, max(0.0, inner)) / 100.0) / total) * 100.0), 1)
+                progress_cb({
+                    **p,
+                    "stage_index": _idx,
+                    "stage_total": total,
+                    "stage_label": _label,
+                    "percent": overall,
+                })
+
+            art = self.run_recipe(
+                pid,
+                r,
+                remember=False,
+                progress_cb=_tile_progress if progress_cb else None,
+                cancel_event=cancel_event,
+            )
+            items.append({"strength": strength, "artifact": art})
+        return {
+            "lora": lora,
+            "seed": int(seed),
+            "prompt_used": full_prompt,
+            "items": items,
+        }
+
+    def run_vary_grid(
+        self,
+        project_id: str,
+        recipe: dict[str, Any],
+        *,
+        count: int = 2,
+        strategy: str = "safe_creative",
+        progress_cb: Any = None,
+        cancel_event: threading.Event | None = None,
+    ) -> list[dict[str, Any]]:
+        variants = compile_vary_recipes(recipe, count=max(1, min(int(count), 4)), strategy=strategy)
+        results: list[dict[str, Any]] = []
+        total = max(1, len(variants))
+        for idx, v_recipe in enumerate(variants):
+            if cancel_event is not None and cancel_event.is_set():
+                raise JobCancelledError("Vary grid cancelled")
+            label = f"Take {idx + 1}/{total}"
+            if progress_cb:
+                progress_cb({"stage_index": idx, "stage_total": total, "stage_label": label, "step": 0, "max_steps": 1, "percent": round((idx / total) * 100.0, 1)})
+
+            def _take_progress(p: dict[str, Any], _idx: int = idx, _label: str = label) -> None:
+                if not progress_cb:
+                    return
+                inner = float(p.get("percent", 0.0))
+                overall = round(min(100.0, ((_idx + min(100.0, max(0.0, inner)) / 100.0) / total) * 100.0), 1)
+                progress_cb({
+                    **p,
+                    "stage_index": _idx,
+                    "stage_total": total,
+                    "stage_label": _label,
+                    "percent": overall,
+                })
+
+            results.append(
+                self.run_recipe(
+                    project_id,
+                    v_recipe,
+                    remember=(idx == 0),
+                    progress_cb=_take_progress if progress_cb else None,
+                    cancel_event=cancel_event,
+                )
+            )
+        return results
+
+    def evaluate_qa(
+        self,
+        image_path: str,
+        *,
+        mode: str = "concept",
+        reference_path: str | None = None,
+        mask_path: str | None = None,
+        max_colors: int = 32,
+        pipeline: str | None = None,
+    ) -> dict[str, Any]:
+        return evaluate_artifact(
+            image_path,
+            mode=mode,
+            reference_path=reference_path,
+            mask_path=mask_path,
+            max_colors=max_colors,
+            pipeline=pipeline,
+        )
+
+    def lint_recipe(self, recipe: dict[str, Any]) -> dict[str, Any]:
+        return lint_recipe_before_render(recipe, loras=recipe.get("loras"))
+
+    def apply_qa_fix(self, recipe: dict[str, Any], fix_action: dict[str, Any]) -> dict[str, Any]:
+        return apply_qa_fix(recipe, fix_action)
+
+    def qa_check_static(self) -> dict[str, Any]:
+        return check_static_catalog()
+
+    def qa_check_reverse(self) -> dict[str, Any]:
+        return check_reverse_benchmark()
+
+    def check_presets_gate(self) -> dict[str, Any]:
+        return check_presets_catalog()
+
+    qa_check_presets = check_presets_gate
+
+    def set_civitai_token(self, token: str) -> dict[str, Any]:
+        return set_civitai_token(token)
+
+    def get_civitai_token_status(self) -> dict[str, Any]:
+        return get_civitai_token_status()
+
+    def lora_budget(self, loras: list[dict[str, Any]]) -> dict[str, Any]:
+        return compute_lora_budget(loras)
+
+    def rename_project(self, project_id: str, name: str) -> dict[str, Any]:
+        return self.store.rename_project(project_id, name)
+
+    def delete_project(self, project_id: str) -> dict[str, Any]:
+        return self.store.delete_project(project_id)
+
+    def set_project_style_lock(self, project_id: str, style_lock: dict[str, Any] | None) -> dict[str, Any]:
+        return self.store.update_project(project_id, config={"style_lock": style_lock})
+
+    def star_artifact(self, artifact_id: str, starred: bool) -> dict[str, Any]:
+        return self.store.set_artifact_starred(artifact_id, starred)
+
+    def delete_artifact(self, artifact_id: str) -> dict[str, Any]:
+        return self.store.delete_artifact(artifact_id)
+
+    def list_my_presets(self) -> list[dict[str, Any]]:
+        return self.store.list_my_presets()
+
+    def save_my_preset(self, name: str, recipe: dict[str, Any], *, category: str = "custom", preset_id: str | None = None) -> dict[str, Any]:
+        return self.store.save_my_preset(name, recipe, category=category, preset_id=preset_id)
+
+    def delete_my_preset(self, preset_id: str) -> dict[str, Any]:
+        return self.store.delete_my_preset(preset_id)

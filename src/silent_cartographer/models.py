@@ -107,12 +107,22 @@ def _detect_family_from_keys(keys: list[str], metadata: dict[str, Any], filename
     joined = " ".join(keys[:120]).lower()
     meta_str = json.dumps(metadata, ensure_ascii=False).lower()
     fn = filename.lower()
+    if "anima" in fn or "anima" in meta_str or "cosmos_predict2" in meta_str or "cosmos-predict2" in meta_str:
+        return "anima"
     if "krea" in fn or "krea2" in meta_str or "krea-2" in meta_str:
         return "krea2"
     if "moss" in fn or "moss_image" in meta_str or "moss-image" in meta_str:
         return "moss"
     if "z_image" in fn or "z-image" in fn or "zimage" in fn or "lumina2" in meta_str:
         return "zimage"
+    if (
+        "llm_adapter" in joined
+        or "lllite_conditioning" in joined
+        or "anima_lllite" in joined
+        or ("blocks.0.cross_attn" in joined and ("blocks.0.self_attn" in joined or "blocks.0.mlp" in joined))
+        or "blocks.0.cross_attn" in joined
+    ):
+        return "anima"
     if "single_transformer_blocks" in joined or "img_in" in joined:
         return "krea2"
     if "context_embedder" in joined and "layers." in joined:

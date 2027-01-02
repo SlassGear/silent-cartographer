@@ -37,6 +37,40 @@
       "optional": true,
       "nsfw": false
     },
+    "core-anima": {
+      "label": "Anima 2D Anime Core (BF16 + Turbo LoRA; Outputs Commercial-OK)",
+      "label_zh": "Anima 二次元核心组（BF16 + 极速加速；生成图可商用、权重非商用）",
+      "required_for": [
+        "concept",
+        "pose",
+        "edit"
+      ],
+      "optional": true,
+      "nsfw": false,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": true
+    },
+    "pack-anima-lllite": {
+      "label": "Anima LLLite Control Adapters (Lineart / Depth / Pose / Inpaint)",
+      "label_zh": "Anima LLLite 轻量控制组（线稿 / 深度 / 姿态 / 局部重绘）",
+      "required_for": [
+        "pose",
+        "edit"
+      ],
+      "optional": true,
+      "nsfw": false,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": true
+    },
+    "pack-style-reverse": {
+      "label": "GPU Style Reverse Engine (Qwen3-VL-4B GGUF + WD-EVA02 Tagger ONNX)",
+      "label_zh": "GPU 画风逆向引擎组（Qwen3-VL-4B 视觉大模型 + WD-EVA02 二次元打标器）",
+      "required_for": [
+        "reverse"
+      ],
+      "optional": true,
+      "nsfw": false
+    },
     "pack-pixel-art": {
       "label": "Krea 2 Pixel Art LoRAs (32/64/128, MIT)",
       "label_zh": "Krea 2 像素艺术 LoRA 组（32/64/128，MIT）",
@@ -209,6 +243,62 @@
       "commercial_ok": true,
       "role": "matting",
       "family": "shared"
+    },
+    "anima_aesthetic_v11": {
+      "commercial_ok": false,
+      "outputs_commercial_ok": true,
+      "role": "unet",
+      "family": "anima"
+    },
+    "qwen_3_06b_base": {
+      "commercial_ok": true,
+      "role": "text_encoder",
+      "family": "anima"
+    },
+    "anima_turbo_lora_v02": {
+      "commercial_ok": false,
+      "outputs_commercial_ok": true,
+      "role": "lora",
+      "family": "anima"
+    },
+    "anima_lllite_lineart": {
+      "commercial_ok": false,
+      "outputs_commercial_ok": true,
+      "role": "controlnet",
+      "family": "anima"
+    },
+    "anima_lllite_depth": {
+      "commercial_ok": false,
+      "outputs_commercial_ok": true,
+      "role": "controlnet",
+      "family": "anima"
+    },
+    "anima_lllite_pose": {
+      "commercial_ok": false,
+      "outputs_commercial_ok": true,
+      "role": "controlnet",
+      "family": "anima"
+    },
+    "anima_lllite_inpaint": {
+      "commercial_ok": false,
+      "outputs_commercial_ok": true,
+      "role": "controlnet",
+      "family": "anima"
+    },
+    "qwen3_vl_4b_gguf": {
+      "commercial_ok": true,
+      "role": "vlm",
+      "family": "reverse"
+    },
+    "qwen3_vl_4b_mmproj": {
+      "commercial_ok": true,
+      "role": "mmproj",
+      "family": "reverse"
+    },
+    "wd_eva02_large_tagger_v3": {
+      "commercial_ok": true,
+      "role": "tagger",
+      "family": "reverse"
     }
   },
   "not_found_on_hf": [

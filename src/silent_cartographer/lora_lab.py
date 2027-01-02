@@ -8,11 +8,12 @@ import os
 import re
 import shutil
 import struct
+import threading
 import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 import yaml
 
@@ -48,6 +49,7 @@ KNOWN_LORA_METADATA: dict[str, dict[str, Any]] = {
     "moss_image_sft_8steps_dmd_lora.safetensors": {"family": "moss", "base_variant": "default", "category": "speed", "trigger_word": "", "strength": 1.0, "license": "apache-2.0"},
     "Z-Image-Fun-Lora-Distill-8-Steps-2602-ComfyUI.safetensors": {"family": "zimage", "base_variant": "default", "category": "speed", "trigger_word": "", "strength": 0.85, "license": "apache-2.0"},
     "MOSS-Image-NSFW-Uncensored-LoRA-ComfyUI.safetensors": {"family": "moss", "base_variant": "default", "category": "nsfw", "trigger_word": "moss_xvstyle", "strength": 0.9, "license": "apache-2.0", "nsfw": True},
+    "anima-turbo-lora-v0.2.safetensors": {"family": "anima", "base_variant": "default", "category": "speed", "trigger_word": "", "strength": 0.85, "license": "circlestone-nc-v1.2", "is_distill": True},
 }
 
 
@@ -152,8 +154,11 @@ def audit_lora_safetensors(path: Path | str) -> dict[str, Any]:
 
     # Refine family detection from key layout if generic header inspection returned unknown
     det_fam = base_hdr.get("family") or "unknown"
+    meta_arch_low = str(meta.get("modelspec.architecture") or meta.get("ss_base_model_version") or "").lower()
     if det_fam == "unknown":
-        if "txtfusion" in joined_keys or "diffusion_model.blocks" in joined_keys or "transformer.final_layer" in joined_keys:
+        if "anima" in meta_arch_low or "cosmos" in meta_arch_low or "anima" in p.name.lower() or "llm_adapter" in joined_keys:
+            det_fam = "anima"
+        elif "txtfusion" in joined_keys or "diffusion_model.blocks" in joined_keys or "transformer.final_layer" in joined_keys:
             det_fam = "krea2"
         elif "context_refiner" in joined_keys or "adaLN_modulation".lower() in joined_keys:
             det_fam = "zimage"
@@ -178,7 +183,11 @@ def audit_lora_safetensors(path: Path | str) -> dict[str, Any]:
 
 def _infer_family_and_variant(*texts: str) -> tuple[str, str]:
     blob = " ".join(t or "" for t in texts).lower()
-    if any(k in blob for k in ("moss-image", "moss_image", "openmoss", "moss_")):
+    if any(k in blob for k in ("anima-aesthetic", "anima-turbo", "wai-anima", "circlestone-labs/anima", "anima_lora", "anima-lora")):
+        return ("anima", "default")
+    if re.search(r"\banima\b", blob):
+        return ("anima", "default")
+    if any(k in blob for k in ("moss-image", "moss_image", "openmoss", "moss_", "moss-")) or re.search(r"\bmoss\b", blob):
         return ("moss", "default")
     if any(k in blob for k in ("z-image-turbo", "z_image_turbo", "zit", "zimageturbo")):
         return ("zimage", "turbo")
@@ -260,10 +269,62 @@ def parse_lora_url(url: str) -> dict[str, Any]:
             "original_url": raw,
         }
 
+    # 2b. Civitai (model page or direct API download endpoint)
+    if any(host == h or host.endswith("." + h) for h in ("civitai.com", "civitai.red")):
+        query = urllib.parse.parse_qs(parsed.query)
+        ver_from_query = (query.get("modelVersionId") or query.get("versionId") or [""])[0].strip()
+        # Case A: https://civitai.com/api/download/models/<ver_id>
+        if len(path_parts) >= 4 and path_parts[0] == "api" and path_parts[1] == "download" and path_parts[2] == "models" and path_parts[3].isdigit():
+            ver_id = path_parts[3]
+            fname = _sanitize_filename(f"civitai_ver_{ver_id}.safetensors")
+            return {
+                "platform": "civitai",
+                "repo": f"civitai/version-{ver_id}",
+                "model_id": "",
+                "version_id": ver_id,
+                "revision": ver_id,
+                "file": fname,
+                "filename": fname,
+                "download_url": f"https://civitai.com/api/download/models/{ver_id}",
+                "needs_token": True,
+                "source_url": raw,
+                "original_url": raw,
+            }
+        # Case B: https://civitai.com/models/<model_id>[/<slug>][?modelVersionId=<ver_id>]
+        if len(path_parts) >= 2 and path_parts[0] == "models" and path_parts[1].isdigit():
+            model_id = path_parts[1]
+            slug = path_parts[2] if len(path_parts) >= 3 else ""
+            ver_id = ver_from_query if ver_from_query.isdigit() else ""
+            stem = f"civ_{model_id}_{ver_id}" if ver_id else (f"civ_{model_id}_{slug}" if slug else f"civ_{model_id}")
+            fname = _sanitize_filename(f"{stem}.safetensors")
+            canonical_src = (
+                f"https://civitai.com/models/{model_id}?modelVersionId={ver_id}"
+                if ver_id
+                else f"https://civitai.com/models/{model_id}"
+            )
+            return {
+                "platform": "civitai",
+                "repo": f"civitai/{model_id}",
+                "model_id": model_id,
+                "version_id": ver_id,
+                "slug": slug,
+                "revision": ver_id,
+                "file": fname,
+                "filename": fname,
+                "download_url": f"https://civitai.com/api/download/models/{ver_id}" if ver_id else "",
+                "needs_token": True,
+                "source_url": canonical_src,
+                "original_url": raw,
+            }
+        raise ValueError(
+            "Invalid Civitai URL — expected https://civitai.com/models/<model_id>[?modelVersionId=<ver_id>] "
+            "or https://civitai.com/api/download/models/<ver_id>"
+        )
+
     # 3. Direct HTTPS .safetensors URL (e.g. slassgear.com or custom CDN)
     if not path_parts or not path_parts[-1].lower().endswith(".safetensors"):
         raise ValueError(
-            "Unsupported URL format. Provide a HuggingFace repo/file URL, ModelScope repo/file URL, or a direct .safetensors HTTPS link."
+            "Unsupported URL format. Provide a HuggingFace repo/file URL, ModelScope repo/file URL, Civitai model/download URL, or a direct .safetensors HTTPS link."
         )
     fname = _sanitize_filename(path_parts[-1])
     return {
@@ -358,6 +419,112 @@ def resolve_lora_url(url: str, *, timeout: float = 12.0) -> dict[str, Any]:
             else:
                 raise RuntimeError(f"Failed to query ModelScope metadata for '{repo}': {exc}") from exc
 
+    elif platform == "civitai":
+        model_id = str(loc.get("model_id") or "")
+        version_id = str(loc.get("version_id") or "")
+        download_url = str(loc.get("download_url") or "")
+        slug = str(loc.get("slug") or "")
+        token = _load_civitai_token()
+        headers = {"User-Agent": "Mozilla/5.0 silent-cartographer"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+
+        api_data: dict[str, Any] | None = None
+        api_url = (
+            f"https://civitai.com/api/v1/model-versions/{version_id}"
+            if version_id
+            else (f"https://civitai.com/api/v1/models/{model_id}" if model_id else "")
+        )
+        if api_url:
+            try:
+                req = urllib.request.Request(api_url, headers=headers)
+                with urllib.request.urlopen(req, timeout=min(timeout, 6.0)) as resp:
+                    api_data = json.loads(resp.read().decode("utf-8"))
+                resolved_via = "https://civitai.com/api/v1"
+            except Exception:
+                api_data = None
+
+        chosen_name = ""
+        if isinstance(api_data, dict):
+            ver_obj = api_data
+            if "modelVersions" in api_data and isinstance(api_data["modelVersions"], list) and api_data["modelVersions"]:
+                ver_obj = api_data["modelVersions"][0]
+                if not version_id and ver_obj.get("id"):
+                    version_id = str(ver_obj["id"])
+                chosen_name = str(api_data.get("name") or "")
+                nsfw = bool(api_data.get("nsfw", False))
+                allow_comm = api_data.get("allowCommercialUse") or []
+                if isinstance(allow_comm, str):
+                    allow_comm = [allow_comm]
+                commercial_ok = "Image" in allow_comm or "Sell" in allow_comm
+                license_name = "civitai-commercial" if commercial_ok else "civitai-noncommercial"
+            else:
+                model_obj = ver_obj.get("model") or {}
+                chosen_name = str(model_obj.get("name") or ver_obj.get("name") or "")
+                nsfw = bool(model_obj.get("nsfw", False))
+                if not model_id and ver_obj.get("modelId"):
+                    model_id = str(ver_obj["modelId"])
+
+            trained = ver_obj.get("trainedWords") or []
+            if isinstance(trained, list) and trained:
+                trigger_word = ", ".join(str(t).strip() for t in trained if str(t).strip())
+            base_model_hint = str(ver_obj.get("baseModel") or "")
+            ver_files = ver_obj.get("files") or []
+            sf_files = [
+                f for f in ver_files
+                if isinstance(f, dict) and str(f.get("name", "")).lower().endswith(".safetensors")
+            ]
+            if sf_files:
+                files = [_sanitize_filename(str(f["name"])) for f in sf_files]
+                if sf_files[0].get("downloadUrl"):
+                    download_url = str(sf_files[0]["downloadUrl"])
+            if not download_url and version_id:
+                download_url = f"https://civitai.com/api/download/models/{version_id}"
+            stars_hint = f"Civitai #{model_id}" if model_id else f"Civitai ver #{version_id}"
+            summary = f"Civitai LoRA {chosen_name or repo}".strip()
+        else:
+            # Offline or blocked API fallback — never crash!
+            resolved_via = "civitai_offline_parse"
+            fallback_fn = str(loc.get("filename") or explicit_file or f"civ_{model_id or 'model'}_{version_id or 'latest'}.safetensors")
+            files = [_sanitize_filename(fallback_fn)]
+            if not download_url and version_id:
+                download_url = f"https://civitai.com/api/download/models/{version_id}"
+            stars_hint = f"Civitai #{model_id}" if model_id else f"Civitai ver #{version_id}"
+            summary = (
+                f"Civitai model {model_id or version_id} (offline metadata fallback; Civitai API token recommended for download)"
+            )
+
+        selected_file = files[0] if files else _sanitize_filename(str(loc.get("filename") or "civitai_lora.safetensors"))
+        family, base_variant = _infer_family_and_variant(repo, slug, chosen_name, selected_file, base_model_hint, url)
+        display_name = chosen_name or (slug.replace("-", " ").title() if slug else Path(selected_file).stem.replace("_", " ").strip())
+        local_filename = _sanitize_filename(selected_file)
+        return {
+            "platform": "civitai",
+            "repo": f"civitai/{model_id}" if model_id else repo,
+            "model_id": model_id,
+            "version_id": version_id,
+            "revision": version_id,
+            "source_url": loc["source_url"],
+            "original_url": loc["original_url"],
+            "download_url": download_url,
+            "needs_token": True,
+            "resolved_via": resolved_via,
+            "files": files[:60],
+            "selected_file": selected_file,
+            "filename": local_filename,
+            "display_name": display_name,
+            "family": family,
+            "base_variant": base_variant,
+            "category": "pixel" if "pixel" in (slug + chosen_name + selected_file).lower() else ("sensual" if nsfw else "style"),
+            "trigger_word": trigger_word,
+            "recommended_strength": 0.9,
+            "license": license_name,
+            "commercial_ok": commercial_ok,
+            "nsfw": nsfw,
+            "stars_hint": stars_hint,
+            "summary": summary,
+        }
+
     else:
         files = [explicit_file] if explicit_file else []
         summary = f"Direct .safetensors link from {repo}"
@@ -409,15 +576,34 @@ def _download_urls(spec: dict[str, Any]) -> list[str]:
         urls.append(f"https://huggingface.co/{repo}/resolve/{spec.get('revision') or 'main'}/{file}")
     elif platform == "modelscope" and repo and file:
         urls.append(f"https://modelscope.cn/models/{repo}/resolve/{spec.get('revision') or 'master'}/{file}")
+    elif platform == "civitai":
+        if spec.get("download_url"):
+            urls.append(str(spec["download_url"]))
+        elif spec.get("version_id"):
+            urls.append(f"https://civitai.com/api/download/models/{spec['version_id']}")
     urls += [str(u) for u in (spec.get("download_url"), "" if urls else spec.get("original_url")) if u]
     return list(dict.fromkeys(urls))
+
+
+def civitai_token_path() -> Path:
+    """Standard location for the user's Civitai API token (~/.config/civitai/token)."""
+    return Path.home() / ".config" / "civitai" / "token"
+
+
+def _mask_token(token: str) -> str:
+    clean = (token or "").strip()
+    if not clean:
+        return ""
+    if len(clean) <= 8:
+        return "*" * len(clean)
+    return f"{clean[:4]}…{clean[-4:]}"
 
 
 def _load_civitai_token() -> str:
     env_tok = os.environ.get("CIVITAI_API_KEY", "").strip()
     if env_tok:
         return env_tok
-    tok_path = Path.home() / ".config" / "civitai" / "token"
+    tok_path = civitai_token_path()
     try:
         if tok_path.exists() and tok_path.is_file():
             return tok_path.read_text(encoding="utf-8").strip()
@@ -426,13 +612,78 @@ def _load_civitai_token() -> str:
     return ""
 
 
+def get_civitai_token_status() -> dict[str, Any]:
+    """Return masked Civitai API token status without EVER exposing the raw token."""
+    env_tok = os.environ.get("CIVITAI_API_KEY", "").strip()
+    if env_tok:
+        return {"configured": True, "source": "env", "masked": _mask_token(env_tok)}
+    tok_path = civitai_token_path()
+    try:
+        if tok_path.exists() and tok_path.is_file():
+            file_tok = tok_path.read_text(encoding="utf-8").strip()
+            if file_tok:
+                return {"configured": True, "source": "file", "masked": _mask_token(file_tok)}
+    except OSError:
+        pass
+    return {"configured": False, "source": "none", "masked": ""}
+
+
+def set_civitai_token(token: str) -> dict[str, Any]:
+    """Save (0o600 on POSIX) or clear the local Civitai API token file and return masked status."""
+    cleaned = (token or "").strip()
+    tok_path = civitai_token_path()
+    if not cleaned:
+        try:
+            tok_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return get_civitai_token_status()
+    tok_path.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "posix":
+        try:
+            os.chmod(tok_path.parent, 0o700)
+        except OSError:
+            pass
+    fd = os.open(str(tok_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        if os.name == "posix":
+            os.fchmod(fd, 0o600)
+        fh = os.fdopen(fd, "w", encoding="utf-8")
+    except BaseException:
+        os.close(fd)
+        raise
+    with fh:
+        fh.write(cleaned + "\n")
+    return get_civitai_token_status()
+
+
 CIVITAI_HOSTS = ("civitai.com", "www.civitai.com", "civitai.red", "www.civitai.red")
 
 
-def _download(urls: list[str], filename: str, model_store: ModelStore, sha256: str = "") -> dict[str, Any]:
+def _download(
+    urls: list[str],
+    filename: str,
+    model_store: ModelStore,
+    sha256: str = "",
+    *,
+    progress_cb: Callable[[dict[str, Any]], None] | None = None,
+    cancel_event: threading.Event | None = None,
+) -> dict[str, Any]:
+    if cancel_event is not None and cancel_event.is_set():
+        raise InterruptedError("Download cancelled")
     token = _load_civitai_token()
+    tokens = {host: token for host in CIVITAI_HOSTS} if token else {}
     try:
-        return model_store.kit.fetch_model(urls, f"loras/{filename}", sha256=sha256, tokens={host: token for host in CIVITAI_HOSTS} if token else {})
+        if progress_cb is not None or cancel_event is not None:
+            return model_store.kit.fetch_model(
+                urls,
+                f"loras/{filename}",
+                progress=progress_cb,
+                cancelled=cancel_event.is_set if cancel_event is not None else None,
+                sha256=sha256,
+                tokens=tokens,
+            )
+        return model_store.kit.fetch_model(urls, f"loras/{filename}", sha256=sha256, tokens=tokens)
     except KitError as exc:
         if not token and any(urllib.parse.urlparse(u).hostname in CIVITAI_HOSTS for u in urls):
             raise KitError(exc.key, f"{exc}. Civitai asks for an API key for many files: put it into ~/.config/civitai/token or CIVITAI_API_KEY", exc.values) from exc
@@ -528,12 +779,31 @@ def install_lora_from_spec(
     *,
     favorite: bool = False,
     given: Iterable[str] = (),
+    progress_cb: Callable[[dict[str, Any]], None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> dict[str, Any]:
     """Download unless it is there already, audit, and register a LoRA into My Library.
 
     `given` names the settings in `spec` that the user typed now; the others do not replace the user's earlier ones.
     """
+    if cancel_event is not None and cancel_event.is_set():
+        raise InterruptedError("Download cancelled")
+    for key in ("filename", "local_filename", "file", "selected_file"):
+        raw_val = str(spec.get(key) or "").strip()
+        if not raw_val:
+            continue
+        raw_ext = Path(urllib.parse.unquote(raw_val)).suffix.lower()
+        if raw_ext in UNSAFE_WEIGHT_EXTENSIONS:
+            raise ValueError(
+                f"Blocked unsafe weight format '{raw_ext}' ({raw_val}). Only .safetensors LoRAs are allowed (zero pickle risk)."
+            )
+        if raw_ext and raw_ext != ".safetensors":
+            raise ValueError(
+                f"Unsupported LoRA weight extension '{raw_ext}' ({raw_val}). Only .safetensors files are allowed."
+            )
     fname = _sanitize_filename(spec.get("filename") or spec.get("local_filename") or spec.get("file") or "custom_lora.safetensors")
+    if Path(fname).suffix.lower() != ".safetensors":
+        raise ValueError(f"Refusing non-.safetensors LoRA destination: {fname}")
     prod_dir = model_store.primary_dir / "loras"
     prod_dir.mkdir(parents=True, exist_ok=True)
     wanted = str(spec.get("sha256") or "").lower()
@@ -542,6 +812,8 @@ def install_lora_from_spec(
     dest, there = model_store.place_for(
         "loras", fname, lambda path: bool(known) and sha256_file(path) == known or not wanted and path.stat().st_size > 100_000
     )
+    if dest.suffix.lower() != ".safetensors":
+        raise ValueError(f"Refusing non-.safetensors LoRA destination: {dest.name}")
     staged_cand = next(
         (
             p
@@ -558,6 +830,8 @@ def install_lora_from_spec(
     verified: bool | None = None  # Only a download can be compared with what its source publishes.
     if there:
         used_source = "existing"
+        if progress_cb is not None:
+            progress_cb({"stage": "existing", "filename": dest.name, "done": True})
     elif staged_cand is not None:
         try:
             os.link(staged_cand, dest)
@@ -565,14 +839,31 @@ def install_lora_from_spec(
         except OSError:
             shutil.copy2(staged_cand, dest)
             used_source = "copied_cache"
+        if progress_cb is not None:
+            progress_cb({"stage": used_source, "filename": dest.name, "done": True})
     else:
         urls = _download_urls(spec)
         if not urls:
             raise ValueError("No downloadable URL resolved for this LoRA.")
-        fetched = _download(urls, dest.name, model_store, str(spec.get("sha256") or ""))
+        fetched = _download(
+            urls,
+            dest.name,
+            model_store,
+            str(spec.get("sha256") or ""),
+            progress_cb=progress_cb,
+            cancel_event=cancel_event,
+        )
         used_source, dest, verified = "downloaded", Path(fetched["path"]), fetched["verified"]
 
-    audit = audit_lora_safetensors(dest)
+    try:
+        audit = audit_lora_safetensors(dest)
+    except Exception:
+        if used_source == "downloaded":
+            try:
+                dest.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
     family = spec.get("family") or audit.get("detected_family") or "krea2"
     if str(family).startswith("zimage"):
         family = "zimage"
@@ -695,10 +986,18 @@ def import_lora(
         }.items()
         if value is not None
     }
+    src = Path(source_path).expanduser().resolve()
+    if not src.exists() or not src.is_file():
+        raise FileNotFoundError(f"Weight file not found: {src}")
+    ext = src.suffix.lower()
+    if ext in UNSAFE_WEIGHT_EXTENSIONS or ext != ".safetensors":
+        raise ValueError(
+            f"Blocked unsafe or unsupported LoRA extension '{ext or 'none'}' ({src.name}). Only .safetensors LoRAs are allowed."
+        )
+    aud = audit_lora_safetensors(src)
     reg = model_store.register_local_weight(
-        source_path, subdir="loras", mode=mode, known=lambda name: (studio_store.get_lora(name) or {}).get("sha256", "")
+        src, subdir="loras", mode=mode, known=lambda name: (studio_store.get_lora(name) or {}).get("sha256", "")
     )
-    aud = audit_lora_safetensors(reg["path"])
     final_family = family or reg.get("family") or aud.get("detected_family") or "krea2"
     settings = {
         "display_name": Path(reg["filename"]).stem,
@@ -811,6 +1110,7 @@ def export_lora_training_kit(
         "krea2": "krea/Krea-2-Raw",
         "moss": "OpenMOSS-Team/MOSS-Image-Base",
         "zimage": "Tongyi-MAI/Z-Image",
+        "anima": "circlestone-labs/Anima",
     }
     cfg = {
         "job": "extension",
@@ -853,7 +1153,9 @@ def export_lora_training_kit(
         },
     }
     yaml_data = yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True).encode()
-    yaml_path = _free_place(out / f"{name}_{target_family}_lora.yaml", yaml_data)
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(str(name).replace("\\", "/")).name).replace("..", "_").strip("._") or "lora_project"
+    safe_family = re.sub(r"[^A-Za-z0-9_-]+", "_", str(target_family or "krea2")).strip("_") or "krea2"
+    yaml_path = _free_place(out / f"{safe_name}_{safe_family}_lora.yaml", yaml_data)
     yaml_path.write_bytes(yaml_data)
     summary = {
         "name": name,
@@ -934,3 +1236,151 @@ def promote_candidate_loras(
             errors.append({"id": cid, "error": str(exc)})
 
     return {"promoted": promoted, "errors": errors, "promoted_count": len(promoted)}
+
+
+_DISTILL_MARKERS = ("8steps", "8-steps", "8_steps", "dmd", "turbo-lora", "turbo_lora", "distill")
+_BUDGET_SEVERITY_ORDER = {"safe": 0, "rich": 1, "warning": 2, "overbake": 3}
+
+
+def _is_distill_lora(item: dict[str, Any]) -> bool:
+    if bool(item.get("is_distill")):
+        return True
+    if str(item.get("category") or "").lower() == "speed":
+        return True
+    blob = " ".join(
+        str(item.get(k) or "") for k in ("id", "filename", "file", "display_name", "name_en")
+    ).lower()
+    return any(tok in blob for tok in _DISTILL_MARKERS)
+
+
+def _budget_status(total: float) -> str:
+    if total <= 1.4:
+        return "safe"
+    if total <= 1.55:
+        return "rich"
+    if total <= 1.65:
+        return "warning"
+    return "overbake"
+
+
+def compute_lora_budget(loras: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compute per-family active LoRA strength budget (excluding distill/speed LoRAs) and 1-click Auto-Balance targets."""
+    by_family_indices: dict[str, list[int]] = {}
+    excluded_distill: list[str] = []
+    balanced: list[dict[str, Any]] = [dict(item) for item in loras]
+
+    for idx, item in enumerate(loras):
+        if item.get("enabled") is False:
+            continue
+        strength = float(item.get("strength", item.get("recommended_strength", 0.85)))
+        if strength <= 0.0:
+            continue
+        label = str(item.get("filename") or item.get("id") or f"lora_{idx}")
+        if _is_distill_lora(item):
+            excluded_distill.append(label)
+            continue
+        fam_raw = str(item.get("family") or "krea2").lower()
+        fam = "zimage" if fam_raw.startswith("zimage") else fam_raw
+        by_family_indices.setdefault(fam, []).append(idx)
+
+    by_family: dict[str, dict[str, Any]] = {}
+    overall_status = "safe"
+    max_sum = 0.0
+
+    for fam, indices in by_family_indices.items():
+        strengths = [
+            float(loras[i].get("strength", loras[i].get("recommended_strength", 0.85)))
+            for i in indices
+        ]
+        fam_sum = round(sum(strengths), 3)
+        fam_status = _budget_status(fam_sum)
+        if fam_sum > max_sum:
+            max_sum = fam_sum
+        if _BUDGET_SEVERITY_ORDER[fam_status] > _BUDGET_SEVERITY_ORDER[overall_status]:
+            overall_status = fam_status
+
+        by_family[fam] = {
+            "sum_strength": fam_sum,
+            "status": fam_status,
+            "count": len(indices),
+            "loras": [str(loras[i].get("filename") or loras[i].get("id") or f"lora_{i}") for i in indices],
+        }
+
+        if fam_sum > 1.4:
+            # 1-click Auto-Balance: primary Look -> 0.75, Modifier / secondary -> 0.45, then cap total <= 1.35 if 3+ stacked
+            primary_assigned = False
+            proposed: list[float] = []
+            for i in indices:
+                role = str(loras[i].get("role_slot") or "").lower()
+                if role == "modifier":
+                    proposed.append(0.45)
+                elif not primary_assigned and role in ("", "style", "format"):
+                    proposed.append(0.75)
+                    primary_assigned = True
+                else:
+                    proposed.append(0.45)
+            # If every item was marked modifier, still promote first to 0.75 if total > 1.4
+            if not primary_assigned and proposed:
+                proposed[0] = 0.75
+            prop_sum = sum(proposed)
+            if prop_sum > 1.35:
+                scale = 1.35 / prop_sum
+                proposed = [max(0.15, round(val * scale, 2)) for val in proposed]
+            else:
+                proposed = [round(val, 2) for val in proposed]
+
+            for i, new_val in zip(indices, proposed):
+                balanced[i]["strength"] = new_val
+
+    return {
+        "status": overall_status,
+        "max_sum_strength": round(max_sum, 3),
+        "needs_balance": overall_status in ("warning", "overbake"),
+        "by_family": by_family,
+        "excluded_distill": excluded_distill,
+        "balanced_loras": balanced,
+    }
+
+
+def recommended_test_prompt(category: str, family: str, trigger_word: str = "") -> str:
+    """Return a high-signal domain-tailored prompt for Quick A/B and 4-tile Strength Sweep tests."""
+    cat = (category or "distinctive").strip().lower()
+    fam = (family or "krea2").strip().lower()
+    if fam.startswith("zimage"):
+        fam = "zimage"
+    trig = (trigger_word or "").strip()
+
+    if fam == "anima":
+        if cat == "pixel":
+            base = "masterpiece, best quality, 1girl, pixel art fantasy adventurer holding glowing lantern on stone bridge, crisp pixel edges, cel palette"
+        else:
+            base = "masterpiece, best quality, 1girl, silver hair, windblown traveler cloak, standing on sunlit stone bridge overlooking misty mountains, crisp cel shading, luminous rim light"
+    elif cat == "pixel":
+        if fam == "moss":
+            base = "pixel art, 2D 奇幻 RPG 像素骑士角色，手持发光提灯立于石桥之上，清晰像素边缘与干净色块"
+        else:
+            base = "pixel art, 16-bit fantasy knight sprite holding a glowing lantern on a cobblestone bridge at twilight, crisp pixel grid silhouette"
+    elif cat == "pixiv":
+        if fam == "moss":
+            base = "高水准二次元插画，银发少女旅人立于夕阳薄雾古桥之上，通透云海逆光、精细线稿与清透肤色"
+        else:
+            base = "anime key visual illustration of a silver-haired traveler standing on a sunlit shrine bridge at golden hour, expressive eyes, crisp lineart, luminous sky"
+    elif cat == "photo":
+        if fam == "moss":
+            base = "35mm 胶片自然光写实人像摄影，年轻旅人立于晨雾古桥上，真实皮肤微质感、自然眼神光与电影级浅景深"
+        else:
+            base = "candid 35mm film photograph of a young traveler on a misty stone bridge at dawn, authentic skin micro-texture, natural morning rim light, shallow depth of field"
+    elif cat == "sensual":
+        if fam == "moss":
+            base = "唯美电影感时尚人像写真，柔和暖调逆光与丝绸光泽质感，优雅姿态立于黄昏落地窗前"
+        else:
+            base = "editorial glamour fashion portrait in warm golden-hour rim light, flowing silk dress, dramatic soft shadows, cinematic 85mm depth of field"
+    else:
+        if fam == "moss":
+            base = "电影级奇幻概念艺术插画，旅人手持提灯立于云雾缭绕的古老石桥上，戏剧光影与丰富艺术笔触"
+        else:
+            base = "atmospheric concept art of a lone traveler with a glowing lantern on an ancient stone bridge overlooking misty peaks, dramatic cinematic lighting, rich artistic texture"
+
+    if trig and trig.lower() not in base.lower():
+        return f"{trig}, {base}"
+    return base

@@ -57,6 +57,8 @@ def _add_common_gen_flags(p: argparse.ArgumentParser, default_mode: str) -> None
     p.add_argument("--negative", default=None, help="Negative prompt override")
     p.add_argument("--pipeline", default=None, help=f"Pipeline ({', '.join(SUPPORTED_PIPELINES[default_mode])})")
     p.add_argument("--style", dest="style_id", default=None, help="Style ID from the 397-style library")
+    p.add_argument("--preset", dest="preset_id", default=None, help="Curated preset ID (supports preset@variant syntax)")
+    p.add_argument("--blocks", dest="visual_blocks", default=None, help="Comma-separated visual director block IDs")
     p.add_argument("--aspect", default=None, help="Aspect ratio (1:1, 2:3, 3:2, 3:4, 9:16, 16:9, sheet)")
     p.add_argument("--width", type=int, default=None)
     p.add_argument("--height", type=int, default=None)
@@ -65,6 +67,7 @@ def _add_common_gen_flags(p: argparse.ArgumentParser, default_mode: str) -> None
     p.add_argument("--steps", type=int, default=None)
     p.add_argument("--cfg", type=float, default=None)
     p.add_argument("--lora", action="append", dest="loras", help="LoRA spec: filename[:strength[:trigger[:family]]]")
+    p.add_argument("--auto-route", action="store_true", help="Automatically route or bridge dual-pass pipeline from loaded LoRAs")
     p.add_argument("--nsfw", action="store_true", help="Enable opt-in NSFW profile (Heretic encoder / MOSS NSFW)")
     p.add_argument("--source", dest="source_image", default=None, help="Primary input/reference image path")
     p.add_argument("--source-b", dest="source_image_b", default=None, help="Secondary reference image path (dual-image edit)")
@@ -72,12 +75,16 @@ def _add_common_gen_flags(p: argparse.ArgumentParser, default_mode: str) -> None
     p.add_argument("--ref-boost", type=float, default=None)
     p.add_argument("--ref-boost-a", type=float, default=None)
     p.add_argument("--grounding-px", type=int, default=None)
+    p.add_argument("--control-strength", type=float, default=None)
+    p.add_argument("--sheet-notes", default=None, help="Extra turnaround sheet notes")
     p.add_argument("--edit-kind", choices=["identity", "general"], default="identity")
     p.add_argument("--pixel-grid", type=int, choices=[32, 64, 128], default=64)
     p.add_argument("--max-colors", type=int, default=32)
+    p.add_argument("--no-remove-bg", action="store_true", help="Keep pixel art background instead of cutting out")
     p.add_argument("--scale-by", type=float, default=None)
     p.add_argument("--target-mp", type=float, default=None)
-    p.add_argument("--fast-8step", action="store_true", help="Enable MOSS 8-step DMD acceleration LoRA")
+    p.add_argument("--fast-8step", action="store_true", help="Enable 8-step/Turbo fast acceleration LoRA (MOSS / Z-Image / Anima)")
+    p.add_argument("--full-image-polish", action="store_true", help="Enable full-image low-denoise Z-Image anti-plastic polish on krea2+zimage")
     p.add_argument("--project", default=None, help="Project ID (auto-creates cli-default if omitted)")
     p.add_argument("-o", "--output", default=None, help="Copy final output image to this path")
     p.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON output")
@@ -96,7 +103,35 @@ def _args_to_recipe(args: argparse.Namespace, mode: str) -> dict[str, Any]:
         "max_colors": args.max_colors,
         "fast_8step": args.fast_8step,
     }
-    for k in ("prompt_zh", "pipeline", "style_id", "aspect", "width", "height", "steps", "cfg", "source_image", "source_image_b", "mask_image", "ref_boost", "ref_boost_a", "grounding_px", "scale_by", "target_mp"):
+    if getattr(args, "no_remove_bg", False):
+        r["remove_bg"] = False
+    if getattr(args, "auto_route", False):
+        r["auto_route"] = True
+    if getattr(args, "full_image_polish", False):
+        r["full_image_polish"] = True
+    if getattr(args, "visual_blocks", None):
+        r["visual_blocks"] = [b.strip() for b in str(args.visual_blocks).split(",") if b.strip()]
+    for k in (
+        "prompt_zh",
+        "pipeline",
+        "style_id",
+        "preset_id",
+        "aspect",
+        "width",
+        "height",
+        "steps",
+        "cfg",
+        "source_image",
+        "source_image_b",
+        "mask_image",
+        "ref_boost",
+        "ref_boost_a",
+        "grounding_px",
+        "control_strength",
+        "sheet_notes",
+        "scale_by",
+        "target_mp",
+    ):
         val = getattr(args, k, None)
         if val is not None:
             r[k] = val
@@ -184,7 +219,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_li.add_argument("--json", action="store_true", dest="as_json")
     p_lt = lo_sub.add_parser("export-trainer")
     p_lt.add_argument("--name", required=True)
-    p_lt.add_argument("--family", choices=["krea2", "moss", "zimage"], default="krea2")
+    p_lt.add_argument("--family", choices=["krea2", "moss", "zimage", "anima"], default="krea2")
     p_lt.add_argument("--trigger", required=True)
     p_lt.add_argument("--images", nargs="+", required=True)
     p_lt.add_argument("--out", required=True)
@@ -208,7 +243,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_liu.add_argument("url")
     p_liu.add_argument("--file", default=None)
     p_liu.add_argument("--name", default=None)
-    p_liu.add_argument("--family", choices=["krea2", "moss", "zimage"], default=None)
+    p_liu.add_argument("--family", choices=["krea2", "moss", "zimage", "anima"], default=None)
     p_liu.add_argument("--variant", choices=["default", "turbo", "raw"], default=None)
     p_liu.add_argument("--category", default=None)
     p_liu.add_argument("--trigger", default=None)
@@ -234,6 +269,54 @@ def build_parser() -> argparse.ArgumentParser:
     p_lqt.add_argument("--prompt", default=None)
     p_lqt.add_argument("--seed", type=int, default=4242)
     p_lqt.add_argument("--json", action="store_true", dest="as_json")
+    p_lsw = lo_sub.add_parser("strength-sweep", help="Run a 4-tile fixed-seed LoRA strength strip (0.0/0.5/0.8/1.1)")
+    p_lsw.add_argument("lora_id")
+    p_lsw.add_argument("--prompt", default=None)
+    p_lsw.add_argument("--strengths", default=None, help="Comma-separated strengths (e.g. 0.0,0.5,0.8,1.1)")
+    p_lsw.add_argument("--seed", type=int, default=4242)
+    p_lsw.add_argument("--json", action="store_true", dest="as_json")
+    p_lb = lo_sub.add_parser("budget", help="Check same-family LoRA stacking weight budget and auto-balance")
+    p_lb.add_argument("--lora", action="append", dest="loras", required=True)
+    p_lb.add_argument("--json", action="store_true", dest="as_json")
+    p_ltok = lo_sub.add_parser("token", help="Inspect or configure Civitai API token (stored 0600, never echoed)")
+    p_ltok.add_argument("--set", dest="token_value", default=None, help="Save token (or empty string to clear)")
+    p_ltok.add_argument("--json", action="store_true", dest="as_json")
+
+    # presets (48 curated V2.1 recipes with @variant support)
+    p_pr = sub.add_parser("presets", help="Browse and resolve the 48 curated flagship recipes and @variants")
+    pr_sub = p_pr.add_subparsers(dest="presets_cmd", required=True)
+    p_prl = pr_sub.add_parser("list", help="Search curated commercial-safe presets")
+    p_prl.add_argument("--query", default="")
+    p_prl.add_argument("--category", default=None)
+    p_prl.add_argument("--mood", default=None)
+    p_prl.add_argument("--engine", default=None)
+    p_prl.add_argument("--limit", type=int, default=60)
+    p_prl.add_argument("--json", action="store_true", dest="as_json")
+    p_prr = pr_sub.add_parser("resolve", help="Resolve a preset@variant reference into its compiled fields")
+    p_prr.add_argument("preset_ref")
+    p_prr.add_argument("--json", action="store_true", dest="as_json")
+
+    # blocks (5-rail visual director building blocks)
+    p_bl = sub.add_parser("blocks", help="Inspect the 5-rail visual art director building blocks")
+    bl_sub = p_bl.add_subparsers(dest="blocks_cmd", required=True)
+    p_bll = bl_sub.add_parser("list", help="List visual director rails and blocks")
+    p_bll.add_argument("--json", action="store_true", dest="as_json")
+
+    # reverse (GPU-accelerated + CPU fallback style & image reverse)
+    p_rv = sub.add_parser("reverse", help="Reverse-engineer style DNA, palette, tags, and matching recipes from a reference image")
+    rv_sub = p_rv.add_subparsers(dest="reverse_cmd", required=True)
+    p_rva = rv_sub.add_parser("analyze", help="Analyze a reference image (GPU Qwen3-VL + WD-EVA02 + CSD-ViT-L, or CPU fallback)")
+    p_rva.add_argument("image_path")
+    p_rva.add_argument("--vlm-profile", choices=["qwen3_vl_4b", "qwen3_vl_8b", "joycaption", "cpu_only"], default="qwen3_vl_4b")
+    p_rva.add_argument("--json", action="store_true", dest="as_json")
+    p_rvc = rv_sub.add_parser("compile", help="Compile a reverse analysis into an editable recipe with Keep toggles")
+    p_rvc.add_argument("image_path")
+    p_rvc.add_argument("--strategy", choices=["stay_close", "fresh_twist", "mashup"], default="fresh_twist")
+    p_rvc.add_argument("--subject", default="")
+    p_rvc.add_argument("--subject-zh", default="")
+    p_rvc.add_argument("--engine", default=None)
+    p_rvc.add_argument("--drop", default="", help="Comma-separated dimensions to uncheck from Keep (palette,medium,lighting,camera,aspect,subject)")
+    p_rvc.add_argument("--json", action="store_true", dest="as_json")
 
     # compile (dry-run)
     p_comp = sub.add_parser("compile", help="Dry-run compile prompt + ComfyUI graph and report conflicts")
@@ -270,8 +353,29 @@ def build_parser() -> argparse.ArgumentParser:
     p_qa.add_argument("image_path")
     p_qa.add_argument("--mode", choices=list(SUPPORTED_MODES), default="concept")
     p_qa.add_argument("--reference", default=None)
+    p_qa.add_argument("--mask", default=None)
+    p_qa.add_argument("--pipeline", default=None)
     p_qa.add_argument("--max-colors", type=int, default=32)
     p_qa.add_argument("--json", action="store_true", dest="as_json")
+
+    # qa-gate (Tier 1 static catalog, Tier 2 reverse benchmark, Tier 3 presets catalog, release report, pre-render lint, apply-fix)
+    p_qg = sub.add_parser("qa-gate", help="Run Tier 1 static catalog, Tier 2 reverse benchmark, presets gate, release report, pre-render lint, or apply QA fix")
+    qg_sub = p_qg.add_subparsers(dest="qa_gate_cmd", required=True)
+    p_qgs = qg_sub.add_parser("check-static", help="Audit styles_397, presets_v2, visual_blocks, and LoRA registry")
+    p_qgs.add_argument("--json", action="store_true", dest="as_json")
+    p_qgr = qg_sub.add_parser("check-reverse", help="Run 12-image style reverse accuracy benchmark")
+    p_qgr.add_argument("--json", action="store_true", dest="as_json")
+    p_qgp = qg_sub.add_parser("check-presets", help="Audit all 48 curated presets, @variant resolutions, aliases, opt_in_packs, paired styles, and blocks")
+    p_qgp.add_argument("--json", action="store_true", dest="as_json")
+    p_qgrep = qg_sub.add_parser("report", help="Run static, reverse, and presets release gates and compute overall weighted release score")
+    p_qgrep.add_argument("--json", action="store_true", dest="as_json")
+    p_qgl = qg_sub.add_parser("lint", help="Run 0-GPU pre-render recipe linter")
+    p_qgl.add_argument("--recipe-json", required=True, help="Recipe JSON string or path to recipe.json")
+    p_qgl.add_argument("--json", action="store_true", dest="as_json")
+    p_qgf = qg_sub.add_parser("apply-fix", help="Apply a machine-executable QA fix_action to a recipe")
+    p_qgf.add_argument("--recipe-json", required=True, help="Recipe JSON string or path to recipe.json")
+    p_qgf.add_argument("--fix-json", required=True, help="fix_action JSON string")
+    p_qgf.add_argument("--json", action="store_true", dest="as_json")
 
     # bundle
     p_bu = sub.add_parser("bundle", help="Create, verify, or install offline bundles with models and the runtime")
@@ -300,6 +404,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_rtp.add_argument("--json", action="store_true", dest="as_json")
     p_rtv = rt_sub.add_parser("verify-nodes")
     p_rtv.add_argument("--json", action="store_true", dest="as_json")
+    p_rtr = rt_sub.add_parser("set-remote", help="Point ComfyUI execution to a remote server URL (or empty to use local)")
+    p_rtr.add_argument("url", nargs="?", default="")
+    p_rtr.add_argument("--json", action="store_true", dest="as_json")
 
     # Handled before the arguments are parsed; here for --help.
     sub.add_parser(KIT_COMMAND, help="Folders, repair, disk usage, mirrors, checkup: everything about models and runtime. Run it alone for its commands")
@@ -411,10 +518,46 @@ def _run(args: argparse.Namespace, svc: StudioService) -> int:
         elif args.loras_cmd == "uninstall":
             _emit(svc.uninstall_lora(args.lora_id, delete_file=args.delete_file), args.as_json)
         elif args.loras_cmd == "quick-test":
-            proj = svc.store.get_project("cli-lora-test")
-            if not proj:
-                proj = svc.store.create_project("CLI LoRA Test", svc.projects_root / "cli-lora-test", project_id="cli-lora-test")
-            _emit(svc.quick_test_lora(proj["id"], args.lora_id, prompt=args.prompt, seed=args.seed), args.as_json)
+            _emit(svc.quick_test_lora(svc._scratch_project_id(), args.lora_id, prompt=args.prompt, seed=args.seed), args.as_json)
+        elif args.loras_cmd == "strength-sweep":
+            strengths = [float(x.strip()) for x in args.strengths.split(",") if x.strip()] if args.strengths else None
+            _emit(svc.run_strength_sweep(args.lora_id, prompt=args.prompt, strengths=strengths, seed=args.seed), args.as_json)
+        elif args.loras_cmd == "budget":
+            _emit(svc.lora_budget(_parse_lora_flags(args.loras)), args.as_json)
+        elif args.loras_cmd == "token":
+            if args.token_value is not None:
+                _emit(svc.set_civitai_token(args.token_value), args.as_json)
+            else:
+                _emit(svc.get_civitai_token_status(), args.as_json)
+        return 0
+    if args.cmd == "presets":
+        if args.presets_cmd == "list":
+            _emit(svc.list_presets(query=args.query, category=args.category, mood=args.mood, engine=args.engine, limit=args.limit), args.as_json)
+        elif args.presets_cmd == "resolve":
+            _emit(svc.resolve_preset(args.preset_ref), args.as_json)
+        return 0
+    if args.cmd == "blocks":
+        if args.blocks_cmd == "list":
+            _emit(svc.list_visual_blocks(), args.as_json)
+        return 0
+    if args.cmd == "reverse":
+        if args.reverse_cmd == "analyze":
+            _emit(svc.reverse_analyze(args.image_path, vlm_profile=args.vlm_profile), args.as_json)
+        elif args.reverse_cmd == "compile":
+            analysis = svc.reverse_analyze(args.image_path)
+            dropped = {x.strip() for x in args.drop.split(",") if x.strip()}
+            keep = {k: (k not in dropped) for k in ("palette", "medium", "lighting", "camera", "aspect", "subject")}
+            _emit(
+                svc.reverse_compile(
+                    analysis,
+                    keep=keep,
+                    strategy=args.strategy,
+                    custom_subject=args.subject,
+                    custom_subject_zh=args.subject_zh,
+                    target_engine=args.engine,
+                ),
+                args.as_json,
+            )
         return 0
     if args.cmd == "compile":
         recipe = _args_to_recipe(args, args.mode)
@@ -450,9 +593,49 @@ def _run(args: argparse.Namespace, svc: StudioService) -> int:
         _emit(art, args.as_json)
         return 0
     if args.cmd == "qa":
-        res = evaluate_artifact(args.image_path, mode=args.mode, reference_path=args.reference, max_colors=args.max_colors)
+        res = evaluate_artifact(
+            args.image_path,
+            mode=args.mode,
+            reference_path=args.reference,
+            mask_path=args.mask,
+            max_colors=args.max_colors,
+            pipeline=args.pipeline,
+        )
         _emit(res, args.as_json)
         return 0 if res["passed"] else 1
+    if args.cmd == "qa-gate":
+        if args.qa_gate_cmd == "check-static":
+            res = svc.qa_check_static()
+            _emit(res, args.as_json)
+            return 0 if res.get("passed") else 1
+        if args.qa_gate_cmd == "check-reverse":
+            res = svc.qa_check_reverse()
+            _emit(res, args.as_json)
+            return 0 if res.get("passed") else 1
+        if args.qa_gate_cmd == "check-presets":
+            res = svc.check_presets_gate()
+            _emit(res, args.as_json)
+            return 0 if res.get("passed") else 1
+        if args.qa_gate_cmd == "report":
+            from .qa_gate import compute_overall_release_score
+
+            t1 = svc.qa_check_static()
+            t2 = svc.qa_check_reverse()
+            t3 = svc.check_presets_gate()
+            overall = compute_overall_release_score(t1, t2, t3)
+            res = {"overall": overall, "tier1_static": t1, "tier2_reverse": t2, "tier3_presets": t3}
+            _emit(res, args.as_json)
+            return 0 if overall.get("passed") else 1
+        raw_r = Path(args.recipe_json).read_text(encoding="utf-8") if Path(args.recipe_json).is_file() else args.recipe_json
+        recipe_obj = json.loads(raw_r)
+        if args.qa_gate_cmd == "lint":
+            _emit(svc.lint_recipe(recipe_obj), args.as_json)
+            return 0
+        if args.qa_gate_cmd == "apply-fix":
+            fix_obj = json.loads(args.fix_json)
+            _emit({"recipe": svc.apply_qa_fix(recipe_obj, fix_obj)}, args.as_json)
+            return 0
+        return 0
     if args.cmd == "bundle":
         if args.bundle_cmd == "create":
             _emit({"bundle": str(svc.models.kit.create_bundle(args.output, args.groups or (), _show_progress))}, args.as_json)
@@ -474,6 +657,9 @@ def _run(args: argparse.Namespace, svc: StudioService) -> int:
             res = svc.verify_all_graphs_live()
             _emit(res, args.as_json)
             return 0 if res["ok"] else 1
+        elif args.runtime_cmd == "set-remote":
+            _emit(svc.set_runtime_endpoint(args.url), args.as_json)
+            return 0
         return 0
     if args.cmd == "batch":
         prompts = [l.strip() for l in Path(args.prompts_file).read_text(encoding="utf-8").splitlines() if l.strip()]

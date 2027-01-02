@@ -1,0 +1,5000 @@
+{
+  "schema_version": 2,
+  "count": 48,
+  "aliases": {
+    "concept-dual": "concept-epic-keyframe",
+    "sheet-edit": "sheet-identity-turnaround",
+    "pixel-sprite": "pixel-64-chibi-sprite",
+    "ui-kit": "ui-fantasy-bronze-kit",
+    "anima-cel": "anima-modern-cel",
+    "anima-fast": "anima-modern-cel@fast-turbo",
+    "anime-cel": "anima-modern-cel",
+    "anime-shinkai": "anima-theatrical-film",
+    "anime-90s": "anima-retro-90s-ova",
+    "anime-ghibli": "anima-ghibli-watercolor",
+    "pixel-16": "pixel-16-micro-icons",
+    "pixel-32": "pixel-32-game-icons",
+    "pixel-64": "pixel-64-chibi-sprite",
+    "pixel-128": "pixel-128-arcade-fighter",
+    "hd2d": "pixel-hd2d-diorama",
+    "portra-35mm": "photo-35mm-portra",
+    "sumi-ink": "ink-sumi-darkbrush",
+    "ue5-scifi": "stylized-ue5-orbital",
+    "turnaround-4view": "sheet-quadview-t2i",
+    "manga-ink": "manga-monochrome-inkwork"
+  },
+  "categories": [
+    {
+      "id": "anima-2d",
+      "label_zh": "Anima 纯正二次元",
+      "label_en": "Anima 2D Anime",
+      "description_zh": "原生 Anima 2B 底座驱动，纯正日系赛璐珞、剧场版动画与轻小说封面",
+      "description_en": "Native Anima 2B engine for authentic 2D cel anime, theatrical films, and light-novel covers"
+    },
+    {
+      "id": "game-concept",
+      "label_zh": "游戏概念原画",
+      "label_en": "Game Concept & World",
+      "description_zh": "史诗世界观场景、哥特废墟、赛博都市与 MOBA 英雄美宣海报",
+      "description_en": "Epic environments, dark gothic ruins, cyberpunk vistas, and AAA splash keyframes"
+    },
+    {
+      "id": "pixel-forge",
+      "label_zh": "真像素工坊",
+      "label_en": "Pixel Art Forge",
+      "description_zh": "16/32/64/128px 严格网格精灵、游戏图标与 HD-2D 微缩场景",
+      "description_en": "Strict-grid 16/32/64/128px sprites, game icons, side-scrollers, and HD-2D dioramas"
+    },
+    {
+      "id": "stylized-3d",
+      "label_zh": "次世代 2.5D / 3D",
+      "label_en": "Stylized 3D & 2.5D",
+      "description_zh": "UE5 四材质 PBR、白瓷科幻、韩系厚涂与奥术国漫风格化 3D",
+      "description_en": "UE5 PBR shaders, sleek sci-fi ceramics, glossy 2.5D, and Arcane-grade stylized 3D"
+    },
+    {
+      "id": "photo-cinema",
+      "label_zh": "电影摄影与人像",
+      "label_en": "Photography & Cinema",
+      "description_zh": "35mm 胶片、宽银幕电影剧照、夜景光晕与反塑料感自然人像",
+      "description_en": "35mm analog film stocks, anamorphic stills, nocturnal tungsten, and natural portraits"
+    },
+    {
+      "id": "traditional-ink",
+      "label_zh": "传统水墨与画材",
+      "label_en": "Traditional Media & Ink",
+      "description_zh": "东方写意水墨、青绿山水、古典油画、装饰艺术水彩与复古塔罗版画",
+      "description_en": "Sumi-e ink wash, Song blue-green shanshui, museum oil, watercolor, and vintage woodcut"
+    },
+    {
+      "id": "game-ui",
+      "label_zh": "游戏 UI 与图标",
+      "label_en": "Game UI & Icons",
+      "description_zh": "可拉伸九宫格 4 态套件、像素界面、道具图标集与完整主界面原型",
+      "description_en": "9-slice 4-state UI kits, pixel RPG panels, crisp item icons, and full game HUD screens"
+    },
+    {
+      "id": "sheets-manga",
+      "label_zh": "设定表与漫画分镜",
+      "label_en": "Character Sheets & Manga",
+      "description_zh": "角色四视图设定表、科幻工程正背图、表情差分表与黑白网点漫画",
+      "description_en": "4-view character turnarounds, sci-fi engineering sheets, expression grids, and monochrome manga"
+    }
+  ],
+  "moods": [
+    {
+      "id": "warm-gold",
+      "label_zh": "暖金流光",
+      "label_en": "Warm Gold",
+      "color": "#f59e0b"
+    },
+    {
+      "id": "neon-cyber",
+      "label_zh": "霓虹赛博",
+      "label_en": "Neon Cyber",
+      "color": "#06b6d4"
+    },
+    {
+      "id": "mist-ink",
+      "label_zh": "烟雨墨韵",
+      "label_en": "Mist & Ink",
+      "color": "#64748b"
+    },
+    {
+      "id": "clear-pastel",
+      "label_zh": "清透粉彩",
+      "label_en": "Clear Pastel",
+      "color": "#f472b6"
+    },
+    {
+      "id": "dark-gothic",
+      "label_zh": "暗夜哥特",
+      "label_en": "Dark Gothic",
+      "color": "#6366f1"
+    },
+    {
+      "id": "epic-cinema",
+      "label_zh": "史诗电影",
+      "label_en": "Epic Cinema",
+      "color": "#ef4444"
+    },
+    {
+      "id": "cozy-craft",
+      "label_zh": "治愈手作",
+      "label_en": "Cozy Craft",
+      "color": "#22c55e"
+    },
+    {
+      "id": "retro-pixel",
+      "label_zh": "复古像素",
+      "label_en": "Retro Pixel",
+      "color": "#a855f7"
+    }
+  ],
+  "presets": [
+    {
+      "id": "anima-modern-cel",
+      "category": "anima-2d",
+      "style_category": "anime-cel",
+      "name": {
+        "zh-CN": "现代动画赛璐珞",
+        "en": "Anima Modern Cel"
+      },
+      "label_zh": "现代动画赛璐珞",
+      "label_en": "Anima Modern Cel",
+      "summary": {
+        "zh-CN": "干净明快的番剧主视觉赛璐珞，锐利线稿与清透高光，开箱即出纯正二次元",
+        "en": "Crisp modern broadcast anime cel shading with clean outlines and vibrant clarity"
+      },
+      "summary_zh": "干净明快的番剧主视觉赛璐珞，锐利线稿与清透高光，开箱即出纯正二次元",
+      "summary_en": "Crisp modern broadcast anime cel shading with clean outlines and vibrant clarity",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": true,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "anima",
+      "engine": "anima",
+      "aspect": "2:3",
+      "width": 832,
+      "height": 1248,
+      "steps": 30,
+      "cfg": 4.5,
+      "sampler": "er_sde",
+      "scheduler": "simple",
+      "style_id": "001-anime-cel-modern-anime-cel",
+      "loras": [],
+      "default_blocks": [
+        "med_cel_shading",
+        "light_high_key",
+        "cam_cowboy_shot",
+        "pal_sakura_pastel",
+        "fin_crisp_lineart"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, clean anime cel shading, crisp lineart, vibrant clear colors, studio key visual",
+        "zh-CN": "{subject}，清透现代动画赛璐珞上色，均匀利落细密线稿，高饱和明快配色"
+      },
+      "prompt_en": "{subject}, clean anime cel shading, crisp lineart, vibrant clear colors, studio key visual",
+      "prompt_zh": "{subject}，清透现代动画赛璐珞上色，均匀利落细密线稿，高饱和明快配色",
+      "example_subject": {
+        "en": "1girl, silver hair, school blazer, holding wooden katana on sunlit academy rooftop, windblown hair",
+        "zh-CN": "阳光明媚的学院天台上迎风执木刀的银发少女，发丝轻扬"
+      },
+      "mood_tags": [
+        "clear-pastel"
+      ],
+      "thumbnail": "presets/anima-modern-cel.webp",
+      "thumbnail_manifest": {
+        "path": "presets/anima-modern-cel.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "010796daf4f04e81d9bd599e0c3a8097b431fc85224ed403087224bc88a4abef"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "fast-turbo",
+          "is_default": false,
+          "label_zh": "8步极速 Turbo",
+          "label_en": "8-Step Fast Turbo",
+          "overrides": {
+            "steps": 8,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple",
+            "loras": [
+              {
+                "id": "anima_turbo_lora_v02",
+                "filename": "anima-turbo-lora-v0.2.safetensors",
+                "family": "anima",
+                "strength": 1.0,
+                "trigger_word": ""
+              }
+            ]
+          }
+        },
+        {
+          "id": "wide-keyframe",
+          "is_default": false,
+          "label_zh": "16:9 番剧宽屏",
+          "label_en": "16:9 Keyframe",
+          "overrides": {
+            "aspect": "16:9",
+            "width": 1376,
+            "height": 768,
+            "default_blocks": [
+              "med_cel_shading",
+              "light_golden_rim",
+              "cam_epic_wide",
+              "fin_crisp_lineart"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "anima-theatrical-film",
+      "category": "anima-2d",
+      "style_category": "anime-cel",
+      "name": {
+        "zh-CN": "剧场版流光云景",
+        "en": "Anima Theatrical Film"
+      },
+      "label_zh": "剧场版流光云景",
+      "label_en": "Anima Theatrical Film",
+      "summary": {
+        "zh-CN": "新海诚系剧场版通透云海、丁达尔体积光束与电影级柔焦氛围",
+        "en": "Feature-film anime skies with towering cumulus clouds, god rays, and emotional lighting"
+      },
+      "summary_zh": "新海诚系剧场版通透云海、丁达尔体积光束与电影级柔焦氛围",
+      "summary_en": "Feature-film anime skies with towering cumulus clouds, god rays, and emotional lighting",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": true,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "anima",
+      "engine": "anima",
+      "aspect": "16:9",
+      "width": 1376,
+      "height": 768,
+      "steps": 30,
+      "cfg": 4.5,
+      "sampler": "er_sde",
+      "scheduler": "simple",
+      "style_id": "008-anime-cel-shinkai-atmospheric-sky",
+      "loras": [],
+      "default_blocks": [
+        "med_cel_shading",
+        "light_volumetric_rays",
+        "light_golden_rim",
+        "cam_epic_wide",
+        "pal_warm_amber",
+        "fin_bloom_glow"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, luminous theatrical anime film still, towering volumetric clouds, warm lens flare, atmospheric reflections",
+        "zh-CN": "{subject}，剧场版动画级流光云景画风，磅礴积雨云与穿透空气的金色体积光束"
+      },
+      "prompt_en": "{subject}, luminous theatrical anime film still, towering volumetric clouds, warm lens flare, atmospheric reflections",
+      "prompt_zh": "{subject}，剧场版动画级流光云景画风，磅礴积雨云与穿透空气的金色体积光束",
+      "example_subject": {
+        "en": "1girl, white summer dress, standing at lakeside railway crossing looking at towering sunset clouds",
+        "zh-CN": "盛夏黄昏立于湖畔铁道口仰望巨型积雨云的白裙少女"
+      },
+      "mood_tags": [
+        "warm-gold",
+        "epic-cinema"
+      ],
+      "thumbnail": "presets/anima-theatrical-film.webp",
+      "thumbnail_manifest": {
+        "path": "presets/anima-theatrical-film.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "de6bae2d79f346cef4db3c8f08770907110d58d90b9a8ad376a3fc80e1a0cc04"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "fast-turbo",
+          "is_default": false,
+          "label_zh": "8步极速 Turbo",
+          "label_en": "8-Step Fast Turbo",
+          "overrides": {
+            "steps": 8,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple",
+            "loras": [
+              {
+                "id": "anima_turbo_lora_v02",
+                "filename": "anima-turbo-lora-v0.2.safetensors",
+                "family": "anima",
+                "strength": 1.0,
+                "trigger_word": ""
+              }
+            ]
+          }
+        },
+        {
+          "id": "blue-hour",
+          "is_default": false,
+          "label_zh": "蓝调星空版",
+          "label_en": "Blue-Hour Twilight",
+          "overrides": {
+            "default_blocks": [
+              "med_cel_shading",
+              "light_moonlit_mist",
+              "cam_epic_wide",
+              "pal_teal_orange",
+              "fin_bloom_glow"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "anima-retro-90s-ova",
+      "category": "anima-2d",
+      "style_category": "anime-cel",
+      "name": {
+        "zh-CN": "90年代复古 OVA",
+        "en": "Anima 90s Retro OVA"
+      },
+      "label_zh": "90年代复古 OVA",
+      "label_en": "Anima 90s Retro OVA",
+      "summary": {
+        "zh-CN": "经典九十年代手绘赛璐珞、胶片柔光晕染与怀旧暖灰录像带色感",
+        "en": "1990s hand-painted OVA cel animation with analog film grain and warm halation"
+      },
+      "summary_zh": "经典九十年代手绘赛璐珞、胶片柔光晕染与怀旧暖灰录像带色感",
+      "summary_en": "1990s hand-painted OVA cel animation with analog film grain and warm halation",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": true,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "anima",
+      "engine": "anima",
+      "aspect": "4:3",
+      "width": 1152,
+      "height": 896,
+      "steps": 30,
+      "cfg": 4.5,
+      "sampler": "er_sde",
+      "scheduler": "simple",
+      "style_id": "003-anime-cel-90s-retro-ova-anime",
+      "loras": [],
+      "default_blocks": [
+        "med_cel_shading",
+        "light_golden_rim",
+        "cam_cowboy_shot",
+        "pal_warm_amber",
+        "fin_film_grain",
+        "fin_bloom_glow"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, 1990s retro ova anime cel, hand-painted film grain, soft halation, nostalgic analog color palette",
+        "zh-CN": "{subject}，九十年代复古OVA赛璐珞手绘质感，胶片微颗粒与柔焦高光晕染"
+      },
+      "prompt_en": "{subject}, 1990s retro ova anime cel, hand-painted film grain, soft halation, nostalgic analog color palette",
+      "prompt_zh": "{subject}，九十年代复古OVA赛璐珞手绘质感，胶片微颗粒与柔焦高光晕染",
+      "example_subject": {
+        "en": "1girl, short dark hair, flight jacket, leaning on hangar railing at twilight overlooking city lights",
+        "zh-CN": "黄昏时分身穿飞行夹克倚靠机库栏杆远望灯火的短发飞行员少女"
+      },
+      "mood_tags": [
+        "warm-gold",
+        "retro-pixel"
+      ],
+      "thumbnail": "presets/anima-retro-90s-ova.webp",
+      "thumbnail_manifest": {
+        "path": "presets/anima-retro-90s-ova.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "fbe274253b279642e4eef1c26b9055b83f374581ec1958600ef820f0d90d5504"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "fast-turbo",
+          "is_default": false,
+          "label_zh": "8步极速 Turbo",
+          "label_en": "8-Step Fast Turbo",
+          "overrides": {
+            "steps": 8,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple",
+            "loras": [
+              {
+                "id": "anima_turbo_lora_v02",
+                "filename": "anima-turbo-lora-v0.2.safetensors",
+                "family": "anima",
+                "strength": 1.0,
+                "trigger_word": ""
+              }
+            ]
+          }
+        },
+        {
+          "id": "violet-citypop",
+          "is_default": false,
+          "label_zh": "紫红暮色 Citypop",
+          "label_en": "Violet Citypop",
+          "overrides": {
+            "style_id": "004-anime-cel-purple-retro-anime",
+            "default_blocks": [
+              "med_cel_shading",
+              "light_neon_split",
+              "cam_cowboy_shot",
+              "pal_neon_cyber",
+              "fin_film_grain"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "anima-ghibli-watercolor",
+      "category": "anima-2d",
+      "style_category": "anime-cel",
+      "name": {
+        "zh-CN": "治愈手绘水粉动画",
+        "en": "Anima Storybook Gouache"
+      },
+      "label_zh": "治愈手绘水粉动画",
+      "label_en": "Anima Storybook Gouache",
+      "summary": {
+        "zh-CN": "手绘水粉背景配柔和自然日光，满载童话冒险温度与绘本呼吸感",
+        "en": "Warm hand-painted gouache anime storybook look bathed in gentle natural sunlight"
+      },
+      "summary_zh": "手绘水粉背景配柔和自然日光，满载童话冒险温度与绘本呼吸感",
+      "summary_en": "Warm hand-painted gouache anime storybook look bathed in gentle natural sunlight",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": true,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "anima",
+      "engine": "anima",
+      "aspect": "3:2",
+      "width": 1248,
+      "height": 832,
+      "steps": 30,
+      "cfg": 4.5,
+      "sampler": "er_sde",
+      "scheduler": "simple",
+      "style_id": "009-anime-cel-ghibli-hand-painted-gouache",
+      "loras": [],
+      "default_blocks": [
+        "med_watercolor_wash",
+        "light_golden_rim",
+        "cam_epic_wide",
+        "pal_warm_amber",
+        "fin_paper_tooth"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, hand-painted anime gouache background, warm natural sunlight, organic brushwork, cozy storybook cel finish",
+        "zh-CN": "{subject}，手绘水粉治愈动画绘本风，温暖自然日光与松弛饱满的手绘笔触"
+      },
+      "prompt_en": "{subject}, hand-painted anime gouache background, warm natural sunlight, organic brushwork, cozy storybook cel finish",
+      "prompt_zh": "{subject}，手绘水粉治愈动画绘本风，温暖自然日光与松弛饱满的手绘笔触",
+      "example_subject": {
+        "en": "1girl, straw hat, cycling along coastal hillside meadow road with wildflower basket, fluffy summer clouds",
+        "zh-CN": "戴着草帽载满野花篮骑行在海滨山坡草甸小路的少女"
+      },
+      "mood_tags": [
+        "cozy-craft",
+        "warm-gold"
+      ],
+      "thumbnail": "presets/anima-ghibli-watercolor.webp",
+      "thumbnail_manifest": {
+        "path": "presets/anima-ghibli-watercolor.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "6577bf41e0adce40307956776edbbf7e9ad0d68e3042a6941ce4002d09a717d5"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "fast-turbo",
+          "is_default": false,
+          "label_zh": "8步极速 Turbo",
+          "label_en": "8-Step Fast Turbo",
+          "overrides": {
+            "steps": 8,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple",
+            "loras": [
+              {
+                "id": "anima_turbo_lora_v02",
+                "filename": "anima-turbo-lora-v0.2.safetensors",
+                "family": "anima",
+                "strength": 1.0,
+                "trigger_word": ""
+              }
+            ]
+          }
+        },
+        {
+          "id": "translucent-wash",
+          "is_default": false,
+          "label_zh": "清透淡彩水彩",
+          "label_en": "Translucent Wash",
+          "overrides": {
+            "style_id": "014-anime-cel-watercolor-anime-wash",
+            "default_blocks": [
+              "med_watercolor_wash",
+              "light_high_key",
+              "cam_cowboy_shot",
+              "pal_sakura_pastel",
+              "fin_paper_tooth"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "anima-gothic-dark",
+      "category": "anima-2d",
+      "style_category": "anime-cel",
+      "name": {
+        "zh-CN": "暗黑哥特二次元",
+        "en": "Anima Dark Gothic"
+      },
+      "label_zh": "暗黑哥特二次元",
+      "label_en": "Anima Dark Gothic",
+      "summary": {
+        "zh-CN": "冷冽银月与绯红边缘背光交织，深沉暗黑奇幻动漫美学与精致蕾丝金属刻画",
+        "en": "Moody dark-fantasy anime with silver moonlight, obsidian velvet shadows, and crimson rim light"
+      },
+      "summary_zh": "冷冽银月与绯红边缘背光交织，深沉暗黑奇幻动漫美学与精致蕾丝金属刻画",
+      "summary_en": "Moody dark-fantasy anime with silver moonlight, obsidian velvet shadows, and crimson rim light",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": true,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "anima",
+      "engine": "anima",
+      "aspect": "2:3",
+      "width": 832,
+      "height": 1248,
+      "steps": 30,
+      "cfg": 4.5,
+      "sampler": "er_sde",
+      "scheduler": "simple",
+      "style_id": "012-anime-cel-dark-fantasy-anime",
+      "loras": [],
+      "default_blocks": [
+        "med_cel_shading",
+        "light_moonlit_mist",
+        "light_chiaroscuro",
+        "cam_cowboy_shot",
+        "pal_obsidian_crimson",
+        "fin_crisp_lineart"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, dark fantasy anime illustration, moody crimson rim light, dramatic deep shadows, gothic ornate detail",
+        "zh-CN": "{subject}，暗黑哥特奇幻动漫插画，冷月薄雾与绯红边缘轮廓光交织深邃暗影"
+      },
+      "prompt_en": "{subject}, dark fantasy anime illustration, moody crimson rim light, dramatic deep shadows, gothic ornate detail",
+      "prompt_zh": "{subject}，暗黑哥特奇幻动漫插画，冷月薄雾与绯红边缘轮廓光交织深邃暗影",
+      "example_subject": {
+        "en": "1girl, silver hair, gothic black cloak, holding glowing lantern inside crumbling moonlit stone abbey",
+        "zh-CN": "月夜残破古修道院中手持微光提灯的黑袍银发暗黑女审判官"
+      },
+      "mood_tags": [
+        "dark-gothic",
+        "epic-cinema"
+      ],
+      "thumbnail": "presets/anima-gothic-dark.webp",
+      "thumbnail_manifest": {
+        "path": "presets/anima-gothic-dark.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "92e21c5ec0d518ad74d9d2516bc859fcdbe81588cb73059fae3661bcace5e1c6"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "fast-turbo",
+          "is_default": false,
+          "label_zh": "8步极速 Turbo",
+          "label_en": "8-Step Fast Turbo",
+          "overrides": {
+            "steps": 8,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple",
+            "loras": [
+              {
+                "id": "anima_turbo_lora_v02",
+                "filename": "anima-turbo-lora-v0.2.safetensors",
+                "family": "anima",
+                "strength": 1.0,
+                "trigger_word": ""
+              }
+            ]
+          }
+        },
+        {
+          "id": "ashen-silver",
+          "is_default": false,
+          "label_zh": "瓷白低饱和挽歌",
+          "label_en": "Porcelain Ashen",
+          "overrides": {
+            "style_id": "103-gothic-nier-porcelain-mourning-doll",
+            "default_blocks": [
+              "med_cel_shading",
+              "light_moonlit_mist",
+              "cam_cowboy_shot",
+              "pal_low_sat_ash",
+              "fin_crisp_lineart"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "anima-mecha-scifi",
+      "category": "anima-2d",
+      "style_category": "anime-cel",
+      "name": {
+        "zh-CN": "机甲硬核科幻动画",
+        "en": "Anima Mecha & Sci-Fi"
+      },
+      "label_zh": "机甲硬核科幻动画",
+      "label_en": "Anima Mecha & Sci-Fi",
+      "summary": {
+        "zh-CN": "精密装甲分缝线、警示涂装标识与冷峻霓虹高光，专为机甲与科幻动漫打造",
+        "en": "Precision anime mecha drafting with crisp panel seams, industrial decals, and metallic cel highlights"
+      },
+      "summary_zh": "精密装甲分缝线、警示涂装标识与冷峻霓虹高光，专为机甲与科幻动漫打造",
+      "summary_en": "Precision anime mecha drafting with crisp panel seams, industrial decals, and metallic cel highlights",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": true,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "anima",
+      "engine": "anima",
+      "aspect": "16:9",
+      "width": 1376,
+      "height": 768,
+      "steps": 30,
+      "cfg": 4.5,
+      "sampler": "er_sde",
+      "scheduler": "simple",
+      "style_id": "017-anime-cel-mecha-technical-anime",
+      "loras": [],
+      "default_blocks": [
+        "med_cel_shading",
+        "light_neon_split",
+        "cam_low_angle",
+        "pal_neon_cyber",
+        "fin_crisp_lineart",
+        "fin_metallic_spec"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, sharp mechanical anime drafting, crisp panel seams, industrial decals, metallic cel shading, nocturnal sci-fi",
+        "zh-CN": "{subject}，精密日系机甲硬核动画风格，考究装甲刻线、工业标识与冷冽金属高光"
+      },
+      "prompt_en": "{subject}, sharp mechanical anime drafting, crisp panel seams, industrial decals, metallic cel shading, nocturnal sci-fi",
+      "prompt_zh": "{subject}，精密日系机甲硬核动画风格，考究装甲刻线、工业标识与冷冽金属高光",
+      "example_subject": {
+        "en": "white and cobalt heavy orbital mecha standing in illuminated launch catapult bay, glowing thrusters",
+        "zh-CN": "灯光璀璨的弹射甲板上整装待发的蓝白配色重装轨道突击机甲"
+      },
+      "mood_tags": [
+        "neon-cyber",
+        "epic-cinema"
+      ],
+      "thumbnail": "presets/anima-mecha-scifi.webp",
+      "thumbnail_manifest": {
+        "path": "presets/anima-mecha-scifi.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "688624fb8f4a9402646e4dd2e0a739bdbff2cc9a9a98557e4d812d80fbe37719"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "fast-turbo",
+          "is_default": false,
+          "label_zh": "8步极速 Turbo",
+          "label_en": "8-Step Fast Turbo",
+          "overrides": {
+            "steps": 8,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple",
+            "loras": [
+              {
+                "id": "anima_turbo_lora_v02",
+                "filename": "anima-turbo-lora-v0.2.safetensors",
+                "family": "anima",
+                "strength": 1.0,
+                "trigger_word": ""
+              }
+            ]
+          }
+        },
+        {
+          "id": "cockpit-closeup",
+          "is_default": false,
+          "label_zh": "驾驶舱全息特写",
+          "label_en": "Cockpit HUD",
+          "overrides": {
+            "style_id": "277-cyberpunk-mecha-mecha-cockpit-hud",
+            "default_blocks": [
+              "med_cel_shading",
+              "light_neon_split",
+              "cam_closeup_portrait",
+              "pal_neon_cyber",
+              "fin_crisp_lineart"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "anima-lightnovel-cover",
+      "category": "anima-2d",
+      "style_category": "gpt-25d",
+      "name": {
+        "zh-CN": "轻小说精致封面",
+        "en": "Anima Light-Novel Cover"
+      },
+      "label_zh": "轻小说精致封面",
+      "label_en": "Anima Light-Novel Cover",
+      "summary": {
+        "zh-CN": "细腻发丝与通透次表面光感，兼具赛璐珞清透与半厚涂华丽细节的畅销轻小说质感",
+        "en": "High-craft light novel cover illustration blending luminous eyes, delicate strands, and airy glow"
+      },
+      "summary_zh": "细腻发丝与通透次表面光感，兼具赛璐珞清透与半厚涂华丽细节的畅销轻小说质感",
+      "summary_en": "High-craft light novel cover illustration blending luminous eyes, delicate strands, and airy glow",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": true,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "anima",
+      "engine": "anima",
+      "aspect": "2:3",
+      "width": 832,
+      "height": 1248,
+      "steps": 30,
+      "cfg": 4.5,
+      "sampler": "er_sde",
+      "scheduler": "simple",
+      "style_id": "034-gpt-25d-gpt-anime-render-core",
+      "loras": [],
+      "default_blocks": [
+        "med_cel_shading",
+        "light_golden_rim",
+        "cam_cowboy_shot",
+        "pal_sakura_pastel",
+        "fin_ultra_clean",
+        "fin_bloom_glow"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, refined light novel cover illustration, ultra-fine hair strands, luminous detailed eyes, airy studio clarity",
+        "zh-CN": "{subject}，畅销轻小说精致封面画风，根根分明细腻发丝与宝石般清透高光眼神"
+      },
+      "prompt_en": "{subject}, refined light novel cover illustration, ultra-fine hair strands, luminous detailed eyes, airy studio clarity",
+      "prompt_zh": "{subject}，畅销轻小说精致封面画风，根根分明细腻发丝与宝石般清透高光眼神",
+      "example_subject": {
+        "en": "1girl, long lavender hair, white beret, holding brass compass beside floating autumn petals in sunlit library",
+        "zh-CN": "阳光古典书馆中手持黄铜罗盘、花瓣轻舞的淡紫长发轻小说女主角"
+      },
+      "mood_tags": [
+        "clear-pastel",
+        "warm-gold"
+      ],
+      "thumbnail": "presets/anima-lightnovel-cover.webp",
+      "thumbnail_manifest": {
+        "path": "presets/anima-lightnovel-cover.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "0965e317abdffd0cb0b9d32a3dff3f9cf58d6d6ad3b4e9e0a6520f2fdeb375b9"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "fast-turbo",
+          "is_default": false,
+          "label_zh": "8步极速 Turbo",
+          "label_en": "8-Step Fast Turbo",
+          "overrides": {
+            "steps": 8,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple",
+            "loras": [
+              {
+                "id": "anima_turbo_lora_v02",
+                "filename": "anima-turbo-lora-v0.2.safetensors",
+                "family": "anima",
+                "strength": 1.0,
+                "trigger_word": ""
+              }
+            ]
+          }
+        },
+        {
+          "id": "soft-watercolor",
+          "is_default": false,
+          "label_zh": "柔彩梦幻绘本",
+          "label_en": "Soft Pastel Dream",
+          "overrides": {
+            "style_id": "054-gpt-25d-dreamy-pastel-2-5d",
+            "default_blocks": [
+              "med_watercolor_wash",
+              "light_high_key",
+              "cam_cowboy_shot",
+              "pal_sakura_pastel",
+              "fin_bloom_glow"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "anima-game-splash",
+      "category": "anima-2d",
+      "style_category": "anime-cel",
+      "name": {
+        "zh-CN": "手游 SSR 高燃立绘",
+        "en": "Anima Gacha SSR Splash"
+      },
+      "label_zh": "手游 SSR 高燃立绘",
+      "label_en": "Anima Gacha SSR Splash",
+      "summary": {
+        "zh-CN": "放射状动态构图、璀璨元素粒子与华丽衣袂层次，一键打造抽卡级二次元大立绘",
+        "en": "Dynamic gacha SSR splash key art with sweeping particle trails and dramatic radial lighting"
+      },
+      "summary_zh": "放射状动态构图、璀璨元素粒子与华丽衣袂层次，一键打造抽卡级二次元大立绘",
+      "summary_en": "Dynamic gacha SSR splash key art with sweeping particle trails and dramatic radial lighting",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": true,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "anima",
+      "engine": "anima",
+      "aspect": "16:9",
+      "width": 1376,
+      "height": 768,
+      "steps": 30,
+      "cfg": 4.5,
+      "sampler": "er_sde",
+      "scheduler": "simple",
+      "style_id": "016-anime-cel-gacha-ssr-splash-art",
+      "loras": [],
+      "default_blocks": [
+        "med_cel_shading",
+        "light_volumetric_rays",
+        "cam_low_angle",
+        "pal_teal_orange",
+        "fin_ultra_clean",
+        "fin_metallic_spec"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, ornate gacha ssr splash art, sweeping luminous particle effects, dynamic radial composition, dramatic rim light",
+        "zh-CN": "{subject}，手游SSR抽卡级华丽立绘，放射状高燃构图、璀璨元素粒子与精致服饰层次"
+      },
+      "prompt_en": "{subject}, ornate gacha ssr splash art, sweeping luminous particle effects, dynamic radial composition, dramatic rim light",
+      "prompt_zh": "{subject}，手游SSR抽卡级华丽立绘，放射状高燃构图、璀璨元素粒子与精致服饰层次",
+      "example_subject": {
+        "en": "1girl, celestial valkyrie, summoning crystal spears midair, sweeping ribbon drapery, radiant sapphire energy burst",
+        "zh-CN": "凌空召唤晶蓝光枪阵列、星辉粒子爆发的星穹女武神SSR立绘"
+      },
+      "mood_tags": [
+        "epic-cinema",
+        "neon-cyber"
+      ],
+      "thumbnail": "presets/anima-game-splash.webp",
+      "thumbnail_manifest": {
+        "path": "presets/anima-game-splash.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "f5fe43bb477c5a645f0c6c5daaee86974d3f13ed1812f5e40d8ce74efda8dfe6"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "fast-turbo",
+          "is_default": false,
+          "label_zh": "8步极速 Turbo",
+          "label_en": "8-Step Fast Turbo",
+          "overrides": {
+            "steps": 8,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple",
+            "loras": [
+              {
+                "id": "anima_turbo_lora_v02",
+                "filename": "anima-turbo-lora-v0.2.safetensors",
+                "family": "anima",
+                "strength": 1.0,
+                "trigger_word": ""
+              }
+            ]
+          }
+        },
+        {
+          "id": "vertical-card",
+          "is_default": false,
+          "label_zh": "竖屏角色卡 2:3",
+          "label_en": "Vertical Card 2:3",
+          "overrides": {
+            "aspect": "2:3",
+            "width": 832,
+            "height": 1248
+          }
+        }
+      ]
+    },
+    {
+      "id": "concept-epic-keyframe",
+      "category": "game-concept",
+      "style_category": "mj-concept",
+      "name": {
+        "zh-CN": "史诗奇幻概念原画",
+        "en": "Epic Fantasy Concept Keyframe"
+      },
+      "label_zh": "史诗奇幻概念原画",
+      "label_en": "Epic Fantasy Concept Keyframe",
+      "summary": {
+        "zh-CN": "MOSS 中文强构图 + Krea 2 高精厚涂润色，打造电影级史诗世界观场景关键帧",
+        "en": "Dual-pass MOSS composition + Krea 2 painterly finish for monumental fantasy concept art"
+      },
+      "summary_zh": "MOSS 中文强构图 + Krea 2 高精厚涂润色，打造电影级史诗世界观场景关键帧",
+      "summary_en": "Dual-pass MOSS composition + Krea 2 painterly finish for monumental fantasy concept art",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "moss+krea2",
+      "engine": "moss",
+      "aspect": "16:9",
+      "width": 1376,
+      "height": 768,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "067-mj-concept-mj-epic-concept-keyframe",
+      "loras": [
+        {
+          "id": "b2_style_k2_kook_fantasy",
+          "filename": "b2_k2_kook_fantasy.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.85,
+          "trigger_word": ""
+        }
+      ],
+      "default_blocks": [
+        "med_oil_impasto",
+        "light_volumetric_rays",
+        "cam_epic_wide",
+        "pal_warm_amber"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, epic fantasy concept art keyframe, sweeping atmospheric perspective, rich painterly surface textures",
+        "zh-CN": "{subject}，史诗奇幻概念原画关键帧，宏大空气透视与厚重电影级厚涂笔触"
+      },
+      "prompt_en": "{subject}, epic fantasy concept art keyframe, sweeping atmospheric perspective, rich painterly surface textures",
+      "prompt_zh": "{subject}，史诗奇幻概念原画关键帧，宏大空气透视与厚重电影级厚涂笔触",
+      "example_subject": {
+        "en": "silver-haired swordswoman standing atop a snowy cliff overlooking ancient mountain spires at sunrise",
+        "zh-CN": "日出雪崖之上俯瞰远方古老群山尖塔的白发女剑士"
+      },
+      "mood_tags": [
+        "epic-cinema",
+        "warm-gold"
+      ],
+      "thumbnail": "presets/concept-epic-keyframe.webp",
+      "thumbnail_manifest": {
+        "path": "presets/concept-epic-keyframe.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "5dccef533160ea8fc47898b651f46f681633b0ffe3332e3bcbfd1e8ba693c76d"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "fast-krea2",
+          "is_default": false,
+          "label_zh": "Krea 2 单步极速",
+          "label_en": "Krea 2 Fast Single-Pass",
+          "overrides": {
+            "pipeline": "krea2",
+            "engine": "krea2",
+            "steps": 8,
+            "cfg": 1.0
+          }
+        },
+        {
+          "id": "portrait-poster",
+          "is_default": false,
+          "label_zh": "竖幅概念海报 2:3",
+          "label_en": "Vertical Poster 2:3",
+          "overrides": {
+            "aspect": "2:3",
+            "width": 832,
+            "height": 1248
+          }
+        }
+      ]
+    },
+    {
+      "id": "concept-megalithic-vista",
+      "category": "game-concept",
+      "style_category": "mj-concept",
+      "name": {
+        "zh-CN": "巨构建筑奇观",
+        "en": "Megalithic Architecture Vista"
+      },
+      "label_zh": "巨构建筑奇观",
+      "label_en": "Megalithic Architecture Vista",
+      "summary": {
+        "zh-CN": "冷峻粗犷主义超宏观巨构体量与层叠雾气纵深，凸显科幻奇幻史诗压迫感",
+        "en": "Monumental brutalist megastructures wrapped in layered atmospheric mist and colossal scale"
+      },
+      "summary_zh": "冷峻粗犷主义超宏观巨构体量与层叠雾气纵深，凸显科幻奇幻史诗压迫感",
+      "summary_en": "Monumental brutalist megastructures wrapped in layered atmospheric mist and colossal scale",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "moss+krea2",
+      "engine": "moss",
+      "aspect": "16:9",
+      "width": 1376,
+      "height": 768,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "069-mj-concept-megalithic-architecture",
+      "loras": [],
+      "default_blocks": [
+        "light_volumetric_rays",
+        "cam_epic_wide",
+        "pal_low_sat_ash",
+        "fin_ultra_clean"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, monumental brutalist megastructure concept art, vast atmospheric haze, towering architectural scale",
+        "zh-CN": "{subject}，巨构粗犷主义建筑奇观概念原画，层叠迷雾空间纵深与震撼体量比例"
+      },
+      "prompt_en": "{subject}, monumental brutalist megastructure concept art, vast atmospheric haze, towering architectural scale",
+      "prompt_zh": "{subject}，巨构粗犷主义建筑奇观概念原画，层叠迷雾空间纵深与震撼体量比例",
+      "example_subject": {
+        "en": "colossal stepped concrete monolith rising from a misty desert canyon with tiny caravan below",
+        "zh-CN": "迷雾峡谷底拔地而起的阶梯式巨型混凝土纪念碑与渺小商队"
+      },
+      "mood_tags": [
+        "epic-cinema",
+        "dark-gothic"
+      ],
+      "thumbnail": "presets/concept-megalithic-vista.webp",
+      "thumbnail_manifest": {
+        "path": "presets/concept-megalithic-vista.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "5f60676967d9f00df43708fdd28fc3f5a9846191e8a4ecec7254c6abde2d5129"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "golden-dust",
+          "is_default": false,
+          "label_zh": "沙丘暖金尘雾",
+          "label_en": "Golden Desert Dust",
+          "overrides": {
+            "default_blocks": [
+              "light_golden_rim",
+              "cam_epic_wide",
+              "pal_warm_amber"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "concept-floating-citadel",
+      "category": "game-concept",
+      "style_category": "mj-concept",
+      "name": {
+        "zh-CN": "浮空圣城绘景",
+        "en": "Floating Sky Citadel"
+      },
+      "label_zh": "浮空圣城绘景",
+      "label_en": "Floating Sky Citadel",
+      "summary": {
+        "zh-CN": "穿透浩瀚云海的金色圣光与白玉高塔绘景，适合奇幻主城概念与宣传大片",
+        "en": "Majestic aerial matte painting of skyborne citadels bathed in golden sunbeams above clouds"
+      },
+      "summary_zh": "穿透浩瀚云海的金色圣光与白玉高塔绘景，适合奇幻主城概念与宣传大片",
+      "summary_en": "Majestic aerial matte painting of skyborne citadels bathed in golden sunbeams above clouds",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "moss+krea2",
+      "engine": "moss",
+      "aspect": "16:9",
+      "width": 1376,
+      "height": 768,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "070-mj-concept-floating-sky-citadel",
+      "loras": [
+        {
+          "id": "cand_pixiv_k2_luminous",
+          "filename": "cand_k2_luminous_anime.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.75,
+          "trigger_word": "luminous anime film style"
+        }
+      ],
+      "default_blocks": [
+        "light_volumetric_rays",
+        "light_golden_rim",
+        "cam_epic_wide",
+        "pal_warm_amber",
+        "fin_bloom_glow"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, majestic aerial matte painting, radiant golden sunbeams piercing sea of clouds, grand architectural depth",
+        "zh-CN": "{subject}，浮空圣城云海数字绘景，穿透翻涌云海的金色天光与宏伟建筑纵深"
+      },
+      "prompt_en": "{subject}, majestic aerial matte painting, radiant golden sunbeams piercing sea of clouds, grand architectural depth",
+      "prompt_zh": "{subject}，浮空圣城云海数字绘景，穿透翻涌云海的金色天光与宏伟建筑纵深",
+      "example_subject": {
+        "en": "floating white-marble sky citadel with cascading waterfalls suspended above golden cumulus clouds",
+        "zh-CN": "瀑布倾泻入翻涌金云、悬浮苍穹的白玉浮空圣城"
+      },
+      "mood_tags": [
+        "warm-gold",
+        "epic-cinema"
+      ],
+      "thumbnail": "presets/concept-floating-citadel.webp",
+      "thumbnail_manifest": {
+        "path": "presets/concept-floating-citadel.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "332778c02ce4ec04ad4e1f45b8fe91a5a5062f682bd866cd4c5b3ca16f1d8e21"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "twilight-magic",
+          "is_default": false,
+          "label_zh": "暮色魔法极光",
+          "label_en": "Twilight Magic",
+          "overrides": {
+            "default_blocks": [
+              "light_moonlit_mist",
+              "cam_epic_wide",
+              "pal_teal_orange",
+              "fin_bloom_glow"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "concept-gothic-ashen",
+      "category": "game-concept",
+      "style_category": "gothic-nier",
+      "name": {
+        "zh-CN": "灰烬挽歌哥特美学",
+        "en": "Ashen Elegy Gothic Concept"
+      },
+      "label_zh": "灰烬挽歌哥特美学",
+      "label_en": "Ashen Elegy Gothic Concept",
+      "summary": {
+        "zh-CN": "极低饱和度灰烬银灰、吸光天鹅绒与氧化银雕花，尼尔式冷峻诗意暗黑美学",
+        "en": "Ultra-desaturated silver-gray gothic concept art with matte velvet contrast and poetic elegance"
+      },
+      "summary_zh": "极低饱和度灰烬银灰、吸光天鹅绒与氧化银雕花，尼尔式冷峻诗意暗黑美学",
+      "summary_en": "Ultra-desaturated silver-gray gothic concept art with matte velvet contrast and poetic elegance",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "moss+krea2",
+      "engine": "moss",
+      "aspect": "3:4",
+      "width": 896,
+      "height": 1152,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "100-gothic-nier-ashen-elegy-velvet",
+      "loras": [
+        {
+          "id": "cand_style_k2_darkbrush",
+          "filename": "cand_k2_official_darkbrush.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.65,
+          "trigger_word": "monochrome ink wash style"
+        }
+      ],
+      "default_blocks": [
+        "light_moonlit_mist",
+        "cam_cowboy_shot",
+        "pal_low_sat_ash",
+        "fin_ultra_clean"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, extremely desaturated silver-gray gothic palette, light-absorbing matte charcoal velvet, tarnished silver filigree",
+        "zh-CN": "{subject}，极低饱和灰烬挽歌哥特美学，吸光哑黑天鹅绒与暗银雕花的冷峻优雅"
+      },
+      "prompt_en": "{subject}, extremely desaturated silver-gray gothic palette, light-absorbing matte charcoal velvet, tarnished silver filigree",
+      "prompt_zh": "{subject}，极低饱和灰烬挽歌哥特美学，吸光哑黑天鹅绒与暗银雕花的冷峻优雅",
+      "example_subject": {
+        "en": "solemn knightess in matte black velvet cloak standing inside a silent ruined marble nave",
+        "zh-CN": "静立于荒废大理石圣殿中的哑黑天鹅绒披风孤寂女骑士"
+      },
+      "mood_tags": [
+        "dark-gothic",
+        "mist-ink"
+      ],
+      "thumbnail": "presets/concept-gothic-ashen.webp",
+      "thumbnail_manifest": {
+        "path": "presets/concept-gothic-ashen.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "feb9fb8df268caeba774f10a4e5ccd7ce9815496231f2a7c80d164b148235cf6"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "crimson-accent",
+          "is_default": false,
+          "label_zh": "单点绯红锚点",
+          "label_en": "Selective Crimson",
+          "overrides": {
+            "style_id": "112-gothic-nier-crimson-window-contrast",
+            "default_blocks": [
+              "light_chiaroscuro",
+              "cam_cowboy_shot",
+              "pal_obsidian_crimson"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "concept-cyber-neotokyo",
+      "category": "game-concept",
+      "style_category": "cyberpunk-mecha",
+      "name": {
+        "zh-CN": "新东京雨夜赛博",
+        "en": "Neo-Tokyo Rainy Cyber"
+      },
+      "label_zh": "新东京雨夜赛博",
+      "label_en": "Neo-Tokyo Rainy Cyber",
+      "summary": {
+        "zh-CN": "青蓝与品红全息霓虹辉光映照雨湿街道，高反差潮湿赛博朋克都市概念",
+        "en": "Rain-drenched nocturnal cyberpunk cityscapes with vivid cyan-magenta neon reflections"
+      },
+      "summary_zh": "青蓝与品红全息霓虹辉光映照雨湿街道，高反差潮湿赛博朋克都市概念",
+      "summary_en": "Rain-drenched nocturnal cyberpunk cityscapes with vivid cyan-magenta neon reflections",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "krea2",
+      "engine": "krea2",
+      "aspect": "16:9",
+      "width": 1376,
+      "height": 768,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "265-cyberpunk-mecha-neo-tokyo-rainy-neon",
+      "loras": [
+        {
+          "id": "b2_pixiv_k2_cyberglimmer",
+          "filename": "b2_k2_cyberglimmer_cg.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.8,
+          "trigger_word": ""
+        }
+      ],
+      "default_blocks": [
+        "light_neon_split",
+        "cam_epic_wide",
+        "pal_neon_cyber",
+        "fin_metallic_spec"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, rain-drenched nocturnal cyberpunk grading, vivid cyan and magenta holographic glow, wet reflective surface speculars",
+        "zh-CN": "{subject}，新东京雨夜赛博霓虹概念风，高饱和青红全息辉光与潮湿街道镜面反光"
+      },
+      "prompt_en": "{subject}, rain-drenched nocturnal cyberpunk grading, vivid cyan and magenta holographic glow, wet reflective surface speculars",
+      "prompt_zh": "{subject}，新东京雨夜赛博霓虹概念风，高饱和青红全息辉光与潮湿街道镜面反光",
+      "example_subject": {
+        "en": "rain-slicked vertical cyberpunk alley packed with glowing holographic signs and steaming noodle stalls",
+        "zh-CN": "全息招牌林立、热气蒸腾的雨夜垂直赛博都市深巷"
+      },
+      "mood_tags": [
+        "neon-cyber",
+        "dark-gothic"
+      ],
+      "thumbnail": "presets/concept-cyber-neotokyo.webp",
+      "thumbnail_manifest": {
+        "path": "presets/concept-cyber-neotokyo.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "01a7ef869bc0bc01ea48aee70ea2221f099d0b8519ebd5c0cdd851520a21172f"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "dual-moss",
+          "is_default": false,
+          "label_zh": "MOSS 双阶中文增强",
+          "label_en": "MOSS Dual-Pass",
+          "overrides": {
+            "pipeline": "moss+krea2",
+            "engine": "moss"
+          }
+        },
+        {
+          "id": "vertical-street",
+          "is_default": false,
+          "label_zh": "竖幅高楼构图 9:16",
+          "label_en": "Vertical 9:16",
+          "overrides": {
+            "aspect": "9:16",
+            "width": 768,
+            "height": 1376
+          }
+        }
+      ]
+    },
+    {
+      "id": "concept-moba-splash",
+      "category": "game-concept",
+      "style_category": "game-splash",
+      "name": {
+        "zh-CN": "MOBA 英雄史诗美宣",
+        "en": "AAA MOBA Hero Splash"
+      },
+      "label_zh": "MOBA 英雄史诗美宣",
+      "label_en": "AAA MOBA Hero Splash",
+      "summary": {
+        "zh-CN": "极具张力的对角线动感构图、元素粒子特效与凌厉轮廓光，3A 级英雄宣传海报",
+        "en": "High-impact MOBA champion splash art with kinetic framing, spell particles, and rim lighting"
+      },
+      "summary_zh": "极具张力的对角线动感构图、元素粒子特效与凌厉轮廓光，3A 级英雄宣传海报",
+      "summary_en": "High-impact MOBA champion splash art with kinetic framing, spell particles, and rim lighting",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "moss+krea2",
+      "engine": "moss",
+      "aspect": "16:9",
+      "width": 1376,
+      "height": 768,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "331-game-splash-moba-champion-splash",
+      "loras": [
+        {
+          "id": "b2_style_k2_kook_fantasy",
+          "filename": "b2_k2_kook_fantasy.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.85,
+          "trigger_word": ""
+        }
+      ],
+      "default_blocks": [
+        "light_volumetric_rays",
+        "cam_low_angle",
+        "pal_teal_orange",
+        "fin_ultra_clean",
+        "fin_metallic_spec"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, aaa moba champion splash art, sweeping diagonal kinetic framing, dazzling elemental spell particles, cinematic rim light",
+        "zh-CN": "{subject}，3A级MOBA英雄史诗海报立绘，对角线爆发构图、璀璨元素特效与锐利电影轮廓光"
+      },
+      "prompt_en": "{subject}, aaa moba champion splash art, sweeping diagonal kinetic framing, dazzling elemental spell particles, cinematic rim light",
+      "prompt_zh": "{subject}，3A级MOBA英雄史诗海报立绘，对角线爆发构图、璀璨元素特效与锐利电影轮廓光",
+      "example_subject": {
+        "en": "agile storm-blade champion leaping off shattered temple ruins surrounded by emerald wind arcs",
+        "zh-CN": "翠绿风暴刀气环绕、凌空跃离残破神殿的MOBA疾风女剑豪"
+      },
+      "mood_tags": [
+        "epic-cinema",
+        "neon-cyber"
+      ],
+      "thumbnail": "presets/concept-moba-splash.webp",
+      "thumbnail_manifest": {
+        "path": "presets/concept-moba-splash.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "ea6e6f233c1b95b7177bd623cbf92e5df497b6dbebf9204748adc75db9229e5c"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "tcg-card",
+          "is_default": false,
+          "label_zh": "集换卡牌构图 3:4",
+          "label_en": "TCG Card 3:4",
+          "overrides": {
+            "aspect": "3:4",
+            "width": 896,
+            "height": 1152,
+            "style_id": "332-game-splash-tcg-mythic-foil-card"
+          }
+        }
+      ]
+    },
+    {
+      "id": "pixel-64-chibi-sprite",
+      "category": "pixel-forge",
+      "style_category": "pixel-hd2d",
+      "name": {
+        "zh-CN": "64px 真像素 Q 版精灵",
+        "en": "64px True-Pixel Chibi Sprite"
+      },
+      "label_zh": "64px 真像素 Q 版精灵",
+      "label_en": "64px True-Pixel Chibi Sprite",
+      "summary": {
+        "zh-CN": "严格 64×64 像素网格、硬二值透明抠图与 32 色限定调色板，零伪像素毛边",
+        "en": "Strict 64x64 pixel grid chibi character sprite with hard binary alpha and clean 32-color palette"
+      },
+      "summary_zh": "严格 64×64 像素网格、硬二值透明抠图与 32 色限定调色板，零伪像素毛边",
+      "summary_en": "Strict 64x64 pixel grid chibi character sprite with hard binary alpha and clean 32-color palette",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "pixel",
+      "pipeline": "krea2_pixel",
+      "engine": "krea2",
+      "aspect": "1:1",
+      "width": 1024,
+      "height": 1024,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "pixel_grid": 64,
+      "max_colors": 32,
+      "remove_bg": true,
+      "preview_scale": 4,
+      "style_id": "166-pixel-hd2d-abyssal-64x64-chibi-sprite",
+      "loras": [
+        {
+          "id": "k2_pixel64",
+          "filename": "k2-pixel64.safetensors",
+          "family": "krea2",
+          "strength": 1.0,
+          "trigger_word": "pixel art, 16-bit pixel art, sprite"
+        }
+      ],
+      "default_blocks": [
+        "med_crisp_pixel",
+        "cam_full_body",
+        "fin_ultra_clean"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, 64x64 crisp pixel art character sprite, clean dark outline, flat solid background, hard-edge pixel clusters",
+        "zh-CN": "{subject}，64x64严格网格Q版真像素精灵，干净单像素暗边、纯色底硬边像素块"
+      },
+      "prompt_en": "{subject}, 64x64 crisp pixel art character sprite, clean dark outline, flat solid background, hard-edge pixel clusters",
+      "prompt_zh": "{subject}，64x64严格网格Q版真像素精灵，干净单像素暗边、纯色底硬边像素块",
+      "example_subject": {
+        "en": "2.5-head chibi dark-fantasy demon queen sprite with tiny golden crown and cape, idle stance",
+        "zh-CN": "头戴迷你金冠与披风的2.5头身Q版暗黑奇幻魔王精灵"
+      },
+      "mood_tags": [
+        "retro-pixel",
+        "dark-gothic"
+      ],
+      "thumbnail": "presets/pixel-64-chibi-sprite.webp",
+      "thumbnail_manifest": {
+        "path": "presets/pixel-64-chibi-sprite.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "a2527ef3d5e71e5e495050a73903bc90d2bc24ee1ef3f19f7a7c7bc6449e07e2"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "pixel-32",
+          "is_default": false,
+          "label_zh": "32px 紧凑小精灵",
+          "label_en": "32px Compact",
+          "overrides": {
+            "pixel_grid": 32,
+            "max_colors": 24,
+            "loras": [
+              {
+                "id": "k2_pixel32",
+                "filename": "k2-pixel32.safetensors",
+                "family": "krea2",
+                "strength": 1.0,
+                "trigger_word": "pixel art, 16-bit pixel art, sprite"
+              }
+            ]
+          }
+        },
+        {
+          "id": "pixel-128",
+          "is_default": false,
+          "label_zh": "128px 高精大精灵",
+          "label_en": "128px Detailed",
+          "overrides": {
+            "pixel_grid": 128,
+            "max_colors": 48,
+            "loras": [
+              {
+                "id": "k2_pixel128",
+                "filename": "k2-pixel128.safetensors",
+                "family": "krea2",
+                "strength": 1.0,
+                "trigger_word": "pixel art, 16-bit pixel art"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "pixel-32-game-icons",
+      "category": "pixel-forge",
+      "style_category": "pixel-hd2d",
+      "name": {
+        "zh-CN": "32px 复古游戏道具图标",
+        "en": "32px Retro Game Icons"
+      },
+      "label_zh": "32px 复古游戏道具图标",
+      "label_en": "32px Retro Game Icons",
+      "summary": {
+        "zh-CN": "高对比清晰剪影与点睛单像素高光，专为 RPG 药水、武器、宝石背包图标打造",
+        "en": "High-contrast 32x32 RPG inventory icons with bold silhouettes and crisp single-pixel highlights"
+      },
+      "summary_zh": "高对比清晰剪影与点睛单像素高光，专为 RPG 药水、武器、宝石背包图标打造",
+      "summary_en": "High-contrast 32x32 RPG inventory icons with bold silhouettes and crisp single-pixel highlights",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "pixel",
+      "pipeline": "krea2_pixel",
+      "engine": "krea2",
+      "aspect": "1:1",
+      "width": 1024,
+      "height": 1024,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "pixel_grid": 32,
+      "max_colors": 24,
+      "remove_bg": true,
+      "preview_scale": 6,
+      "style_id": "168-pixel-hd2d-32x32-retro-game-icon",
+      "loras": [
+        {
+          "id": "k2_pixel32",
+          "filename": "k2-pixel32.safetensors",
+          "family": "krea2",
+          "strength": 1.0,
+          "trigger_word": "pixel art, 16-bit pixel art, sprite"
+        }
+      ],
+      "default_blocks": [
+        "med_crisp_pixel",
+        "cam_orthographic",
+        "fin_ultra_clean"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, 32x32 crisp pixel art game icon, bold readable silhouette, clean 1-pixel outline, centered",
+        "zh-CN": "{subject}，32x32经典游戏道具像素图标，高辨识度硬朗剪影与晶亮单像素高光"
+      },
+      "prompt_en": "{subject}, 32x32 crisp pixel art game icon, bold readable silhouette, clean 1-pixel outline, centered",
+      "prompt_zh": "{subject}，32x32经典游戏道具像素图标，高辨识度硬朗剪影与晶亮单像素高光",
+      "example_subject": {
+        "en": "gleaming ruby healing potion flask with golden collar and cork stopper, centered item icon",
+        "zh-CN": "镶金瓶口与软木塞的晶莹红宝石治疗药水像素图标"
+      },
+      "mood_tags": [
+        "retro-pixel",
+        "cozy-craft"
+      ],
+      "thumbnail": "presets/pixel-32-game-icons.webp",
+      "thumbnail_manifest": {
+        "path": "presets/pixel-32-game-icons.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "b3c8dfb61300cca5f30a1d321e7fc27e5dcb63da72c9d9996bc7780a8fb3b75c"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "16-color-snes",
+          "is_default": false,
+          "label_zh": "16色复古限定",
+          "label_en": "16-Color Strict",
+          "overrides": {
+            "max_colors": 16
+          }
+        }
+      ]
+    },
+    {
+      "id": "pixel-128-arcade-fighter",
+      "category": "pixel-forge",
+      "style_category": "pixel-hd2d",
+      "name": {
+        "zh-CN": "128px 街机格斗大精灵",
+        "en": "128px Arcade Fighter Sprite"
+      },
+      "label_zh": "128px 街机格斗大精灵",
+      "label_en": "128px Arcade Fighter Sprite",
+      "summary": {
+        "zh-CN": "卡普空街机黄金时代多阶赛璐珞像素明暗，动态饱满、细节充沛的大尺寸精灵",
+        "en": "Capcom-era 128px arcade fighting game sprite with multi-tone cel pixel shading"
+      },
+      "summary_zh": "卡普空街机黄金时代多阶赛璐珞像素明暗，动态饱满、细节充沛的大尺寸精灵",
+      "summary_en": "Capcom-era 128px arcade fighting game sprite with multi-tone cel pixel shading",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "pixel",
+      "pipeline": "krea2_pixel",
+      "engine": "krea2",
+      "aspect": "1:1",
+      "width": 1024,
+      "height": 1024,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "pixel_grid": 128,
+      "max_colors": 48,
+      "remove_bg": true,
+      "preview_scale": 3,
+      "style_id": "169-pixel-hd2d-128x128-fighting-game-sprite",
+      "loras": [
+        {
+          "id": "k2_pixel128",
+          "filename": "k2-pixel128.safetensors",
+          "family": "krea2",
+          "strength": 1.0,
+          "trigger_word": "pixel art, 16-bit pixel art"
+        }
+      ],
+      "default_blocks": [
+        "med_crisp_pixel",
+        "cam_full_body",
+        "pal_teal_orange"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, 128x128 arcade fighting game pixel sprite, dynamic pose, crisp multi-tone cel pixel shading",
+        "zh-CN": "{subject}，128x128经典街机格斗游戏像素大精灵，动感格斗姿态与多阶赛璐珞点阵明暗"
+      },
+      "prompt_en": "{subject}, 128x128 arcade fighting game pixel sprite, dynamic pose, crisp multi-tone cel pixel shading",
+      "prompt_zh": "{subject}，128x128经典街机格斗游戏像素大精灵，动感格斗姿态与多阶赛璐珞点阵明暗",
+      "example_subject": {
+        "en": "agile martial artist executing a midair spinning flame kick, dynamic arcade combat stance",
+        "zh-CN": "凌空施展烈焰回旋踢的热血街机格斗家像素精灵"
+      },
+      "mood_tags": [
+        "retro-pixel",
+        "epic-cinema"
+      ],
+      "thumbnail": "presets/pixel-128-arcade-fighter.webp",
+      "thumbnail_manifest": {
+        "path": "presets/pixel-128-arcade-fighter.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "d7fc40c628992d2069ad78838fafe93f461ceda3f7cbf4ac4434605b3603bb4a"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "motocross-arcade",
+          "is_default": false,
+          "label_zh": "日系硬派像素风",
+          "label_en": "Arcade Style Mix",
+          "overrides": {
+            "loras": [
+              {
+                "id": "k2_pixel128",
+                "filename": "k2-pixel128.safetensors",
+                "family": "krea2",
+                "strength": 0.7,
+                "trigger_word": "pixel art, 16-bit pixel art"
+              },
+              {
+                "id": "civ_2782223_krea2_motocross",
+                "filename": "civ_2782223_krea2_3133600.safetensors",
+                "family": "krea2",
+                "base_variant": "default",
+                "strength": 0.65,
+                "trigger_word": "@motocross saito, pixel art"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "pixel-16-micro-icons",
+      "category": "pixel-forge",
+      "style_category": "pixel-hd2d",
+      "name": {
+        "zh-CN": "16px 超微像素图标",
+        "en": "16x16 Micro Game Icons"
+      },
+      "label_zh": "16px 超微像素图标",
+      "label_en": "16x16 Micro Game Icons",
+      "summary": {
+        "zh-CN": "专为 16×16 极简微型背包道具与 HUD 状态小图标训练，粒粒精准绝不糊成一团",
+        "en": "Dedicated 16x16 micro-grid pixel art recipe for ultra-compact RPG inventory and HUD icons"
+      },
+      "summary_zh": "专为 16×16 极简微型背包道具与 HUD 状态小图标训练，粒粒精准绝不糊成一团",
+      "summary_en": "Dedicated 16x16 micro-grid pixel art recipe for ultra-compact RPG inventory and HUD icons",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "pixel",
+      "pipeline": "krea2_pixel",
+      "engine": "krea2",
+      "aspect": "1:1",
+      "width": 1024,
+      "height": 1024,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "pixel_grid": 32,
+      "max_colors": 16,
+      "remove_bg": true,
+      "preview_scale": 8,
+      "style_id": "181-pixel-hd2d-pico-8-vivid-16-color",
+      "loras": [
+        {
+          "id": "cand_pixel_k2_16x16",
+          "filename": "cand_k2_pixel_16x16.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 1.0,
+          "trigger_word": "pixel art 16x16 game icon"
+        }
+      ],
+      "default_blocks": [
+        "med_crisp_pixel",
+        "cam_orthographic",
+        "fin_ultra_clean"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, pixel art 16x16 game icon, chunky unmistakable silhouette, strict 16-color palette",
+        "zh-CN": "{subject}，16x16超微极简游戏道具像素图标，大颗粒清晰轮廓与16色复古限定色卡"
+      },
+      "prompt_en": "{subject}, pixel art 16x16 game icon, chunky unmistakable silhouette, strict 16-color palette",
+      "prompt_zh": "{subject}，16x16超微极简游戏道具像素图标，大颗粒清晰轮廓与16色复古限定色卡",
+      "example_subject": {
+        "en": "miniature pixel golden treasure key with sapphire jewel handle",
+        "zh-CN": "嵌有蓝宝石手柄的迷你像素黄金宝箱钥匙"
+      },
+      "mood_tags": [
+        "retro-pixel",
+        "clear-pastel"
+      ],
+      "thumbnail": "presets/pixel-16-micro-icons.webp",
+      "thumbnail_manifest": {
+        "path": "presets/pixel-16-micro-icons.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "1704e8112d5b47be49c5343f0f94c6a31e877a3247ad61b6359d94af70157f7c"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "gameboy-4shade",
+          "is_default": false,
+          "label_zh": "掌机四阶墨绿",
+          "label_en": "GameBoy 4-Shade",
+          "overrides": {
+            "style_id": "180-pixel-hd2d-gameboy-4-shade-olive",
+            "max_colors": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "pixel-sideview-platformer",
+      "category": "pixel-forge",
+      "style_category": "pixel-hd2d",
+      "name": {
+        "zh-CN": "横版卷轴像素精灵",
+        "en": "Side-View Platformer Pixel"
+      },
+      "label_zh": "横版卷轴像素精灵",
+      "label_en": "Side-View Platformer Pixel",
+      "summary": {
+        "zh-CN": "专为银河城与横版动作独立游戏打造的纯侧视角清晰像素角色与动作帧风格",
+        "en": "Clean side-view pixel sprite aesthetic tuned for metroidvania and 2D action platformers"
+      },
+      "summary_zh": "专为银河城与横版动作独立游戏打造的纯侧视角清晰像素角色与动作帧风格",
+      "summary_en": "Clean side-view pixel sprite aesthetic tuned for metroidvania and 2D action platformers",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "pixel",
+      "pipeline": "krea2_pixel",
+      "engine": "krea2",
+      "aspect": "1:1",
+      "width": 1024,
+      "height": 1024,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "pixel_grid": 64,
+      "max_colors": 32,
+      "remove_bg": true,
+      "preview_scale": 4,
+      "style_id": "179-pixel-hd2d-metroidvania-gothic-pixel",
+      "loras": [
+        {
+          "id": "civ_2988089_krea2_sideview",
+          "filename": "civ_2988089_krea2_3388535.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.9,
+          "trigger_word": "pixelart-sideview"
+        }
+      ],
+      "default_blocks": [
+        "med_crisp_pixel",
+        "cam_full_body",
+        "pal_obsidian_crimson"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, pixelart-sideview, crisp 2d side-scrolling platformer sprite, clean readable silhouette",
+        "zh-CN": "{subject}，横版卷轴银河城纯侧视像素精灵，清晰轮廓与硬派复古游戏点阵明暗"
+      },
+      "prompt_en": "{subject}, pixelart-sideview, crisp 2d side-scrolling platformer sprite, clean readable silhouette",
+      "prompt_zh": "{subject}，横版卷轴银河城纯侧视像素精灵，清晰轮廓与硬派复古游戏点阵明暗",
+      "example_subject": {
+        "en": "hooded gothic hunter holding a silver whip in side-view ready combat pose",
+        "zh-CN": "手执银鞭、侧身戒备的哥特银河城猎人横版精灵"
+      },
+      "mood_tags": [
+        "retro-pixel",
+        "dark-gothic"
+      ],
+      "thumbnail": "presets/pixel-sideview-platformer.webp",
+      "thumbnail_manifest": {
+        "path": "presets/pixel-sideview-platformer.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "596bb5b7d0fdefebba947fcdaed567724b8857d30290ccc0e594f602ddc2f4b1"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "dither-pc98",
+          "is_default": false,
+          "label_zh": "PC-98 抖动网纹",
+          "label_en": "PC-98 Dithering",
+          "overrides": {
+            "style_id": "173-pixel-hd2d-pc-98-dithered-cg",
+            "default_blocks": [
+              "med_crisp_pixel",
+              "cam_full_body",
+              "fin_retro_dither"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "pixel-hd2d-diorama",
+      "category": "pixel-forge",
+      "style_category": "pixel-hd2d",
+      "name": {
+        "zh-CN": "HD-2D 八方旅人微缩景",
+        "en": "HD-2D Tilt-Shift Diorama"
+      },
+      "label_zh": "HD-2D 八方旅人微缩景",
+      "label_en": "HD-2D Tilt-Shift Diorama",
+      "summary": {
+        "zh-CN": "清脆像素贴图融合温暖体积光与移轴微缩景深，一键再现现代 HD-2D 经典场景",
+        "en": "Crisp pixel-textured worlds bathed in warm tilt-shift diorama volumetric lighting"
+      },
+      "summary_zh": "清脆像素贴图融合温暖体积光与移轴微缩景深，一键再现现代 HD-2D 经典场景",
+      "summary_en": "Crisp pixel-textured worlds bathed in warm tilt-shift diorama volumetric lighting",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "moss+krea2",
+      "engine": "moss",
+      "aspect": "16:9",
+      "width": 1376,
+      "height": 768,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "171-pixel-hd2d-hd-2d-octopath-diorama",
+      "loras": [
+        {
+          "id": "civ_2890395_krea2_storyaura",
+          "filename": "civ_2890395_krea2_3267732.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.9,
+          "trigger_word": "pixel art"
+        }
+      ],
+      "default_blocks": [
+        "light_golden_rim",
+        "light_volumetric_rays",
+        "cam_epic_wide",
+        "pal_warm_amber"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, hd-2d miniature diorama aesthetic, crisp pixel textures, warm lantern volumetric lighting, tilt-shift depth",
+        "zh-CN": "{subject}，HD-2D八方旅人微缩移轴场景，清脆像素建筑融入暖灯体积光与诗意浅景深"
+      },
+      "prompt_en": "{subject}, hd-2d miniature diorama aesthetic, crisp pixel textures, warm lantern volumetric lighting, tilt-shift depth",
+      "prompt_zh": "{subject}，HD-2D八方旅人微缩移轴场景，清脆像素建筑融入暖灯体积光与诗意浅景深",
+      "example_subject": {
+        "en": "cobblestone harbor RPG town with glowing tavern windows and wooden bridge over sparkling pixel river",
+        "zh-CN": "暖灯酒馆林立、石桥跨越波光像素河流的HD-2D奇幻港口小镇"
+      },
+      "mood_tags": [
+        "retro-pixel",
+        "warm-gold",
+        "cozy-craft"
+      ],
+      "thumbnail": "presets/pixel-hd2d-diorama.webp",
+      "thumbnail_manifest": {
+        "path": "presets/pixel-hd2d-diorama.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "9543db51ff21b7a9f3acf4b4ae8e7fafe0bc93596df7a4e1df27071b04d764dc"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "snow-village",
+          "is_default": false,
+          "label_zh": "冬夜雪国小镇",
+          "label_en": "Winter Twilight Village",
+          "overrides": {
+            "style_id": "189-pixel-hd2d-pixel-snow-village",
+            "default_blocks": [
+              "light_moonlit_mist",
+              "cam_epic_wide",
+              "pal_teal_orange"
+            ]
+          }
+        },
+        {
+          "id": "zimage-turbo-pixel",
+          "is_default": false,
+          "label_zh": "Z-Image 8步极速",
+          "label_en": "Z-Image 8-Step",
+          "overrides": {
+            "pipeline": "zimage",
+            "engine": "zimage",
+            "steps": 8,
+            "cfg": 1.0,
+            "loras": [
+              {
+                "id": "cand_pixel_zit_tarn59",
+                "filename": "cand_zit_pixel_tarn59.safetensors",
+                "family": "zimage",
+                "base_variant": "turbo",
+                "strength": 0.9,
+                "trigger_word": "Pixel art style."
+              }
+            ],
+            "default_blocks": [
+              "med_crisp_pixel",
+              "light_golden_rim",
+              "cam_epic_wide",
+              "pal_warm_amber"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stylized-ue5-orbital",
+      "category": "stylized-3d",
+      "style_category": "scifi-orbital",
+      "name": {
+        "zh-CN": "天穹织痕 UE5 PBR",
+        "en": "UE5 Orbital Four-Material PBR"
+      },
+      "label_zh": "天穹织痕 UE5 PBR",
+      "label_en": "UE5 Orbital Four-Material PBR",
+      "summary": {
+        "zh-CN": "哑光科技网格、高光漆面、拉丝钛金与半透凝胶四重物理材质精准分离",
+        "en": "Next-gen UE5 PBR sci-fi character render showcasing matte mesh, glossy polymer, titanium, and gel"
+      },
+      "summary_zh": "哑光科技网格、高光漆面、拉丝钛金与半透凝胶四重物理材质精准分离",
+      "summary_en": "Next-gen UE5 PBR sci-fi character render showcasing matte mesh, glossy polymer, titanium, and gel",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "moss+krea2",
+      "engine": "moss",
+      "aspect": "2:3",
+      "width": 832,
+      "height": 1248,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "133-scifi-orbital-orbital-weave-ue5-gloss",
+      "loras": [
+        {
+          "id": "b3_hf_k2_3d_render",
+          "filename": "b3_hf_k2_3d_render.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.85,
+          "trigger_word": "3d render of"
+        }
+      ],
+      "default_blocks": [
+        "med_3d_pbr",
+        "light_soft_studio",
+        "cam_cowboy_shot",
+        "fin_metallic_spec",
+        "fin_ultra_clean"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, ue5 high-spec sci-fi pbr render, four-material separation of matte tech-mesh, glossy polymer, brushed titanium, translucent gel",
+        "zh-CN": "{subject}，天穹织痕UE5次世代科幻PBR渲染，哑光织网、高光漆面、拉丝钛金四重材质精准分离"
+      },
+      "prompt_en": "{subject}, ue5 high-spec sci-fi pbr render, four-material separation of matte tech-mesh, glossy polymer, brushed titanium, translucent gel",
+      "prompt_zh": "{subject}，天穹织痕UE5次世代科幻PBR渲染，哑光织网、高光漆面、拉丝钛金四重材质精准分离",
+      "example_subject": {
+        "en": "orbital reconnaissance specialist wearing white-and-slate multi-material exo-suit inside clean cyclorama bay",
+        "zh-CN": "无影轨道舱中穿戴白灰四材质未来宇航战衣的侦察专员"
+      },
+      "mood_tags": [
+        "neon-cyber",
+        "epic-cinema"
+      ],
+      "thumbnail": "presets/stylized-ue5-orbital.webp",
+      "thumbnail_manifest": {
+        "path": "presets/stylized-ue5-orbital.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "38c0c5601dfc7911cf88c93db5348f7404c7702c6e755a1da029e2809f54c886"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "neon-night",
+          "is_default": false,
+          "label_zh": "雨夜霓虹反射",
+          "label_en": "Neon Rain Specular",
+          "overrides": {
+            "style_id": "145-scifi-orbital-neon-wet-tech-suit",
+            "default_blocks": [
+              "med_3d_pbr",
+              "light_neon_split",
+              "cam_cowboy_shot",
+              "pal_neon_cyber",
+              "fin_metallic_spec"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stylized-white-ceramic-3d",
+      "category": "stylized-3d",
+      "style_category": "scifi-orbital",
+      "name": {
+        "zh-CN": "白瓷未来仿生 3D",
+        "en": "White Ceramic Sci-Fi 3D"
+      },
+      "label_zh": "白瓷未来仿生 3D",
+      "label_en": "White Ceramic Sci-Fi 3D",
+      "summary": {
+        "zh-CN": "温润无瑕的高光陶瓷装甲、细密鎏金接缝与冰青光学点缀，极简高端未来工业美学",
+        "en": "Sleek glazed white ceramic plating with delicate gold seams and cool cyan optical accents"
+      },
+      "summary_zh": "温润无瑕的高光陶瓷装甲、细密鎏金接缝与冰青光学点缀，极简高端未来工业美学",
+      "summary_en": "Sleek glazed white ceramic plating with delicate gold seams and cool cyan optical accents",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "moss+krea2",
+      "engine": "moss",
+      "aspect": "3:4",
+      "width": 896,
+      "height": 1152,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "136-scifi-orbital-white-ceramic-android",
+      "loras": [
+        {
+          "id": "b3_hf_k2_3d_render",
+          "filename": "b3_hf_k2_3d_render.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.85,
+          "trigger_word": "3d render of"
+        }
+      ],
+      "default_blocks": [
+        "med_3d_pbr",
+        "light_high_key",
+        "cam_closeup_portrait",
+        "fin_ultra_clean",
+        "fin_metallic_spec"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, sleek white glazed ceramic industrial plating, fine burnished gold seam inlays, crisp cyan optics, clean lab light",
+        "zh-CN": "{subject}，洁白高光陶瓷未来仿生3D渲染，细密鎏金分缝线、冰青微光与极简洁净棚光"
+      },
+      "prompt_en": "{subject}, sleek white glazed ceramic industrial plating, fine burnished gold seam inlays, crisp cyan optics, clean lab light",
+      "prompt_zh": "{subject}，洁白高光陶瓷未来仿生3D渲染，细密鎏金分缝线、冰青微光与极简洁净棚光",
+      "example_subject": {
+        "en": "serene white ceramic humanoid android bust with fine gold panel seams in clean studio light",
+        "zh-CN": "无影实验棚光下镶嵌细密金线的白瓷未来仿生人半身像"
+      },
+      "mood_tags": [
+        "clear-pastel",
+        "neon-cyber"
+      ],
+      "thumbnail": "presets/stylized-white-ceramic-3d.webp",
+      "thumbnail_manifest": {
+        "path": "presets/stylized-white-ceramic-3d.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "f57f18d1b805a062b93d0a056cce981c3d91e475d76f36e76e5bd5d77c5b081a"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "dark-showroom",
+          "is_default": false,
+          "label_zh": "暗黑展厅镜面",
+          "label_en": "Dark LED Showroom",
+          "overrides": {
+            "style_id": "284-cyberpunk-mecha-hyper-car-showroom-night",
+            "default_blocks": [
+              "med_3d_pbr",
+              "light_chiaroscuro",
+              "cam_cowboy_shot",
+              "fin_metallic_spec"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stylized-25d-glossy",
+      "category": "stylized-3d",
+      "style_category": "gpt-25d",
+      "name": {
+        "zh-CN": "韩系次世代 2.5D 厚涂",
+        "en": "Glossy 2.5D Character Render"
+      },
+      "label_zh": "韩系次世代 2.5D 厚涂",
+      "label_en": "Glossy 2.5D Character Render",
+      "summary": {
+        "zh-CN": "立体雕琢光影、璀璨金属饰边与细腻丝滑质感，媲美一线韩系网游角色宣传图",
+        "en": "High-gloss Korean MMO 2.5D character rendering with sculpted lighting and refined silky polish"
+      },
+      "summary_zh": "立体雕琢光影、璀璨金属饰边与细腻丝滑质感，媲美一线韩系网游角色宣传图",
+      "summary_en": "High-gloss Korean MMO 2.5D character rendering with sculpted lighting and refined silky polish",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "moss+krea2",
+      "engine": "moss",
+      "aspect": "2:3",
+      "width": 832,
+      "height": 1248,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "036-gpt-25d-korean-mmo-glossy",
+      "loras": [
+        {
+          "id": "b2_pixiv_k2_cyberglimmer",
+          "filename": "b2_k2_cyberglimmer_cg.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.85,
+          "trigger_word": ""
+        }
+      ],
+      "default_blocks": [
+        "light_golden_rim",
+        "cam_cowboy_shot",
+        "pal_warm_amber",
+        "fin_metallic_spec",
+        "fin_ultra_clean"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, high-gloss 2.5d character render, sculpted directional studio lighting, gleaming metallic trim, silky strands",
+        "zh-CN": "{subject}，韩系次世代网游精致2.5D厚涂风，立体雕琢布光与华丽金属丝绸质感"
+      },
+      "prompt_en": "{subject}, high-gloss 2.5d character render, sculpted directional studio lighting, gleaming metallic trim, silky strands",
+      "prompt_zh": "{subject}，韩系次世代网游精致2.5D厚涂风，立体雕琢布光与华丽金属丝绸质感",
+      "example_subject": {
+        "en": "ornate sun-paladin captain with gilded shoulder plates standing before sunlit cathedral banners",
+        "zh-CN": "烈日大殿旗帜前身着鎏金精雕甲胄的华贵圣骑士队长"
+      },
+      "mood_tags": [
+        "warm-gold",
+        "epic-cinema"
+      ],
+      "thumbnail": "presets/stylized-25d-glossy.webp",
+      "thumbnail_manifest": {
+        "path": "presets/stylized-25d-glossy.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "1f49e2ea37cca3b6e5722e992e982d27f64857254878ee3a8a8e2c8d8ee01711"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "soft-porcelain",
+          "is_default": false,
+          "label_zh": "瓷肌柔光版",
+          "label_en": "Soft Porcelain",
+          "overrides": {
+            "style_id": "037-gpt-25d-porcelain-doll-2-5d",
+            "default_blocks": [
+              "light_soft_studio",
+              "cam_closeup_portrait",
+              "pal_sakura_pastel"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stylized-arcane-filigree",
+      "category": "stylized-3d",
+      "style_category": "gpt-25d",
+      "name": {
+        "zh-CN": "奥术鎏金风格化 3D",
+        "en": "Arcane Painterly Stylized 3D"
+      },
+      "label_zh": "奥术鎏金风格化 3D",
+      "label_en": "Arcane Painterly Stylized 3D",
+      "summary": {
+        "zh-CN": "棱角分明的手绘油画笔触贴图与剧场级冷暖边缘光，再现双城之战级风格化 CG",
+        "en": "Stylized animated-cinema 3D fusing angular painted brushwork with dramatic gold filigree lighting"
+      },
+      "summary_zh": "棱角分明的手绘油画笔触贴图与剧场级冷暖边缘光，再现双城之战级风格化 CG",
+      "summary_en": "Stylized animated-cinema 3D fusing angular painted brushwork with dramatic gold filigree lighting",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "zimage+krea2",
+      "engine": "zimage",
+      "aspect": "16:9",
+      "width": 1376,
+      "height": 768,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "066-gpt-25d-arcane-gold-filigree",
+      "loras": [
+        {
+          "id": "b2_style_zit_arcane",
+          "filename": "b2_zit_arcane_v1.safetensors",
+          "family": "zimage",
+          "base_variant": "turbo",
+          "strength": 0.9,
+          "trigger_word": "Arcane style"
+        }
+      ],
+      "default_blocks": [
+        "med_oil_impasto",
+        "light_chiaroscuro",
+        "cam_cowboy_shot",
+        "pal_teal_orange"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, stylized painterly 3d animated cinema look, angular sculpted brushwork, antique gold filigree, crisp rim light",
+        "zh-CN": "{subject}，奥术剧场版级风格化3D厚涂，棱角雕塑感手绘笔触贴图与电影青橙冷暖光"
+      },
+      "prompt_en": "{subject}, stylized painterly 3d animated cinema look, angular sculpted brushwork, antique gold filigree, crisp rim light",
+      "prompt_zh": "{subject}，奥术剧场版级风格化3D厚涂，棱角雕塑感手绘笔触贴图与电影青橙冷暖光",
+      "example_subject": {
+        "en": "clockwork inventor examining a glowing sapphire crystal core inside a brass-lined workshop",
+        "zh-CN": "黄铜工坊中凝视发光蓝晶奥术核心的蒸汽朋克发明家"
+      },
+      "mood_tags": [
+        "epic-cinema",
+        "warm-gold"
+      ],
+      "thumbnail": "presets/stylized-arcane-filigree.webp",
+      "thumbnail_manifest": {
+        "path": "presets/stylized-arcane-filigree.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "e567a018064330c257acae523e5ec06c0c43921cfb5f15b82969c7e2e4becbe5"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "zimage-fast",
+          "is_default": false,
+          "label_zh": "Z-Image 8步直出",
+          "label_en": "Z-Image 8-Step Fast",
+          "overrides": {
+            "pipeline": "zimage",
+            "engine": "zimage",
+            "steps": 8,
+            "cfg": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "stylized-guoman-3d",
+      "category": "stylized-3d",
+      "style_category": "gpt-25d",
+      "name": {
+        "zh-CN": "次世代国漫 3D 仙侠",
+        "en": "Guoman 3D Xianxia Render"
+      },
+      "label_zh": "次世代国漫 3D 仙侠",
+      "label_en": "Guoman 3D Xianxia Render",
+      "summary": {
+        "zh-CN": "通透丝纱、温润玉质感与东方精致五官建模审美，一键产出高端国漫 3D 番剧质感",
+        "en": "Refined Eastern 3D xianxia rendering with luminous silk gauze, jade accents, and cinematic mist"
+      },
+      "summary_zh": "通透丝纱、温润玉质感与东方精致五官建模审美，一键产出高端国漫 3D 番剧质感",
+      "summary_en": "Refined Eastern 3D xianxia rendering with luminous silk gauze, jade accents, and cinematic mist",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "zimage+krea2",
+      "engine": "zimage",
+      "aspect": "2:3",
+      "width": 832,
+      "height": 1248,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "058-gpt-25d-porcelain-hanfu-2-5d",
+      "loras": [
+        {
+          "id": "b2_style_zit_guoman3d",
+          "filename": "b2_zit_guoman3d_v2.safetensors",
+          "family": "zimage",
+          "base_variant": "turbo",
+          "strength": 0.9,
+          "trigger_word": ""
+        }
+      ],
+      "default_blocks": [
+        "med_3d_pbr",
+        "light_golden_rim",
+        "cam_cowboy_shot",
+        "pal_song_celadon",
+        "fin_bloom_glow"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, refined eastern 3d animated rendering, translucent silk gauze, delicate jade accents, luminous cinematic mist",
+        "zh-CN": "{subject}，次世代国漫3D仙侠质感，轻透绢纱飘逸光泽、温润碧玉配饰与缥缈云雾光影"
+      },
+      "prompt_en": "{subject}, refined eastern 3d animated rendering, translucent silk gauze, delicate jade accents, luminous cinematic mist",
+      "prompt_zh": "{subject}，次世代国漫3D仙侠质感，轻透绢纱飘逸光泽、温润碧玉配饰与缥缈云雾光影",
+      "example_subject": {
+        "en": "celestial sword fairy resting beside a misty jade pavilion under drifting peach blossoms",
+        "zh-CN": "十里桃花云雾玉阁旁执剑回眸的次世代国漫3D仙侠剑仙"
+      },
+      "mood_tags": [
+        "mist-ink",
+        "clear-pastel"
+      ],
+      "thumbnail": "presets/stylized-guoman-3d.webp",
+      "thumbnail_manifest": {
+        "path": "presets/stylized-guoman-3d.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "317b31648c50fdd914cc70c716b5f357e3a7c4a0ec2b01d55bd3274fb9775dbd"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "zimage-fast",
+          "is_default": false,
+          "label_zh": "Z-Image 8步直出",
+          "label_en": "Z-Image 8-Step Fast",
+          "overrides": {
+            "pipeline": "zimage",
+            "engine": "zimage",
+            "steps": 8,
+            "cfg": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "stylized-lostark-3d",
+      "category": "stylized-3d",
+      "style_category": "gpt-25d",
+      "name": {
+        "zh-CN": "次世代奇幻 3D 角色",
+        "en": "Next-Gen Fantasy 3D Hero"
+      },
+      "label_zh": "次世代奇幻 3D 角色",
+      "label_en": "Next-Gen Fantasy 3D Hero",
+      "summary": {
+        "zh-CN": "华丽高精奇幻 3D 角色渲染，雕花金属盔甲与华美技能粒子光效兼备",
+        "en": "Ornate next-gen 3D fantasy RPG character rendering with polished filigree armor and luminous FX"
+      },
+      "summary_zh": "华丽高精奇幻 3D 角色渲染，雕花金属盔甲与华美技能粒子光效兼备",
+      "summary_en": "Ornate next-gen 3D fantasy RPG character rendering with polished filigree armor and luminous FX",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "zimage+krea2",
+      "engine": "zimage",
+      "aspect": "3:4",
+      "width": 896,
+      "height": 1152,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "053-gpt-25d-valkyrie-armor-gloss",
+      "loras": [
+        {
+          "id": "b3_hf_zit_lostark_3d",
+          "filename": "b3_hf_zit_lostark_3d.safetensors",
+          "family": "zimage",
+          "base_variant": "turbo",
+          "strength": 0.9,
+          "trigger_word": ""
+        }
+      ],
+      "default_blocks": [
+        "med_3d_pbr",
+        "light_volumetric_rays",
+        "cam_full_body",
+        "pal_warm_amber",
+        "fin_metallic_spec"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, next-gen 3d fantasy rpg render, engraved filigree metal plates, radiant magical glow, crisp cinematic depth",
+        "zh-CN": "{subject}，次世代奇幻3D角色精模渲染，华美雕花银金铠甲与电影级圣光粒子层次"
+      },
+      "prompt_en": "{subject}, next-gen 3d fantasy rpg render, engraved filigree metal plates, radiant magical glow, crisp cinematic depth",
+      "prompt_zh": "{subject}，次世代奇幻3D角色精模渲染，华美雕花银金铠甲与电影级圣光粒子层次",
+      "example_subject": {
+        "en": "ornate ceremonial valkyrie holding a gilded halberd on marble citadel steps",
+        "zh-CN": "汉白玉圣殿长阶上执鎏金战戟的次世代3D女武神角色"
+      },
+      "mood_tags": [
+        "epic-cinema",
+        "warm-gold"
+      ],
+      "thumbnail": "presets/stylized-lostark-3d.webp",
+      "thumbnail_manifest": {
+        "path": "presets/stylized-lostark-3d.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "95f080a8055474b16f879741da647108f246c8ba9bfc3ddcef75684002767924"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "zimage-fast",
+          "is_default": false,
+          "label_zh": "Z-Image 8步直出",
+          "label_en": "Z-Image 8-Step Fast",
+          "overrides": {
+            "pipeline": "zimage",
+            "engine": "zimage",
+            "steps": 8,
+            "cfg": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "photo-35mm-portra",
+      "category": "photo-cinema",
+      "style_category": "cinema-photo",
+      "name": {
+        "zh-CN": "35mm 柯达 Portra 胶片",
+        "en": "35mm Kodak Portra 400 Film"
+      },
+      "label_zh": "35mm 柯达 Portra 胶片",
+      "label_en": "35mm Kodak Portra 400 Film",
+      "summary": {
+        "zh-CN": "温润自然的经典柯达胶片肤色、细腻有机银盐颗粒与柔和窗侧自然光",
+        "en": "Authentic 35mm Kodak Portra 400 analog film stock with warm skin tones and fine organic grain"
+      },
+      "summary_zh": "温润自然的经典柯达胶片肤色、细腻有机银盐颗粒与柔和窗侧自然光",
+      "summary_en": "Authentic 35mm Kodak Portra 400 analog film stock with warm skin tones and fine organic grain",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "zimage+krea2",
+      "engine": "zimage",
+      "aspect": "2:3",
+      "width": 832,
+      "height": 1248,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "232-cinema-photo-35mm-kodak-portra-400",
+      "loras": [
+        {
+          "id": "cand_photo_zit_realism",
+          "filename": "cand_zit_realism_suayptalha.safetensors",
+          "family": "zimage",
+          "base_variant": "turbo",
+          "strength": 0.85,
+          "trigger_word": "Realism"
+        },
+        {
+          "id": "b2_photo_k2_graingaze",
+          "filename": "b2_k2_graingaze_portrait.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.75,
+          "trigger_word": ""
+        }
+      ],
+      "default_blocks": [
+        "med_cinema_film",
+        "light_soft_studio",
+        "cam_shallow_dof",
+        "pal_warm_amber",
+        "fin_film_grain"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, shot on 35mm kodak portra 400 film, warm natural skin tones, fine organic film grain, soft natural window light",
+        "zh-CN": "{subject}，35mm柯达Portra 400胶片实拍，温润自然肤色、细腻银盐颗粒与窗边柔光"
+      },
+      "prompt_en": "{subject}, shot on 35mm kodak portra 400 film, warm natural skin tones, fine organic film grain, soft natural window light",
+      "prompt_zh": "{subject}，35mm柯达Portra 400胶片实拍，温润自然肤色、细腻银盐颗粒与窗边柔光",
+      "example_subject": {
+        "en": "candid portrait of a young ceramicist smiling beside pottery shelves in warm afternoon sunlight",
+        "zh-CN": "午后暖阳陶艺工坊中自然微笑的年轻陶艺师胶片实拍人像"
+      },
+      "mood_tags": [
+        "warm-gold",
+        "cozy-craft"
+      ],
+      "thumbnail": "presets/photo-35mm-portra.webp",
+      "thumbnail_manifest": {
+        "path": "presets/photo-35mm-portra.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "18b5bd5f7d5f86821e34ee9159a245b26de72776d7283ee1631962761441e8f8"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "sunbleached",
+          "is_default": false,
+          "label_zh": "日系过曝海风胶片",
+          "label_en": "Sunbleached Airy Film",
+          "overrides": {
+            "style_id": "241-cinema-photo-japanese-film-airy-light",
+            "loras": [
+              {
+                "id": "b3_hf_zit_sunbleached",
+                "filename": "b3_hf_zit_sunbleached.safetensors",
+                "family": "zimage",
+                "base_variant": "turbo",
+                "strength": 0.85,
+                "trigger_word": "sunbleach style"
+              }
+            ]
+          }
+        },
+        {
+          "id": "wide-3x2",
+          "is_default": false,
+          "label_zh": "3:2 经典胶片画幅",
+          "label_en": "Classic 3:2 Frame",
+          "overrides": {
+            "aspect": "3:2",
+            "width": 1248,
+            "height": 832
+          }
+        }
+      ]
+    },
+    {
+      "id": "photo-anamorphic-cinema",
+      "category": "photo-cinema",
+      "style_category": "cinema-photo",
+      "name": {
+        "zh-CN": "变形宽银幕电影剧照",
+        "en": "Anamorphic Cinema Film Still"
+      },
+      "label_zh": "变形宽银幕电影剧照",
+      "label_en": "Anamorphic Cinema Film Still",
+      "summary": {
+        "zh-CN": "优雅水平光学眩光、好莱坞青橙调色与浅景深电影镜头质感，随手出院线大片",
+        "en": "Widescreen anamorphic cinema still featuring subtle horizontal flare and teal-amber color grade"
+      },
+      "summary_zh": "优雅水平光学眩光、好莱坞青橙调色与浅景深电影镜头质感，随手出院线大片",
+      "summary_en": "Widescreen anamorphic cinema still featuring subtle horizontal flare and teal-amber color grade",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "zimage+krea2",
+      "engine": "zimage",
+      "aspect": "16:9",
+      "width": 1376,
+      "height": 768,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "233-cinema-photo-anamorphic-cinema-still",
+      "loras": [
+        {
+          "id": "cand_photo_zit_realism",
+          "filename": "cand_zit_realism_suayptalha.safetensors",
+          "family": "zimage",
+          "base_variant": "turbo",
+          "strength": 0.8,
+          "trigger_word": "Realism"
+        },
+        {
+          "id": "b2_photo_k2_mj_softlight",
+          "filename": "b2_k2_cc_mj_softlight.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.8,
+          "trigger_word": ""
+        }
+      ],
+      "default_blocks": [
+        "med_cinema_film",
+        "light_golden_rim",
+        "cam_shallow_dof",
+        "pal_teal_orange",
+        "fin_film_grain"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, anamorphic widescreen cinema still, subtle horizontal lens flare, rich teal and amber theatrical color grade",
+        "zh-CN": "{subject}，变形宽银幕电影剧照实拍，优雅水平光学眩光与院线级青橙电影调色"
+      },
+      "prompt_en": "{subject}, anamorphic widescreen cinema still, subtle horizontal lens flare, rich teal and amber theatrical color grade",
+      "prompt_zh": "{subject}，变形宽银幕电影剧照实拍，优雅水平光学眩光与院线级青橙电影调色",
+      "example_subject": {
+        "en": "solitary traveler waiting on a misty rain-slicked street corner under amber streetlamps at dusk",
+        "zh-CN": "黄昏雨后霓虹与琥珀路灯交错街角驻足的旅人宽银幕剧照"
+      },
+      "mood_tags": [
+        "epic-cinema",
+        "warm-gold"
+      ],
+      "thumbnail": "presets/photo-anamorphic-cinema.webp",
+      "thumbnail_manifest": {
+        "path": "presets/photo-anamorphic-cinema.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "1042413c34bf8c556e2c9c1c271c5ddf3213c076376d94994df8d19719b37f72"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "wong-kar-wai",
+          "is_default": false,
+          "label_zh": "港风抽帧霓虹",
+          "label_en": "Hong Kong Neon Blur",
+          "overrides": {
+            "style_id": "234-cinema-photo-wong-kar-wai-neon-blur",
+            "loras": [
+              {
+                "id": "b2_style_k2_sunsetblur",
+                "filename": "b2_k2_official_sunsetblur.safetensors",
+                "family": "krea2",
+                "base_variant": "default",
+                "strength": 0.85,
+                "trigger_word": "ethereal motion blur style"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "photo-cinestill-night",
+      "category": "photo-cinema",
+      "style_category": "cinema-photo",
+      "name": {
+        "zh-CN": "Cinestill 800T 霓虹夜景",
+        "en": "Cinestill 800T Nocturnal Film"
+      },
+      "label_zh": "Cinestill 800T 霓虹夜景",
+      "label_en": "Cinestill 800T Nocturnal Film",
+      "summary": {
+        "zh-CN": "标志性点光源红橙光晕、冷青钨丝夜影与真实高感胶片颗粒，氛围感拉满",
+        "en": "Cinestill 800T nocturnal tungsten film photography with signature red halation around neon lights"
+      },
+      "summary_zh": "标志性点光源红橙光晕、冷青钨丝夜影与真实高感胶片颗粒，氛围感拉满",
+      "summary_en": "Cinestill 800T nocturnal tungsten film photography with signature red halation around neon lights",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "zimage+krea2",
+      "engine": "zimage",
+      "aspect": "3:2",
+      "width": 1248,
+      "height": 832,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "236-cinema-photo-cinestill-800t-night",
+      "loras": [
+        {
+          "id": "b2_photo_k2_graingaze",
+          "filename": "b2_k2_graingaze_portrait.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.85,
+          "trigger_word": ""
+        }
+      ],
+      "default_blocks": [
+        "med_cinema_film",
+        "light_neon_split",
+        "cam_shallow_dof",
+        "pal_teal_orange",
+        "fin_film_grain",
+        "fin_bloom_glow"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, cinestill 800t nocturnal tungsten photography, signature crimson halation around lights, cool night shadows",
+        "zh-CN": "{subject}，Cinestill 800T电影夜景胶片实拍，点光源标志性红晕光环与冷青夜色"
+      },
+      "prompt_en": "{subject}, cinestill 800t nocturnal tungsten photography, signature crimson halation around lights, cool night shadows",
+      "prompt_zh": "{subject}，Cinestill 800T电影夜景胶片实拍，点光源标志性红晕光环与冷青夜色",
+      "example_subject": {
+        "en": "retro highway gas station glowing warmly in midnight mist with wet asphalt reflections",
+        "zh-CN": "午夜薄雾中泛起暖红光晕的复古公路加油站与湿润路面反光"
+      },
+      "mood_tags": [
+        "neon-cyber",
+        "dark-gothic"
+      ],
+      "thumbnail": "presets/photo-cinestill-night.webp",
+      "thumbnail_manifest": {
+        "path": "presets/photo-cinestill-night.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "227cbed523e5aba950ea9e1c75f58f80b2cf79bab52b648f34a0a2baf9b5a11f"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "rainy-window",
+          "is_default": false,
+          "label_zh": "雨窗倒影版",
+          "label_en": "Rainy Glass Bokeh",
+          "overrides": {
+            "style_id": "239-cinema-photo-rainy-window-reflection",
+            "loras": [
+              {
+                "id": "b2_style_k2_rainywindow",
+                "filename": "b2_k2_official_rainywindow.safetensors",
+                "family": "krea2",
+                "base_variant": "default",
+                "strength": 0.85,
+                "trigger_word": "rainy window style"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "photo-east-asian-portrait",
+      "category": "photo-cinema",
+      "style_category": "portrait-studio",
+      "name": {
+        "zh-CN": "东亚清透自然人像",
+        "en": "East-Asian Soft Studio Portrait"
+      },
+      "label_zh": "东亚清透自然人像",
+      "label_en": "East-Asian Soft Studio Portrait",
+      "summary": {
+        "zh-CN": "通透好肤质、细腻自然毛孔与日杂小红书级柔和棚拍布光，告别假白塑料感",
+        "en": "Refined East-Asian natural studio portrait with luminous real skin texture and soft diffused light"
+      },
+      "summary_zh": "通透好肤质、细腻自然毛孔与日杂小红书级柔和棚拍布光，告别假白塑料感",
+      "summary_en": "Refined East-Asian natural studio portrait with luminous real skin texture and soft diffused light",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "zimage+krea2",
+      "engine": "zimage",
+      "aspect": "2:3",
+      "width": 832,
+      "height": 1248,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "364-portrait-studio-east-asian-soft-beauty",
+      "loras": [
+        {
+          "id": "cand_photo_zit_realism",
+          "filename": "cand_zit_realism_suayptalha.safetensors",
+          "family": "zimage",
+          "base_variant": "turbo",
+          "strength": 0.8,
+          "trigger_word": "Realism"
+        },
+        {
+          "id": "b2_photo_k2_ins_portrait",
+          "filename": "b2_k2_cc_ins_portrait.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.85,
+          "trigger_word": ""
+        }
+      ],
+      "default_blocks": [
+        "med_cinema_film",
+        "light_soft_studio",
+        "cam_closeup_portrait",
+        "pal_sakura_pastel"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, refined east asian portrait photography, authentic luminous natural skin texture, soft wrap-around diffused light",
+        "zh-CN": "{subject}，东亚清透自然商业人像摄影，细腻真实皮肤肌理与柔和包裹漫射光"
+      },
+      "prompt_en": "{subject}, refined east asian portrait photography, authentic luminous natural skin texture, soft wrap-around diffused light",
+      "prompt_zh": "{subject}，东亚清透自然商业人像摄影，细腻真实皮肤肌理与柔和包裹漫射光",
+      "example_subject": {
+        "en": "serene young East-Asian woman wearing cream linen blouse by a sunlit sheer window",
+        "zh-CN": "阳光薄纱窗畔身穿米白亚麻衬衫、神态温婉清透的东亚少女写真"
+      },
+      "mood_tags": [
+        "clear-pastel",
+        "warm-gold"
+      ],
+      "thumbnail": "presets/photo-east-asian-portrait.webp",
+      "thumbnail_manifest": {
+        "path": "presets/photo-east-asian-portrait.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "7abd7e3fa816f93aebc301936b4b7d7f1c9efaa08665f4231d1f348739fab5b6"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "editorial-golden",
+          "is_default": false,
+          "label_zh": "黄金夕阳杂志风",
+          "label_en": "Golden Editorial",
+          "overrides": {
+            "style_id": "370-portrait-studio-sunset-rooftop-breeze",
+            "loras": [
+              {
+                "id": "b3_hf_k2_moody_editorial",
+                "filename": "b3_hf_k2_moody_editorial.safetensors",
+                "family": "krea2",
+                "base_variant": "default",
+                "strength": 0.85,
+                "trigger_word": "moody golden hour editorial style"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "photo-lowkey-rembrandt",
+      "category": "photo-cinema",
+      "style_category": "portrait-studio",
+      "name": {
+        "zh-CN": "低调伦勃朗雕塑肖像",
+        "en": "Low-Key Rembrandt Portrait"
+      },
+      "label_zh": "低调伦勃朗雕塑肖像",
+      "label_en": "Low-Key Rembrandt Portrait",
+      "summary": {
+        "zh-CN": "深邃黑曜暗底与精准单向轮廓光雕刻立体五官，美术馆级黑白灰与电影肖像质感",
+        "en": "Sculpted low-key Rembrandt studio portrait with dramatic directional light and obsidian backdrop"
+      },
+      "summary_zh": "深邃黑曜暗底与精准单向轮廓光雕刻立体五官，美术馆级黑白灰与电影肖像质感",
+      "summary_en": "Sculpted low-key Rembrandt studio portrait with dramatic directional light and obsidian backdrop",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "zimage+krea2",
+      "engine": "zimage",
+      "aspect": "3:4",
+      "width": 896,
+      "height": 1152,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "366-portrait-studio-low-key-sculpted-shadow",
+      "loras": [
+        {
+          "id": "cand_photo_zit_realism",
+          "filename": "cand_zit_realism_suayptalha.safetensors",
+          "family": "zimage",
+          "base_variant": "turbo",
+          "strength": 0.8,
+          "trigger_word": "Realism"
+        },
+        {
+          "id": "b2_photo_k2_mj_softlight",
+          "filename": "b2_k2_cc_mj_softlight.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.85,
+          "trigger_word": ""
+        }
+      ],
+      "default_blocks": [
+        "med_cinema_film",
+        "light_chiaroscuro",
+        "cam_closeup_portrait",
+        "pal_warm_amber",
+        "fin_film_grain"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, dramatic low-key rembrandt studio portrait, sculpted side rim light, deep velvety obsidian backdrop",
+        "zh-CN": "{subject}，经典伦勃朗低调暗背景肖像棚拍，雕塑感单向主光与深邃黑曜丝绒暗底"
+      },
+      "prompt_en": "{subject}, dramatic low-key rembrandt studio portrait, sculpted side rim light, deep velvety obsidian backdrop",
+      "prompt_zh": "{subject}，经典伦勃朗低调暗背景肖像棚拍，雕塑感单向主光与深邃黑曜丝绒暗底",
+      "example_subject": {
+        "en": "composed classical cellist photographed in dramatic side-lit studio darkness",
+        "zh-CN": "深暗丝绒影棚中单侧柔光雕刻立体神态的古典大提琴家肖像"
+      },
+      "mood_tags": [
+        "dark-gothic",
+        "warm-gold"
+      ],
+      "thumbnail": "presets/photo-lowkey-rembrandt.webp",
+      "thumbnail_manifest": {
+        "path": "presets/photo-lowkey-rembrandt.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "7e821b8e2529c9ba04bbc8f40ee15106aa1b7879b7ff410d57e04193f8348223"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "leica-bw",
+          "is_default": false,
+          "label_zh": "徕卡纯黑白银盐",
+          "label_en": "Leica Monochrome",
+          "overrides": {
+            "style_id": "372-portrait-studio-minimalist-monochrome-chic",
+            "default_blocks": [
+              "med_cinema_film",
+              "light_chiaroscuro",
+              "cam_closeup_portrait",
+              "pal_monochrome_ink",
+              "fin_film_grain"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "photo-smartphone-candid",
+      "category": "photo-cinema",
+      "style_category": "cinema-photo",
+      "name": {
+        "zh-CN": "反塑料感手机自然随拍",
+        "en": "Smartphone Candid Natural"
+      },
+      "label_zh": "反塑料感手机自然随拍",
+      "label_en": "Smartphone Candid Natural",
+      "summary": {
+        "zh-CN": "消除过度棚拍打光与 AI 油腻感，呈现真实松弛的日常生活抓拍质感",
+        "en": "Unstaged natural candid smartphone photography that eliminates synthetic AI studio gloss"
+      },
+      "summary_zh": "消除过度棚拍打光与 AI 油腻感，呈现真实松弛的日常生活抓拍质感",
+      "summary_en": "Unstaged natural candid smartphone photography that eliminates synthetic AI studio gloss",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "krea2",
+      "engine": "krea2",
+      "aspect": "3:4",
+      "width": 896,
+      "height": 1152,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "264-cinema-photo-documentary-natural-light",
+      "loras": [
+        {
+          "id": "cand_photo_k2_smartphone",
+          "filename": "cand_k2_smartphone_photo.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 1.0,
+          "trigger_word": ""
+        }
+      ],
+      "default_blocks": [
+        "med_cinema_film",
+        "cam_cowboy_shot",
+        "fin_film_grain"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, authentic unretouched candid smartphone photo, natural ambient daylight, honest organic texture",
+        "zh-CN": "{subject}，反塑料感自然生活随拍照片，真实日常环境光与毫不修饰的自然质感"
+      },
+      "prompt_en": "{subject}, authentic unretouched candid smartphone photo, natural ambient daylight, honest organic texture",
+      "prompt_zh": "{subject}，反塑料感自然生活随拍照片，真实日常环境光与毫不修饰的自然质感",
+      "example_subject": {
+        "en": "casual sunlit coffee table in a neighborhood bakery with iced latte and flaky croissant",
+        "zh-CN": "街角面包店阳光木桌上随手拍下的冰拿铁与酥脆可颂日常实景"
+      },
+      "mood_tags": [
+        "cozy-craft",
+        "warm-gold"
+      ],
+      "thumbnail": "presets/photo-smartphone-candid.webp",
+      "thumbnail_manifest": {
+        "path": "presets/photo-smartphone-candid.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "ce191d7cabae8cbdae0810c6f22dc2304fe50d5a9f6228f912a3fd17d6aa6b26"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "historic-autochrome",
+          "is_default": false,
+          "label_zh": "百年历史彩色胶片",
+          "label_en": "Historic Autochrome",
+          "overrides": {
+            "pipeline": "zimage",
+            "engine": "zimage",
+            "steps": 8,
+            "cfg": 1.0,
+            "loras": [
+              {
+                "id": "b2_photo_zit_historic",
+                "filename": "b2_zit_historic_color.safetensors",
+                "family": "zimage",
+                "base_variant": "turbo",
+                "strength": 0.9,
+                "trigger_word": "HST photo"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ink-sumi-darkbrush",
+      "category": "traditional-ink",
+      "style_category": "eastern-xianxia",
+      "name": {
+        "zh-CN": "写意水墨狂草飞白",
+        "en": "Sumi-e Dark Brush Ink"
+      },
+      "label_zh": "写意水墨狂草飞白",
+      "label_en": "Sumi-e Dark Brush Ink",
+      "summary": {
+        "zh-CN": "浓淡破墨、苍劲飞白笔锋与东方禅意大留白，适合武侠概念、国风海报与文人画",
+        "en": "Expressive monochrome sumi-e ink wash with flying-white calligraphy brushwork and zen void"
+      },
+      "summary_zh": "浓淡破墨、苍劲飞白笔锋与东方禅意大留白，适合武侠概念、国风海报与文人画",
+      "summary_en": "Expressive monochrome sumi-e ink wash with flying-white calligraphy brushwork and zen void",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "moss+krea2",
+      "engine": "moss",
+      "aspect": "3:4",
+      "width": 896,
+      "height": 1152,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "200-eastern-xianxia-sumi-e-monochrome-ink",
+      "loras": [
+        {
+          "id": "cand_style_k2_darkbrush",
+          "filename": "cand_k2_official_darkbrush.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.95,
+          "trigger_word": "monochrome ink wash style"
+        }
+      ],
+      "default_blocks": [
+        "med_sumi_ink",
+        "cam_epic_wide",
+        "pal_monochrome_ink",
+        "fin_paper_tooth"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, monochrome ink wash style, expressive flying-white calligraphy strokes, misty mountain void, zen minimalism",
+        "zh-CN": "{subject}，传统黑白写意水墨狂草飞白画风，浓淡破墨晕染与空灵宣纸烟云留白"
+      },
+      "prompt_en": "{subject}, monochrome ink wash style, expressive flying-white calligraphy strokes, misty mountain void, zen minimalism",
+      "prompt_zh": "{subject}，传统黑白写意水墨狂草飞白画风，浓淡破墨晕染与空灵宣纸烟云留白",
+      "example_subject": {
+        "en": "lone wooden skiff gliding through misty ink-wash karst peaks with flying cranes",
+        "zh-CN": "烟波浩渺水墨喀斯特孤峰间一叶孤舟与掠空仙鹤"
+      },
+      "mood_tags": [
+        "mist-ink"
+      ],
+      "thumbnail": "presets/ink-sumi-darkbrush.webp",
+      "thumbnail_manifest": {
+        "path": "presets/ink-sumi-darkbrush.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "422964d23bd9257a187eeda8a540079005276826808a567cb1f8f576351df24f"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "cinnabar-seal",
+          "is_default": false,
+          "label_zh": "朱砂印章留白版",
+          "label_en": "Cinnabar Seal Accent",
+          "overrides": {
+            "style_id": "229-eastern-xianxia-cinnabar-seal-accent"
+          }
+        },
+        {
+          "id": "gold-ink",
+          "is_default": false,
+          "label_zh": "墨金史诗版",
+          "label_en": "Ink & Gold Leaf",
+          "overrides": {
+            "style_id": "208-eastern-xianxia-ink-gold-dragon-spirit",
+            "default_blocks": [
+              "med_sumi_ink",
+              "light_golden_rim",
+              "pal_warm_amber",
+              "fin_paper_tooth"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ink-xianxia-gold",
+      "category": "traditional-ink",
+      "style_category": "eastern-xianxia",
+      "name": {
+        "zh-CN": "仙侠尊贵金辉画境",
+        "en": "Xianxia Celestial Gold"
+      },
+      "label_zh": "仙侠尊贵金辉画境",
+      "label_en": "Xianxia Celestial Gold",
+      "summary": {
+        "zh-CN": "东方高仙侠金辉圣光与飘逸素白绢纱层次，中文直出高雅宏大的九霄仙境",
+        "en": "High-xianxia fantasy aesthetic blending warm golden divine light with ethereal silk and cloud mist"
+      },
+      "summary_zh": "东方高仙侠金辉圣光与飘逸素白绢纱层次，中文直出高雅宏大的九霄仙境",
+      "summary_en": "High-xianxia fantasy aesthetic blending warm golden divine light with ethereal silk and cloud mist",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "moss+krea2",
+      "engine": "moss",
+      "aspect": "2:3",
+      "width": 832,
+      "height": 1248,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "199-eastern-xianxia-xianxia-god-noble-gold",
+      "loras": [],
+      "default_blocks": [
+        "light_golden_rim",
+        "light_volumetric_rays",
+        "cam_full_body",
+        "pal_warm_amber",
+        "fin_bloom_glow"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, high-xianxia celestial fantasy rendering, radiant warm golden divine rim light, airy translucent silk sheen",
+        "zh-CN": "{subject}，仙侠尊贵金辉东方画境，温暖金色神性轮廓光与缥缈云海白纱层次"
+      },
+      "prompt_en": "{subject}, high-xianxia celestial fantasy rendering, radiant warm golden divine rim light, airy translucent silk sheen",
+      "prompt_zh": "{subject}，仙侠尊贵金辉东方画境，温暖金色神性轮廓光与缥缈云海白纱层次",
+      "example_subject": {
+        "en": "immortal sword cultivator standing atop snow-draped peaks bathed in golden morning cloud rays",
+        "zh-CN": "金色朝霞穿透云海照耀皑皑雪峰之巅的白衣修仙剑尊"
+      },
+      "mood_tags": [
+        "warm-gold",
+        "epic-cinema"
+      ],
+      "thumbnail": "presets/ink-xianxia-gold.webp",
+      "thumbnail_manifest": {
+        "path": "presets/ink-xianxia-gold.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "037c21d1871c8ef01e48fbe377eae0587af767b84d3928a4e49c14511ad4a7e2"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "dunhuang-fresco",
+          "is_default": false,
+          "label_zh": "敦煌矿彩壁画",
+          "label_en": "Dunhuang Fresco",
+          "overrides": {
+            "style_id": "204-eastern-xianxia-dunhuang-flying-apsara",
+            "default_blocks": [
+              "light_golden_rim",
+              "pal_warm_amber",
+              "fin_paper_tooth"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ink-blue-green-shanshui",
+      "category": "traditional-ink",
+      "style_category": "eastern-xianxia",
+      "name": {
+        "zh-CN": "千里江山青绿山水",
+        "en": "Song Blue-Green Shanshui"
+      },
+      "label_zh": "千里江山青绿山水",
+      "label_en": "Song Blue-Green Shanshui",
+      "summary": {
+        "zh-CN": "宋代王希孟式石青石绿矿物敷色，金碧烟岚流转于层峦叠嶂的东方传世画卷",
+        "en": "Song dynasty mineral azurite and malachite blue-green landscape painting with golden valley mist"
+      },
+      "summary_zh": "宋代王希孟式石青石绿矿物敷色，金碧烟岚流转于层峦叠嶂的东方传世画卷",
+      "summary_en": "Song dynasty mineral azurite and malachite blue-green landscape painting with golden valley mist",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "moss+krea2",
+      "engine": "moss",
+      "aspect": "16:9",
+      "width": 1376,
+      "height": 768,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "202-eastern-xianxia-blue-green-landscape",
+      "loras": [],
+      "default_blocks": [
+        "med_sumi_ink",
+        "light_volumetric_rays",
+        "cam_epic_wide",
+        "pal_song_celadon",
+        "fin_paper_tooth"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, song dynasty blue-green shanshui landscape painting, mineral azurite and malachite pigments, golden mist valleys",
+        "zh-CN": "{subject}，千里江山宋式青绿山水长卷，瑰丽石青石绿矿物设色与金碧山岚雾气"
+      },
+      "prompt_en": "{subject}, song dynasty blue-green shanshui landscape painting, mineral azurite and malachite pigments, golden mist valleys",
+      "prompt_zh": "{subject}，千里江山宋式青绿山水长卷，瑰丽石青石绿矿物设色与金碧山岚雾气",
+      "example_subject": {
+        "en": "sweeping emerald and azurite mountain peaks winding beside golden misty river pavilions",
+        "zh-CN": "层峦叠翠、金色烟岚缭绕亭台江河的千里青绿山水长卷"
+      },
+      "mood_tags": [
+        "mist-ink",
+        "warm-gold"
+      ],
+      "thumbnail": "presets/ink-blue-green-shanshui.webp",
+      "thumbnail_manifest": {
+        "path": "presets/ink-blue-green-shanshui.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "98c1f342519c3e8151a29980051c2895b07124c691a271b5339f744d4ea7b239"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "gongbi-silk",
+          "is_default": false,
+          "label_zh": "工笔重彩绢本",
+          "label_en": "Gongbi on Silk",
+          "overrides": {
+            "style_id": "201-eastern-xianxia-gongbi-fine-line-silk",
+            "aspect": "3:4",
+            "width": 896,
+            "height": 1152
+          }
+        }
+      ]
+    },
+    {
+      "id": "art-classical-oil",
+      "category": "traditional-ink",
+      "style_category": "fine-art",
+      "name": {
+        "zh-CN": "博物馆大师古典油画",
+        "en": "Museum Classical Oil Painting"
+      },
+      "label_zh": "博物馆大师古典油画",
+      "label_en": "Museum Classical Oil Painting",
+      "summary": {
+        "zh-CN": "文艺复兴至巴洛克级透明罩染、伦勃朗光影与真实亚麻画布裂纹包浆",
+        "en": "Renaissance-to-Baroque masterwork oil painting with luminous sfumato glaze and museum patina"
+      },
+      "summary_zh": "文艺复兴至巴洛克级透明罩染、伦勃朗光影与真实亚麻画布裂纹包浆",
+      "summary_en": "Renaissance-to-Baroque masterwork oil painting with luminous sfumato glaze and museum patina",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "zimage",
+      "engine": "zimage",
+      "aspect": "3:4",
+      "width": 896,
+      "height": 1152,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "303-fine-art-classical-renaissance-oil",
+      "loras": [
+        {
+          "id": "cand_style_zit_classicpaint",
+          "filename": "cand_zit_classic_painting.safetensors",
+          "family": "zimage",
+          "base_variant": "turbo",
+          "strength": 0.9,
+          "trigger_word": "class1cpa1nt"
+        }
+      ],
+      "default_blocks": [
+        "med_oil_impasto",
+        "light_chiaroscuro",
+        "cam_cowboy_shot",
+        "pal_warm_amber"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, masterwork renaissance classical oil painting, luminous sfumato glaze, rich velvet folds, museum canvas patina",
+        "zh-CN": "{subject}，博物馆大师级古典油画，温润渐隐法透明罩染与伦勃朗明暗亚麻画布质感"
+      },
+      "prompt_en": "{subject}, masterwork renaissance classical oil painting, luminous sfumato glaze, rich velvet folds, museum canvas patina",
+      "prompt_zh": "{subject}，博物馆大师级古典油画，温润渐隐法透明罩染与伦勃朗明暗亚麻画布质感",
+      "example_subject": {
+        "en": "dignified Renaissance astronomer holding a brass armillary sphere beside an arched window",
+        "zh-CN": "石拱窗畔手托黄铜浑天仪的文艺复兴大师古典油画天文学家"
+      },
+      "mood_tags": [
+        "warm-gold",
+        "dark-gothic"
+      ],
+      "thumbnail": "presets/art-classical-oil.webp",
+      "thumbnail_manifest": {
+        "path": "presets/art-classical-oil.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "4b8651ecb256071c77064a856a3186b359e3661809e2a493286847d2d2c92f0a"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "golden-impasto",
+          "is_default": false,
+          "label_zh": "厚涂刮刀金油画",
+          "label_en": "Golden Impasto Knife",
+          "overrides": {
+            "pipeline": "krea2",
+            "engine": "krea2",
+            "style_id": "304-fine-art-impasto-palette-knife",
+            "loras": [
+              {
+                "id": "b3_hf_k2_golden_impasto",
+                "filename": "b3_hf_k2_golden_impasto.safetensors",
+                "family": "krea2",
+                "base_variant": "default",
+                "strength": 0.95,
+                "trigger_word": "golden impasto oil style"
+              }
+            ]
+          }
+        },
+        {
+          "id": "impressionist",
+          "is_default": false,
+          "label_zh": "印象派阳光外光",
+          "label_en": "Sunlit Impressionism",
+          "overrides": {
+            "pipeline": "moss",
+            "engine": "moss",
+            "steps": 28,
+            "cfg": 3.0,
+            "style_id": "301-fine-art-impressionist-sunlit-oil",
+            "loras": [
+              {
+                "id": "b2_style_moss_impressionism",
+                "filename": "b2_moss_impressionism_lora.safetensors",
+                "family": "moss",
+                "base_variant": "default",
+                "strength": 0.95,
+                "trigger_word": ""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "art-deco-watercolor",
+      "category": "traditional-ink",
+      "style_category": "fine-art",
+      "name": {
+        "zh-CN": "装饰艺术柔水彩",
+        "en": "Art Deco Soft Watercolor"
+      },
+      "label_zh": "装饰艺术柔水彩",
+      "label_en": "Art Deco Soft Watercolor",
+      "summary": {
+        "zh-CN": "几何鎏金线条点缀清透水彩湿画晕染，全棉冷压纸纹质感典雅轻盈",
+        "en": "Art Deco watercolor with crisp antique-gold geometric accents and airy washes on cotton paper"
+      },
+      "summary_zh": "几何鎏金线条点缀清透水彩湿画晕染，全棉冷压纸纹质感典雅轻盈",
+      "summary_en": "Art Deco watercolor with crisp antique-gold geometric accents and airy washes on cotton paper",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "krea2",
+      "engine": "krea2",
+      "aspect": "3:4",
+      "width": 896,
+      "height": 1152,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "298-fine-art-art-deco-watercolor",
+      "loras": [
+        {
+          "id": "b2_style_k2_softwatercolor",
+          "filename": "b2_k2_official_softwatercolor.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.95,
+          "trigger_word": "Art Deco watercolor style"
+        }
+      ],
+      "default_blocks": [
+        "med_watercolor_wash",
+        "light_high_key",
+        "pal_warm_amber",
+        "fin_paper_tooth"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, art deco watercolor style, delicate geometric gold accents, airy translucent pigment washes, cotton paper",
+        "zh-CN": "{subject}，装饰艺术柔水彩画风，典雅几何鎏金线条与清透全棉水彩纸湿画晕染"
+      },
+      "prompt_en": "{subject}, art deco watercolor style, delicate geometric gold accents, airy translucent pigment washes, cotton paper",
+      "prompt_zh": "{subject}，装饰艺术柔水彩画风，典雅几何鎏金线条与清透全棉水彩纸湿画晕染",
+      "example_subject": {
+        "en": "graceful white crane wading among geometric golden lotus leaves and soft teal ripples",
+        "zh-CN": "几何鎏金荷叶与淡青水波间优雅涉水的白鹤装饰艺术水彩"
+      },
+      "mood_tags": [
+        "warm-gold",
+        "clear-pastel",
+        "cozy-craft"
+      ],
+      "thumbnail": "presets/art-deco-watercolor.webp",
+      "thumbnail_manifest": {
+        "path": "presets/art-deco-watercolor.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "35c0d3e01282a2049ead8814b3e09c8a427d8fecff00eed364c67a70c2279d11"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "airy-anime-wc",
+          "is_default": false,
+          "label_zh": "日系清透水彩",
+          "label_en": "Airy Anime Watercolor",
+          "overrides": {
+            "style_id": "014-anime-cel-watercolor-anime-wash",
+            "loras": [
+              {
+                "id": "b3_hf_k2_airy_watercolor",
+                "filename": "b3_hf_k2_airy_watercolor.safetensors",
+                "family": "krea2",
+                "base_variant": "default",
+                "strength": 0.95,
+                "trigger_word": "airy anime watercolor style"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "art-vintage-tarot",
+      "category": "traditional-ink",
+      "style_category": "fine-art",
+      "name": {
+        "zh-CN": "复古鎏金塔罗版画",
+        "en": "Vintage Tarot Woodcut"
+      },
+      "label_zh": "复古鎏金塔罗版画",
+      "label_en": "Vintage Tarot Woodcut",
+      "summary": {
+        "zh-CN": "神秘学植物对称边框、做旧金箔色泽与古典木刻刀味线条，桌游卡牌原画利器",
+        "en": "Vintage esoteric tarot woodblock illustration with ornate borders and antique gold leaf"
+      },
+      "summary_zh": "神秘学植物对称边框、做旧金箔色泽与古典木刻刀味线条，桌游卡牌原画利器",
+      "summary_en": "Vintage esoteric tarot woodblock illustration with ornate borders and antique gold leaf",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "krea2",
+      "engine": "krea2",
+      "aspect": "2:3",
+      "width": 832,
+      "height": 1248,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "299-fine-art-vintage-tarot-card",
+      "loras": [
+        {
+          "id": "cand_style_k2_vintagetarot",
+          "filename": "cand_k2_official_vintagetarot.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.95,
+          "trigger_word": "vintage tarot style"
+        }
+      ],
+      "default_blocks": [
+        "cam_orthographic",
+        "pal_warm_amber",
+        "fin_paper_tooth",
+        "fin_crisp_lineart"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, vintage tarot style, ornate symmetrical botanical border, antique gold leaf, crisp woodcut linework",
+        "zh-CN": "{subject}，复古神秘塔罗牌木刻版画风，对称植物星辰雕饰边框与做旧贴金箔线条"
+      },
+      "prompt_en": "{subject}, vintage tarot style, ornate symmetrical botanical border, antique gold leaf, crisp woodcut linework",
+      "prompt_zh": "{subject}，复古神秘塔罗牌木刻版画风，对称植物星辰雕饰边框与做旧贴金箔线条",
+      "example_subject": {
+        "en": "mystical tarot card featuring a crowned celestial owl perched atop a crescent moon",
+        "zh-CN": "栖于新月之巅的星冠猫头鹰复古鎏金神秘学塔罗牌"
+      },
+      "mood_tags": [
+        "warm-gold",
+        "cozy-craft"
+      ],
+      "thumbnail": "presets/art-vintage-tarot.webp",
+      "thumbnail_manifest": {
+        "path": "presets/art-vintage-tarot.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "3ed1570bfed460214f5d88a6ae857effa27c49506712a9c028feb364a6ec84f9"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "monochrome-stipple",
+          "is_default": false,
+          "label_zh": "单色针管点彩",
+          "label_en": "Monochrome Stippling",
+          "overrides": {
+            "style_id": "300-fine-art-monochrome-stippling",
+            "loras": [
+              {
+                "id": "b2_style_k2_dotmatrix",
+                "filename": "b2_k2_official_dotmatrix.safetensors",
+                "family": "krea2",
+                "base_variant": "default",
+                "strength": 0.95,
+                "trigger_word": "Monochrome stippling style"
+              }
+            ],
+            "default_blocks": [
+              "pal_monochrome_ink",
+              "fin_paper_tooth"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ui-fantasy-bronze-kit",
+      "category": "game-ui",
+      "style_category": "game-splash",
+      "name": {
+        "zh-CN": "奇幻青铜九宫格 UI 套件",
+        "en": "Fantasy Bronze 9-Slice UI Kit"
+      },
+      "label_zh": "奇幻青铜九宫格 UI 套件",
+      "label_en": "Fantasy Bronze 9-Slice UI Kit",
+      "summary": {
+        "zh-CN": "一键产出面板、按钮 4 态、页签与槽位九宫格套件，支持实时拉伸预览与单件重画",
+        "en": "Complete 9-slice RPG UI kit with 4-state buttons, aged bronze frames, and deep navy panels"
+      },
+      "summary_zh": "一键产出面板、按钮 4 态、页签与槽位九宫格套件，支持实时拉伸预览与单件重画",
+      "summary_en": "Complete 9-slice RPG UI kit with 4-state buttons, aged bronze frames, and deep navy panels",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "ui",
+      "pipeline": "ui_kit",
+      "engine": "krea2",
+      "aspect": "1:1",
+      "width": 1024,
+      "height": 1024,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "ui_look": "painted",
+      "style_id": "359-game-splash-alchemy-crafting-ui-art",
+      "loras": [],
+      "default_blocks": [
+        "cam_orthographic",
+        "pal_warm_amber",
+        "fin_ultra_clean",
+        "fin_metallic_spec"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, dark fantasy game interface kit, aged ornate bronze frame, deep navy panel faces, clean 9-slice edges",
+        "zh-CN": "{subject}，暗黑奇幻RPG游戏九宫格UI套件，做旧雕花青铜边框与深海蓝面板底面"
+      },
+      "prompt_en": "{subject}, dark fantasy game interface kit, aged ornate bronze frame, deep navy panel faces, clean 9-slice edges",
+      "prompt_zh": "{subject}，暗黑奇幻RPG游戏九宫格UI套件，做旧雕花青铜边框与深海蓝面板底面",
+      "example_subject": {
+        "en": "dark fantasy RPG inventory UI kit with weathered bronze filigree corners and deep slate blue panels",
+        "zh-CN": "做旧青铜雕花边角配深石板蓝底面的暗黑奇幻RPG背包UI套件"
+      },
+      "mood_tags": [
+        "warm-gold",
+        "dark-gothic"
+      ],
+      "thumbnail": "presets/ui-fantasy-bronze-kit.webp",
+      "thumbnail_manifest": {
+        "path": "presets/ui-fantasy-bronze-kit.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "c3a832936e70821673c70c50480f247f4aeef259d0ae3047bd0995cd2ad08560"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "marble-gold",
+          "is_default": false,
+          "label_zh": "白玉鎏金圣殿风",
+          "label_en": "Ivory & Gold Temple",
+          "overrides": {
+            "prompt_en": "{subject}, celestial ivory marble game UI kit, burnished gold trim, crisp 9-slice borders"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ui-pixel-rpg-kit",
+      "category": "game-ui",
+      "style_category": "pixel-hd2d",
+      "name": {
+        "zh-CN": "复古像素九宫格 UI 套件",
+        "en": "Retro Pixel RPG UI Kit"
+      },
+      "label_zh": "复古像素九宫格 UI 套件",
+      "label_en": "Retro Pixel RPG UI Kit",
+      "summary": {
+        "zh-CN": "硬网格像素边框、单像素倒角高光与严格调色板控制，适配独立复古 RPG 工程",
+        "en": "Hard-grid pixel art 9-slice UI panels and 4-state buttons with crisp beveled pixel corners"
+      },
+      "summary_zh": "硬网格像素边框、单像素倒角高光与严格调色板控制，适配独立复古 RPG 工程",
+      "summary_en": "Hard-grid pixel art 9-slice UI panels and 4-state buttons with crisp beveled pixel corners",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "ui",
+      "pipeline": "ui_kit",
+      "engine": "krea2",
+      "aspect": "1:1",
+      "width": 1024,
+      "height": 1024,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "ui_look": "pixel",
+      "style_id": "182-pixel-hd2d-pixel-art-ui-frame",
+      "loras": [
+        {
+          "id": "k2_pixel64",
+          "filename": "k2-pixel64.safetensors",
+          "family": "krea2",
+          "strength": 1.0,
+          "trigger_word": "pixel art, 16-bit pixel art, sprite"
+        }
+      ],
+      "default_blocks": [
+        "med_crisp_pixel",
+        "cam_orthographic",
+        "fin_ultra_clean"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, crisp 9-patch pixel art game ui border, beveled gold corners, strict limited palette, sharp single-pixel edges",
+        "zh-CN": "{subject}，复古独立游戏像素风九宫格UI套件，硬边像素倒角金框与限定调色板"
+      },
+      "prompt_en": "{subject}, crisp 9-patch pixel art game ui border, beveled gold corners, strict limited palette, sharp single-pixel edges",
+      "prompt_zh": "{subject}，复古独立游戏像素风九宫格UI套件，硬边像素倒角金框与限定调色板",
+      "example_subject": {
+        "en": "16-bit fantasy RPG menu UI kit with wooden carved pixel borders and emerald gem corners",
+        "zh-CN": "木雕像素边框配翡翠宝石边角的16位复古奇幻RPG界面套件"
+      },
+      "mood_tags": [
+        "retro-pixel",
+        "cozy-craft"
+      ],
+      "thumbnail": "presets/ui-pixel-rpg-kit.webp",
+      "thumbnail_manifest": {
+        "path": "presets/ui-pixel-rpg-kit.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "fe46754abb24dc5fe8eb56383faacd156cf949fc90def743a12a7363fae88aa9"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "dark-dungeon",
+          "is_default": false,
+          "label_zh": "暗黑地牢石砖UI",
+          "label_en": "Dungeon Stone UI",
+          "overrides": {
+            "default_blocks": [
+              "med_crisp_pixel",
+              "cam_orthographic",
+              "pal_obsidian_crimson"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ui-scifi-tactical-kit",
+      "category": "game-ui",
+      "style_category": "scifi-orbital",
+      "name": {
+        "zh-CN": "科幻战术全息 UI 套件",
+        "en": "Sci-Fi Tactical HUD UI Kit"
+      },
+      "label_zh": "科幻战术全息 UI 套件",
+      "label_en": "Sci-Fi Tactical HUD UI Kit",
+      "summary": {
+        "zh-CN": "利落切角深炭底板配冷青激光描边，专为星际策略、机甲与射击游戏 HUD 打造",
+        "en": "Sleek beveled dark-slate sci-fi HUD UI kit with crisp cyan laser trim and clean telemetry panels"
+      },
+      "summary_zh": "利落切角深炭底板配冷青激光描边，专为星际策略、机甲与射击游戏 HUD 打造",
+      "summary_en": "Sleek beveled dark-slate sci-fi HUD UI kit with crisp cyan laser trim and clean telemetry panels",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "ui",
+      "pipeline": "ui_kit",
+      "engine": "krea2",
+      "aspect": "1:1",
+      "width": 1024,
+      "height": 1024,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "ui_look": "painted",
+      "style_id": "148-scifi-orbital-laser-grid-tactical-hud",
+      "loras": [],
+      "default_blocks": [
+        "cam_orthographic",
+        "pal_neon_cyber",
+        "fin_ultra_clean"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, clean sci-fi tactical hud interface kit, beveled dark titanium frames, crisp cyan hairline accents",
+        "zh-CN": "{subject}，科幻战术全息HUD九宫格UI套件，斜切暗钛边框与锐利冰青细线发光点缀"
+      },
+      "prompt_en": "{subject}, clean sci-fi tactical hud interface kit, beveled dark titanium frames, crisp cyan hairline accents",
+      "prompt_zh": "{subject}，科幻战术全息HUD九宫格UI套件，斜切暗钛边框与锐利冰青细线发光点缀",
+      "example_subject": {
+        "en": "futuristic orbital command UI kit with matte dark gunmetal frames and glowing cyan corner brackets",
+        "zh-CN": "哑光枪灰斜切框架配冰青发光边角的轨道星舰战术UI套件"
+      },
+      "mood_tags": [
+        "neon-cyber"
+      ],
+      "thumbnail": "presets/ui-scifi-tactical-kit.webp",
+      "thumbnail_manifest": {
+        "path": "presets/ui-scifi-tactical-kit.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "b6ff89bfdf02a52313d896c24921fb78d0d0ca212929e808cd8e940d6775a4b8"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "amber-mech",
+          "is_default": false,
+          "label_zh": "琥珀机甲驾驶舱",
+          "label_en": "Amber Cockpit HUD",
+          "overrides": {
+            "default_blocks": [
+              "cam_orthographic",
+              "pal_warm_amber",
+              "fin_ultra_clean"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ui-rpg-item-icons",
+      "category": "game-ui",
+      "style_category": "game-splash",
+      "name": {
+        "zh-CN": "RPG 精致道具图标集",
+        "en": "RPG Painted Item Icons"
+      },
+      "label_zh": "RPG 精致道具图标集",
+      "label_en": "RPG Painted Item Icons",
+      "summary": {
+        "zh-CN": "批量生成统一画风、宝石火彩与金属高光锐利的透明底 RPG 技能与装备图标",
+        "en": "Cohesive batch of painterly RPG inventory and skill icons with crisp readability on dark slots"
+      },
+      "summary_zh": "批量生成统一画风、宝石火彩与金属高光锐利的透明底 RPG 技能与装备图标",
+      "summary_en": "Cohesive batch of painterly RPG inventory and skill icons with crisp readability on dark slots",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "ui",
+      "pipeline": "ui_icons",
+      "engine": "krea2",
+      "aspect": "1:1",
+      "width": 1024,
+      "height": 1024,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "ui_look": "painted",
+      "style_id": "347-game-splash-game-item-icon-sheet",
+      "loras": [],
+      "default_blocks": [
+        "cam_orthographic",
+        "pal_warm_amber",
+        "fin_metallic_spec",
+        "fin_ultra_clean"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, polished painterly rpg item icon, gleaming gemstone and antique gold speculars, clean isolated object",
+        "zh-CN": "{subject}，精致RPG游戏厚涂道具图标集，璀璨宝石火彩与鎏金金属高光、干净独立构图"
+      },
+      "prompt_en": "{subject}, polished painterly rpg item icon, gleaming gemstone and antique gold speculars, clean isolated object",
+      "prompt_zh": "{subject}，精致RPG游戏厚涂道具图标集，璀璨宝石火彩与鎏金金属高光、干净独立构图",
+      "example_subject": {
+        "en": "fantasy RPG item icons: ruby health potion, frost crystal ring, gilded skeleton key, ancient scroll",
+        "zh-CN": "奇幻RPG道具图标组：红宝石药水、寒冰戒指、鎏金骷髅钥匙、古老魔法卷轴"
+      },
+      "mood_tags": [
+        "warm-gold",
+        "cozy-craft"
+      ],
+      "thumbnail": "presets/ui-rpg-item-icons.webp",
+      "thumbnail_manifest": {
+        "path": "presets/ui-rpg-item-icons.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "08d9ab7ed86b7c2fa7e6151201a5260fb4382b4326332ec2903c09cc037a9174"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "pixel-icons",
+          "is_default": false,
+          "label_zh": "像素风道具图标",
+          "label_en": "Pixel Art Icons",
+          "overrides": {
+            "ui_look": "pixel",
+            "style_id": "192-pixel-hd2d-pixel-weapon-armory",
+            "loras": [
+              {
+                "id": "k2_pixel32",
+                "filename": "k2-pixel32.safetensors",
+                "family": "krea2",
+                "strength": 1.0,
+                "trigger_word": "pixel art, 16-bit pixel art, sprite"
+              }
+            ],
+            "default_blocks": [
+              "med_crisp_pixel",
+              "cam_orthographic"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ui-fantasy-hud-screen",
+      "category": "game-ui",
+      "style_category": "game-splash",
+      "name": {
+        "zh-CN": "中文游戏整屏主界面",
+        "en": "Full Game UI Screen Mockup"
+      },
+      "label_zh": "中文游戏整屏主界面",
+      "label_en": "Full Game UI Screen Mockup",
+      "summary": {
+        "zh-CN": "原生支持清晰可读中文按钮文字的完整游戏界面概念稿，快速验证美术方向与布局",
+        "en": "Full-screen game UI mockup with crisp legible Chinese typography and balanced HUD hierarchy"
+      },
+      "summary_zh": "原生支持清晰可读中文按钮文字的完整游戏界面概念稿，快速验证美术方向与布局",
+      "summary_en": "Full-screen game UI mockup with crisp legible Chinese typography and balanced HUD hierarchy",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "ui",
+      "pipeline": "ui_screen",
+      "engine": "krea2",
+      "aspect": "16:9",
+      "width": 1376,
+      "height": 768,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "ui_look": "painted",
+      "style_id": "346-game-splash-guild-emblem-crest",
+      "loras": [],
+      "default_blocks": [
+        "cam_orthographic",
+        "pal_warm_amber",
+        "fin_ultra_clean"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, complete high-craft rpg game interface screen mockup, crisp legible typography, balanced visual hierarchy",
+        "zh-CN": "{subject}，高完成度中文游戏整屏界面设计稿，清晰可读中文排版与均衡视觉层级"
+      },
+      "prompt_en": "{subject}, complete high-craft rpg game interface screen mockup, crisp legible typography, balanced visual hierarchy",
+      "prompt_zh": "{subject}，高完成度中文游戏整屏界面设计稿，清晰可读中文排版与均衡视觉层级",
+      "example_subject": {
+        "en": "fantasy action RPG character equipment screen with gold-trimmed inventory grid and clear status bars",
+        "zh-CN": "鎏金边框背包格、清晰角色属性栏与精致中文按钮的奇幻动作RPG角色装备主界面"
+      },
+      "mood_tags": [
+        "warm-gold",
+        "epic-cinema"
+      ],
+      "thumbnail": "presets/ui-fantasy-hud-screen.webp",
+      "thumbnail_manifest": {
+        "path": "presets/ui-fantasy-hud-screen.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "415c98a576ae853f03dc001e7a942fd05d292be2eb61d938eb985de861139b65"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "cyber-pop",
+          "is_default": false,
+          "label_zh": "潮酷波普界面",
+          "label_en": "Persona Pop Screen",
+          "overrides": {
+            "style_id": "032-anime-cel-persona-pop-graphic",
+            "ui_look": "painted",
+            "default_blocks": [
+              "cam_orthographic",
+              "pal_obsidian_crimson",
+              "fin_ultra_clean"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "sheet-identity-turnaround",
+      "category": "sheets-manga",
+      "style_category": "mj-concept",
+      "name": {
+        "zh-CN": "图生角色四视图设定表",
+        "en": "Character Identity 4-View Sheet"
+      },
+      "label_zh": "图生角色四视图设定表",
+      "label_en": "Character Identity 4-View Sheet",
+      "summary": {
+        "zh-CN": "上传立绘原图一键延展正/侧/背全身+脸部特写纯白底设定表，自动防背景污染并切片",
+        "en": "Convert a reference character into a clean white-background 4-view turnaround sheet with auto-slicing"
+      },
+      "summary_zh": "上传立绘原图一键延展正/侧/背全身+脸部特写纯白底设定表，自动防背景污染并切片",
+      "summary_en": "Convert a reference character into a clean white-background 4-view turnaround sheet with auto-slicing",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "sheet",
+      "pipeline": "krea2_identity_sheet",
+      "engine": "krea2",
+      "aspect": "sheet",
+      "width": 2000,
+      "height": 1200,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "grounding_px": 0,
+      "auto_slice": true,
+      "style_id": "068-mj-concept-aaa-game-character-sheet",
+      "loras": [],
+      "default_blocks": [
+        "light_soft_studio",
+        "cam_orthographic",
+        "fin_ultra_clean"
+      ],
+      "prompt_skeleton": {
+        "en": "Convert the character in the image to a Character Sheet showing a face close-up, front full body, side full body and back full body views on pure white background. {subject}",
+        "zh-CN": "将参考角色转为纯白背景四视图设定表，包含面部特写、正面全身、侧面全身与背面全身视图，保持服装发型完全一致。{subject}"
+      },
+      "prompt_en": "Convert the character in the image to a Character Sheet showing a face close-up, front full body, side full body and back full body views on pure white background. {subject}",
+      "prompt_zh": "将参考角色转为纯白背景四视图设定表，包含面部特写、正面全身、侧面全身与背面全身视图，保持服装发型完全一致。{subject}",
+      "example_subject": {
+        "en": "keep silver cloak clasps, leather boots, and asymmetrical braid completely consistent across all views",
+        "zh-CN": "保持银色披风扣饰、皮靴细节与不对称发辫在正侧背四视图中严格一致"
+      },
+      "mood_tags": [
+        "clear-pastel"
+      ],
+      "thumbnail": "presets/sheet-identity-turnaround.webp",
+      "thumbnail_manifest": {
+        "path": "presets/sheet-identity-turnaround.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "b35fa879dc5a57da40a8885698005bf2bfcd4ac46ac5956eed7cf63f3ca9a642"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "anime-sheet",
+          "is_default": false,
+          "label_zh": "二次元赛璐珞四视图",
+          "label_en": "Anime Cel Sheet",
+          "overrides": {
+            "style_id": "001-anime-cel-modern-anime-cel",
+            "default_blocks": [
+              "med_cel_shading",
+              "light_soft_studio",
+              "cam_orthographic",
+              "fin_crisp_lineart"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "sheet-quadview-t2i",
+      "category": "sheets-manga",
+      "style_category": "mj-concept",
+      "name": {
+        "zh-CN": "文生角色四视图设定表",
+        "en": "Text-to-Image 4-View Sheet"
+      },
+      "label_zh": "文生角色四视图设定表",
+      "label_en": "Text-to-Image 4-View Sheet",
+      "summary": {
+        "zh-CN": "无需底图，直接用文字生成专业纯白底正面/侧面/背面/脸部特写四视图设定表",
+        "en": "Generate a clean pure-white 4-view character turnaround sheet directly from a text description"
+      },
+      "summary_zh": "无需底图，直接用文字生成专业纯白底正面/侧面/背面/脸部特写四视图设定表",
+      "summary_en": "Generate a clean pure-white 4-view character turnaround sheet directly from a text description",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "sheet",
+      "pipeline": "krea2_quadview",
+      "engine": "krea2",
+      "aspect": "sheet",
+      "width": 2000,
+      "height": 1200,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "grounding_px": 0,
+      "auto_slice": true,
+      "style_id": "068-mj-concept-aaa-game-character-sheet",
+      "loras": [
+        {
+          "id": "cand_style_k2_4view",
+          "filename": "cand_k2_char_4view_v1.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.95,
+          "trigger_word": "4-view turnaround of a character, front view, side view, back view, facial close-up, plain solid white background"
+        }
+      ],
+      "default_blocks": [
+        "light_soft_studio",
+        "cam_orthographic",
+        "fin_ultra_clean"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, 4-view turnaround of a character, front view, side view, back view, facial close-up, plain solid white background",
+        "zh-CN": "{subject}，专业纯白底角色四视图设定表，包含正面全身、侧面全身、背面全身与面部特写"
+      },
+      "prompt_en": "{subject}, 4-view turnaround of a character, front view, side view, back view, facial close-up, plain solid white background",
+      "prompt_zh": "{subject}，专业纯白底角色四视图设定表，包含正面全身、侧面全身、背面全身与面部特写",
+      "example_subject": {
+        "en": "adventurous steampunk clockmaker heroine with brass goggles, tailored navy coat, and leather satchel",
+        "zh-CN": "佩戴黄铜护目镜、身着修身海军蓝风衣与皮质斜挎包的蒸汽朋克女钟表匠四视图"
+      },
+      "mood_tags": [
+        "clear-pastel",
+        "warm-gold"
+      ],
+      "thumbnail": "presets/sheet-quadview-t2i.webp",
+      "thumbnail_manifest": {
+        "path": "presets/sheet-quadview-t2i.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "19bbba336e759568176947ea13c9e8a3690ba1ea205fe3ae525227b0c796df47"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "pixel-turnaround",
+          "is_default": false,
+          "label_zh": "奇幻概念材质版",
+          "label_en": "Concept Callout Sheet",
+          "overrides": {
+            "style_id": "052-gpt-25d-tactical-waifu-concept"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sheet-scifi-engineering",
+      "category": "sheets-manga",
+      "style_category": "scifi-orbital",
+      "name": {
+        "zh-CN": "科幻正背工程设定表",
+        "en": "Sci-Fi Dual-View Engineering Sheet"
+      },
+      "label_zh": "科幻正背工程设定表",
+      "label_en": "Sci-Fi Dual-View Engineering Sheet",
+      "summary": {
+        "zh-CN": "无影棚中性灰背景、精准装甲刻线与脊柱接口结构，专为硬科幻角色建模参考设计",
+        "en": "Clean studio cyclorama sci-fi turnaround highlighting panel seams and technical silhouette"
+      },
+      "summary_zh": "无影棚中性灰背景、精准装甲刻线与脊柱接口结构，专为硬科幻角色建模参考设计",
+      "summary_en": "Clean studio cyclorama sci-fi turnaround highlighting panel seams and technical silhouette",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "sheet",
+      "pipeline": "krea2_quadview",
+      "engine": "krea2",
+      "aspect": "sheet",
+      "width": 2000,
+      "height": 1200,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "grounding_px": 0,
+      "auto_slice": true,
+      "style_id": "134-scifi-orbital-dual-view-sci-fi-turnaround",
+      "loras": [
+        {
+          "id": "cand_style_k2_4view",
+          "filename": "cand_k2_char_4view_v1.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.9,
+          "trigger_word": "4-view turnaround of a character, front view, side view, back view, facial close-up, plain solid white background"
+        }
+      ],
+      "default_blocks": [
+        "med_3d_pbr",
+        "light_soft_studio",
+        "cam_orthographic",
+        "fin_ultra_clean",
+        "fin_metallic_spec"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, clean sci-fi character engineering turnaround sheet, studio neutral cyclorama, crisp technical seam detail",
+        "zh-CN": "{subject}，科幻角色正背工程设定表，无影棚中性底色、精准工业接缝与脊柱结构细节"
+      },
+      "prompt_en": "{subject}, clean sci-fi character engineering turnaround sheet, studio neutral cyclorama, crisp technical seam detail",
+      "prompt_zh": "{subject}，科幻角色正背工程设定表，无影棚中性底色、精准工业接缝与脊柱结构细节",
+      "example_subject": {
+        "en": "orbital medic in white ceramic-and-slate pressurized exo-suit with turquoise telemetry pack",
+        "zh-CN": "身着白瓷灰配色宇航外骨骼与青光遥测背包的轨道医疗官工程设定表"
+      },
+      "mood_tags": [
+        "neon-cyber",
+        "clear-pastel"
+      ],
+      "thumbnail": "presets/sheet-scifi-engineering.webp",
+      "thumbnail_manifest": {
+        "path": "presets/sheet-scifi-engineering.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "905d79368b1577f9020b08fbec6fb2c406d9bb2da9f876c7a6df5f8fdb643a2a"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "wireframe-blueprint",
+          "is_default": false,
+          "label_zh": "工程蓝图线框风",
+          "label_en": "Blueprint Wireframe",
+          "overrides": {
+            "loras": [
+              {
+                "id": "b3_hf_k2_blueprint_wireframe",
+                "filename": "b3_hf_k2_blueprint_wireframe.safetensors",
+                "family": "krea2",
+                "base_variant": "default",
+                "strength": 0.85,
+                "trigger_word": "dvr_wf_style"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "sheet-expression-grid",
+      "category": "sheets-manga",
+      "style_category": "game-splash",
+      "name": {
+        "zh-CN": "角色表情差分设定表",
+        "en": "Character Expression Sheet"
+      },
+      "label_zh": "角色表情差分设定表",
+      "label_en": "Character Expression Sheet",
+      "summary": {
+        "zh-CN": "同一角色多格喜怒哀乐表情差分，五官特征高度统一，视觉小说与 AVG 制作刚需",
+        "en": "Consistent multi-expression character portrait grid across joyful, calm, shy, and serious moods"
+      },
+      "summary_zh": "同一角色多格喜怒哀乐表情差分，五官特征高度统一，视觉小说与 AVG 制作刚需",
+      "summary_en": "Consistent multi-expression character portrait grid across joyful, calm, shy, and serious moods",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "krea2",
+      "engine": "krea2",
+      "aspect": "16:9",
+      "width": 1376,
+      "height": 768,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "363-game-splash-character-expression-sheet",
+      "loras": [
+        {
+          "id": "cand_pixiv_k2_bluearchive",
+          "filename": "cand_k2_bluearchive_v2.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.85,
+          "trigger_word": "azure youth anime style"
+        }
+      ],
+      "default_blocks": [
+        "med_cel_shading",
+        "light_soft_studio",
+        "cam_orthographic",
+        "pal_sakura_pastel",
+        "fin_crisp_lineart"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, clean multi-expression character portrait sheet, 6 consistent facial expressions on plain white background",
+        "zh-CN": "{subject}，纯净白底多格角色表情差分设定表，喜怒哀乐神情生动且五官高度统一"
+      },
+      "prompt_en": "{subject}, clean multi-expression character portrait sheet, 6 consistent facial expressions on plain white background",
+      "prompt_zh": "{subject}，纯净白底多格角色表情差分设定表，喜怒哀乐神情生动且五官高度统一",
+      "example_subject": {
+        "en": "cheerful academy mage girl with bobbed amber hair showing happy, surprised, shy, focused, and laughing expressions",
+        "zh-CN": "琥珀短发元气学院法师少女呈现开心、惊讶、害羞、专注与大笑的六格表情差分表"
+      },
+      "mood_tags": [
+        "clear-pastel"
+      ],
+      "thumbnail": "presets/sheet-expression-grid.webp",
+      "thumbnail_manifest": {
+        "path": "presets/sheet-expression-grid.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "80f60e5cea5358daefb270addceaf18417849ea8706b59d8c7ee2d2c5e595a67"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "anima-2d",
+          "is_default": false,
+          "label_zh": "Anima 纯二次元引擎",
+          "label_en": "Anima Native 2D",
+          "overrides": {
+            "pipeline": "anima",
+            "engine": "anima",
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler": "er_sde",
+            "loras": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "manga-monochrome-inkwork",
+      "category": "sheets-manga",
+      "style_category": "anime-cel",
+      "name": {
+        "zh-CN": "纯正黑白网点漫画",
+        "en": "Monochrome Manga Inkwork"
+      },
+      "label_zh": "纯正黑白网点漫画",
+      "label_en": "Monochrome Manga Inkwork",
+      "summary": {
+        "zh-CN": "犀利蘸水笔墨线、细腻网点纸灰阶与疾风速度线，直接产出出版级黑白日漫插画",
+        "en": "Authentic Japanese monochrome manga ink with fine screentone gradients and expressive speed lines"
+      },
+      "summary_zh": "犀利蘸水笔墨线、细腻网点纸灰阶与疾风速度线，直接产出出版级黑白日漫插画",
+      "summary_en": "Authentic Japanese monochrome manga ink with fine screentone gradients and expressive speed lines",
+      "commercial_ok": true,
+      "outputs_commercial_ok": true,
+      "weights_non_commercial": false,
+      "nsfw": false,
+      "mode": "concept",
+      "pipeline": "krea2",
+      "engine": "krea2",
+      "aspect": "2:3",
+      "width": 832,
+      "height": 1248,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "style_id": "019-anime-cel-monochrome-screentone",
+      "loras": [
+        {
+          "id": "b3_hf_k2_manga_inkwork",
+          "filename": "b3_hf_k2_manga_inkwork.safetensors",
+          "family": "krea2",
+          "base_variant": "default",
+          "strength": 0.95,
+          "trigger_word": "detailed manga inkwork style"
+        }
+      ],
+      "default_blocks": [
+        "light_chiaroscuro",
+        "cam_low_angle",
+        "pal_monochrome_ink",
+        "fin_crisp_lineart"
+      ],
+      "prompt_skeleton": {
+        "en": "{subject}, detailed manga inkwork style, monochrome japanese comic ink, fine screentone gradients, dynamic speed lines",
+        "zh-CN": "{subject}，纯正黑白网点日漫插画风，凌厉蘸水笔墨线、细腻网点灰阶与疾风速度线张力"
+      },
+      "prompt_en": "{subject}, detailed manga inkwork style, monochrome japanese comic ink, fine screentone gradients, dynamic speed lines",
+      "prompt_zh": "{subject}，纯正黑白网点日漫插画风，凌厉蘸水笔墨线、细腻网点灰阶与疾风速度线张力",
+      "example_subject": {
+        "en": "determined young detective turning sharply in a rain-drenched alleyway under stark streetlamp contrast",
+        "zh-CN": "暴雨暗巷街灯强烈黑白反差下猛然回首的冷峻漫画侦探"
+      },
+      "mood_tags": [
+        "mist-ink",
+        "dark-gothic"
+      ],
+      "thumbnail": "presets/manga-monochrome-inkwork.webp",
+      "thumbnail_manifest": {
+        "path": "presets/manga-monochrome-inkwork.webp",
+        "width": 512,
+        "height": 512,
+        "sha256": "6dac28b998eb52b162ec38081201f5ff9bdc51453b33ee6ffc511361442200c7"
+      },
+      "variants": [
+        {
+          "id": "default",
+          "is_default": true,
+          "label_zh": "默认推荐",
+          "label_en": "Default",
+          "overrides": {}
+        },
+        {
+          "id": "seinen-moss",
+          "is_default": false,
+          "label_zh": "青年漫写实彩页",
+          "label_en": "Seinen Color Plate",
+          "overrides": {
+            "pipeline": "moss",
+            "engine": "moss",
+            "steps": 28,
+            "cfg": 3.0,
+            "style_id": "022-anime-cel-seinen-gritty-ink",
+            "loras": [
+              {
+                "id": "cand_pixiv_moss_seinen",
+                "filename": "cand_moss_seinen_anime.safetensors",
+                "family": "moss",
+                "base_variant": "default",
+                "strength": 0.9,
+                "trigger_word": "moss_seinen_style"
+              }
+            ],
+            "default_blocks": [
+              "light_chiaroscuro",
+              "cam_low_angle",
+              "fin_crisp_lineart"
+            ]
+          }
+        },
+        {
+          "id": "coloring-lineart",
+          "is_default": false,
+          "label_zh": "纯净可上色线稿",
+          "label_en": "Clean Coloring Lineart",
+          "overrides": {
+            "pipeline": "zimage",
+            "engine": "zimage",
+            "steps": 8,
+            "cfg": 1.0,
+            "loras": [
+              {
+                "id": "b3_hf_zit_coloringbook",
+                "filename": "b3_hf_zit_coloringbook.safetensors",
+                "family": "zimage",
+                "base_variant": "turbo",
+                "strength": 0.95,
+                "trigger_word": "c0l0ringb00k"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "opt_in_packs": {
+    "non_commercial_showcase": {
+      "label_zh": "非商用展示风格包（仅供个人欣赏与学习）",
+      "label_en": "Non-Commercial Showcase Pack (Personal Study Only)",
+      "commercial_ok": false,
+      "nsfw": false,
+      "notice_zh": "以下配方所含 LoRA 依据原作者协议禁止商业使用或需先获书面授权，已与默认 48 套商用精选严格隔离。",
+      "notice_en": "LoRAs in this opt-in pack restrict commercial usage or require author permission; strictly isolated from the 48 commercial presets.",
+      "recipes": [
+        {
+          "id": "optin-aziib-pixel",
+          "name": {
+            "zh-CN": "Aziib 像素风格（需商用授权）",
+            "en": "Aziib Pixel Style (Non-Commercial)"
+          },
+          "commercial_ok": false,
+          "nsfw": false,
+          "mode": "pixel",
+          "pipeline": "krea2_pixel",
+          "loras": [
+            {
+              "id": "civ_672328_krea2_aziib",
+              "filename": "civ_672328_krea2_3403252.safetensors",
+              "family": "krea2",
+              "strength": 0.95,
+              "trigger_word": "aziib pixel style"
+            }
+          ]
+        },
+        {
+          "id": "optin-loop-hero-dither",
+          "name": {
+            "zh-CN": "Loop Hero 暗黑抖动像素",
+            "en": "Loop Hero Dark Dither Pixel"
+          },
+          "commercial_ok": false,
+          "nsfw": false,
+          "mode": "pixel",
+          "pipeline": "krea2_pixel",
+          "loras": [
+            {
+              "id": "civ_1349874_krea2_loop_hero",
+              "filename": "civ_1349874_krea2_3319921.safetensors",
+              "family": "krea2",
+              "strength": 0.9,
+              "trigger_word": "Loop Hero pixel art style, detailed dithering, dark fantasy color palette"
+            }
+          ]
+        },
+        {
+          "id": "optin-felvidek-drybrush",
+          "name": {
+            "zh-CN": "Felvidek 粗粝干刷点阵",
+            "en": "Felvidek Gritty Dry-Brush"
+          },
+          "commercial_ok": false,
+          "nsfw": false,
+          "mode": "concept",
+          "pipeline": "krea2",
+          "loras": [
+            {
+              "id": "civ_629090_krea2_felvidek",
+              "filename": "civ_629090_krea2_3403708.safetensors",
+              "family": "krea2",
+              "strength": 0.95,
+              "trigger_word": "posterized color, gritty dither noise, dry-brush texture, flat colors, no gradients"
+            }
+          ]
+        },
+        {
+          "id": "optin-pc98-red-extinction",
+          "name": {
+            "zh-CN": "PC-98 复古惊悚红调点阵",
+            "en": "PC-98 Red Extinction Dither"
+          },
+          "commercial_ok": false,
+          "nsfw": false,
+          "mode": "concept",
+          "pipeline": "krea2",
+          "loras": [
+            {
+              "id": "civ_3087871_krea2_red_extinction",
+              "filename": "civ_3087871_krea2_3523576.safetensors",
+              "family": "krea2",
+              "strength": 0.95,
+              "trigger_word": "AKAI_KAIRO98, pc-98 style, dithering"
+            }
+          ]
+        }
+      ]
+    },
+    "nsfw_opt_in": {
+      "label_zh": "成人艺术解锁可选包（默认关闭）",
+      "label_en": "Adult Artistic Opt-In Pack (Disabled by Default)",
+      "commercial_ok": true,
+      "nsfw": true,
+      "notice_zh": "仅在用户主动开启成人艺术开关后可见，与默认 48 套全年龄商用配方严格隔离。",
+      "notice_en": "Visible only when explicitly opted in by the user; strictly isolated from the 48 SFW commercial presets.",
+      "recipes": [
+        {
+          "id": "optin-moss-artistic-figure",
+          "name": {
+            "zh-CN": "MOSS 无审查东方人体美学",
+            "en": "MOSS Uncensored Artistic Study"
+          },
+          "commercial_ok": true,
+          "nsfw": true,
+          "mode": "concept",
+          "pipeline": "moss+krea2",
+          "loras": [
+            {
+              "id": "cand_ecchi_moss_uncensored",
+              "filename": "cand_moss_nsfw_uncensored.safetensors",
+              "family": "moss",
+              "strength": 0.85,
+              "trigger_word": "moss_xvstyle"
+            }
+          ]
+        },
+        {
+          "id": "optin-k2-alluring-portrait",
+          "name": {
+            "zh-CN": "Krea 2 东方魅惑柔光写真",
+            "en": "Krea 2 Alluring Soft Portrait"
+          },
+          "commercial_ok": true,
+          "nsfw": true,
+          "mode": "concept",
+          "pipeline": "krea2",
+          "loras": [
+            {
+              "id": "cand_ecchi_k2_fqwz",
+              "filename": "cand_k2_cc_fqwz_portrait.safetensors",
+              "family": "krea2",
+              "strength": 0.85,
+              "trigger_word": ""
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

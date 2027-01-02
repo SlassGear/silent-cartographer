@@ -357,7 +357,8 @@ test('an A/B test of a LoRA leaves the work alone, and using it goes back there'
   await mine.first().locator('[data-testid^="use-lora-"]').click();
   await expect(byId('tab-edit')).toHaveAttribute('aria-current', 'page');
   await expect(byId('prompt-input')).toHaveValue('Make the hair red');
-  await generate(5);
+  // Quick A/B runs in an isolated scratch project so it never pollutes the active project's picture history.
+  await generate(3);
   expect((await lastRecipe()).loras).toHaveLength(1);
   await page.reload();
   await expect(byId('prompt-input')).toHaveValue('Make the hair red', { timeout: 15000 });
@@ -573,7 +574,7 @@ test('nothing is cut off at common sizes, and Chinese screens are in Chinese', a
       expect(cut, where).toEqual([]);
       if (width === 1440) {
         const english = await page.evaluate(() => {
-          const known = /^(LoRA|LoRAs|NSFW|QA|EN|PNG|MOSS|Krea|Image|ComfyUI|SG|Apache-?|MOSS-Image|Z-Image|px|PNG|Ctrl|K|png|Turbo)$/;
+          const known = /^(LoRA|LoRAs|NSFW|QA|EN|PNG|MOSS|Krea|Image|ComfyUI|SG|Apache-?|MOSS-Image|Z-Image|px|Ctrl|K|png|Turbo|Anima|GPU|CPU|Civitai|Qwen3-VL|Qwen|JoyCaption|Danbooru|CSD|WD-EVA02|WD-EVA|ONNX|VRAM|HDR)$/;
           const found = [];
           const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
           while (walk.nextNode()) {

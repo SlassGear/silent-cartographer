@@ -1153,6 +1153,36 @@ select:enabled {
   color: var(--foreground);
 }
 
+.modified-star {
+  color: var(--accent-ink);
+  font-weight: 700;
+  margin-left: 2px;
+}
+
+@media (max-width: 1080px) {
+  .tabs {
+    gap: 4px 10px;
+    padding: 4px 8px;
+  }
+
+  .tab-group-name {
+    margin-right: 3px;
+    font-size: 0.68rem;
+  }
+
+  .tabs .tab-button {
+    padding-inline: 6px;
+    gap: 4px;
+    font-size: 0.74rem;
+    height: 26px;
+  }
+
+  .tabs .tab-button svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+
 @media (max-width: 640px) {
   .about-hangar-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

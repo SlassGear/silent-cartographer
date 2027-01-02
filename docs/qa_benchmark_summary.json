@@ -1,0 +1,2435 @@
+{
+  "schema_version": 2,
+  "project": "SG-05 The Silent Cartographer V2.1",
+  "version": "0.4.0",
+  "release_stage": "Post-Remediation Grade S Release Gate (Zero-GPU Automated)",
+  "generated_at_utc": "2027-01-02T14:04:24Z",
+  "execution_mode": {
+    "backend": "fixture",
+    "gpu_renders_executed": false,
+    "live_gpu_signoff_required": true,
+    "isolation_flags": "--data-dir /tmp/sg05_qa_final/data --models-dir /tmp/sg05_qa_final/models",
+    "honesty_note": "All Tier 1-4 automated gates and post-remediation regressions were executed on the Zero-GPU deterministic fixture/CPU backend with isolated temporary directories (never touching real ~/.local/share or SLASSGEAR_HOME). RTX 4070 SUPER (12 GB VRAM) is detected with core-krea2, core-moss, core-zimage, pack-pixel-art, pack-krea2-edit, and pack-sr-upscalers cached locally; core-anima (5.14 GiB), pack-anima-lllite (0.10 GiB), and pack-style-reverse (6.55 GiB) remain pending kakunouko download for live GPU visual sign-off."
+  },
+  "overall_release_gate": {
+    "formula": "0.15 * tier1 + 0.35 * tier2 + 0.50 * tier3",
+    "combined_4tier_benchmark": {
+      "overall_score": 99.49,
+      "grade": "S",
+      "passed": true,
+      "tier1_score": 100.0,
+      "tier2_score": 98.91,
+      "tier3_score": 99.75,
+      "veto_reasons": []
+    },
+    "cli_qa_gate_report": {
+      "overall_score": 99.24,
+      "grade": "S",
+      "passed": true,
+      "tier1_score": 100.0,
+      "tier2_score": 97.83,
+      "tier3_score": 100.0,
+      "veto_reasons": []
+    },
+    "blocking_defects": [],
+    "resolved_since_pre_remediation": [
+      {
+        "id": "S3-QA-P0",
+        "code": "preset_invalid_ui_look_flat",
+        "status": "CLOSED",
+        "verification": "ui-scifi-tactical-kit@default, ui-scifi-tactical-kit@amber-mech, and ui-fantasy-hud-screen@cyber-pop now use ui_look='painted', compile cleanly, score Lint 100.0 (0 warnings) and Fixture QA 100.0 / Grade S (0 fatal)."
+      },
+      {
+        "id": "S3-QA-P2",
+        "code": "distilled_negative_mention_trap",
+        "status": "CLOSED",
+        "verification": "pixel-64-chibi-sprite (3 variants) and ui-pixel-rpg-kit (2 variants) rephrased positively; all 48 presets and 112 variants now pass pre-render lint at 100.0 with 0 warnings."
+      }
+    ],
+    "advisory_findings": [
+      {
+        "severity": "P2",
+        "code": "reverse_cpu_synthetic_stripe_pixel_fp",
+        "location": "src/silent_cartographer/style_reverse.py",
+        "affected_cases": [
+          "R06_neon_cyber",
+          "R12_tall_poster_9_16"
+        ],
+        "detail": "In CPU-only benchmark, 2/12 synthetic geometric images scored 87.0 (pixel_ok=False); overall 12-image mean 97.83 comfortably exceeds both 82.0 CPU gate and 90.0 release gate."
+      },
+      {
+        "severity": "P2",
+        "code": "fixture_scattered_value_focus_advisory",
+        "location": "src/silent_cartographer/fixture.py",
+        "affected_presets": [
+          "concept-gothic-ashen",
+          "ink-blue-green-shanshui",
+          "manga-monochrome-inkwork"
+        ],
+        "detail": "3/48 procedural fixture renders emit non-fatal 'scattered_value_focus' (-4.0 -> 96.0 / Grade S); all 48/48 presets pass >= 90.0 with Grade S and 0 fatal issues."
+      }
+    ]
+  },
+  "remediation_closure": {
+    "review_tracks": [
+      "R1 (Backend / Security / Runtime)",
+      "R2 (Architecture / UX / E2E Parity)",
+      "S3-QA (Catalog & Preset Gate)"
+    ],
+    "p0_total": 8,
+    "p0_closed": 8,
+    "p1_all_closed": true,
+    "items": [
+      {
+        "id": "R1-P0-1",
+        "severity": "P0",
+        "area": "Security Hardening (Endpoint, Role Path Traversal, LoRA Pickle/Path & Civitai Token)",
+        "fix_summary": "Enforced http/https-only runtime endpoints, strict regex image import roles, safe weight extension & path checks, and 0600 masked Civitai token storage.",
+        "verified_by": [
+          "tests/test_v21_backend.py::TestServiceV21::test_security_hardening_endpoint_role_and_lora_file_override",
+          "tests/test_v21_backend.py::TestLoraLabV21::test_civitai_url_parsing_and_pickle_rejection",
+          "tests/test_v21_backend.py::TestLoraLabV21::test_civitai_token_permissions_and_masked_only_status"
+        ],
+        "status": "CLOSED"
+      },
+      {
+        "id": "R1-P0-2",
+        "severity": "P0",
+        "area": "ComfyUI Cancellation, WS Piggybacked Frame Parsing & Worker Stream Isolation",
+        "fix_summary": "Fixed RFC6455 WS frame parsing piggybacked on HTTP 101 handshake; propagated cancel_event + /interrupt across run_recipe/vary/UI; isolated ComfyUI vs non-ComfyUI stream.cancel and guarded data.move during active streams.",
+        "verified_by": [
+          "tests/test_v21_backend.py::TestComfyWSAndWorkerV21::test_ws_listener_parses_piggybacked_frame_in_handshake_packet",
+          "tests/test_v21_backend.py::TestComfyWSAndWorkerV21::test_worker_stream_cancel_isolation_and_data_move_guard",
+          "tests/test_v21_backend.py::TestServiceV21::test_cancellation_and_vram_release_and_progress_forwarding"
+        ],
+        "status": "CLOSED"
+      },
+      {
+        "id": "R1-P0-3",
+        "severity": "P0",
+        "area": "VLM Subprocess Teardown & Unconditional Pre-ComfyUI VRAM Release",
+        "fix_summary": "Guaranteed llama.cpp subprocess teardown on success, error, and timeout with vram_residual_mb=0; service._comfy() unconditionally invokes release_reverse_vram().",
+        "verified_by": [
+          "tests/test_v21_backend.py::TestStyleReverseV21::test_vlm_subprocess_teardown_on_success_error_and_timeout",
+          "tests/test_v21_backend.py::TestServiceV21::test_cancellation_and_vram_release_and_progress_forwarding"
+        ],
+        "status": "CLOSED"
+      },
+      {
+        "id": "R2-P0-1",
+        "severity": "P0",
+        "area": "Preset @variant Propagation & Anima / Z-Image Turbo Graph Invariants",
+        "fix_summary": "Propagated resolved @variant parameters into run_recipe; enforced Anima 16px clamping, CLIPLoader(stable_diffusion), shared qwen_image_vae, Turbo LoRA deduplication, and zimage_turbo auto-routing.",
+        "verified_by": [
+          "tests/test_v21_backend.py::TestServiceV21::test_preset_variant_propagation_into_recipe",
+          "tests/test_v21_backend.py::TestGraphsV21::test_anima_t2i_precision_and_turbo_invariants",
+          "tests/test_v21_backend.py::TestGraphsV21::test_anima_pose_and_inpaint_invariants",
+          "tests/test_v21_backend.py::TestGraphsV21::test_anima_visual_blocks_and_trigger_propagation",
+          "tests/test_v21_backend.py::TestGraphsV21::test_zimage_turbo_family_normalization_and_auto_route"
+        ],
+        "status": "CLOSED"
+      },
+      {
+        "id": "R2-P0-2",
+        "severity": "P0",
+        "area": "Electron Streaming IPC & Tri-End Mechanical Parity (60 Ops)",
+        "fix_summary": "Added studio:stream / studio:streamProgress / studio:streamCancel IPC and wired App.tsx + LoraHub.tsx live progress & cancel; synced 60 worker methods == 60 ALLOWED_OPS == 62 CLI commands.",
+        "verified_by": [
+          "tests/test_cli_parity.py (4/4 PASS)",
+          "Playwright E2E (28/28 PASS)"
+        ],
+        "status": "CLOSED"
+      },
+      {
+        "id": "R2-P0-3",
+        "severity": "P0",
+        "area": "Tier 3 Curated Preset Gate (qa.checkPresets / qa-gate report)",
+        "fix_summary": "Implemented check_presets_catalog() covering all 48 presets, 112 variants, 20 aliases, and 2 opt-in packs, exposed across CLI, Worker RPC, and Electron ALLOWED_OPS.",
+        "verified_by": [
+          "tests/test_v21_backend.py::TestServiceV21::test_check_presets_gate_passes_100",
+          "qa-gate report --json (tier3_presets=100.0, overall=99.24/S)"
+        ],
+        "status": "CLOSED"
+      },
+      {
+        "id": "R2-P0-4",
+        "severity": "P0",
+        "area": "Comprehensive V2.1 Backend Unit Test Coverage (18 New Isolated Tests)",
+        "fix_summary": "Added tests/test_v21_backend.py covering graphs, service, style_reverse strict keep toggles, lora_lab, ComfyWS/worker isolation, store CRUD, and prompt/block catalogs.",
+        "verified_by": [
+          "tests/test_v21_backend.py (18/18 PASS)",
+          "Full unittest suite (170 ran, 160 passed, 10 platform-skipped, 0 failed)"
+        ],
+        "status": "CLOSED"
+      },
+      {
+        "id": "S3-QA-P0",
+        "severity": "P0",
+        "area": "Preset Catalog Invalid ui_look='flat' Compile Blocker",
+        "fix_summary": "Replaced unimplemented ui_look='flat' with 'painted' in ui-scifi-tactical-kit (@default, @amber-mech) and ui-fantasy-hud-screen@cyber-pop.",
+        "verified_by": [
+          "48-preset x 112-variant x 20-alias compile+lint+fixture render (48/48 Grade S, 0 errors, 0 P0 vetoes)"
+        ],
+        "status": "CLOSED"
+      },
+      {
+        "id": "R1+R2-P1",
+        "severity": "P1",
+        "area": "Vary Guardrails, Anima Tag Formatter, MaskCanvas 2x Zoom, Civitai Token UI, Skill Conciseness & Pixel Lint Hygiene",
+        "fix_summary": "Added compile_vary_recipes guardrails, format_anima_prompt underscore-to-space preservation, MaskCanvas 1x/2x zoom/invert/feather, LoraHub Civitai token drawer & stream cancel, SKILL.md trimmed to 76 lines, and cleared P2 negative-mention warnings in pixel-64-chibi-sprite and ui-pixel-rpg-kit.",
+        "verified_by": [
+          "tests/test_v21_backend.py (18/18 PASS)",
+          "tests/test_cli_parity.py (4/4 PASS)",
+          "48/48 presets & 112/112 variants lint 100.0 (0 warnings)",
+          "Playwright E2E (28/28 PASS)"
+        ],
+        "status": "CLOSED"
+      }
+    ]
+  },
+  "tier1_static_and_parity": {
+    "weight": 0.15,
+    "score": 100.0,
+    "passed": true,
+    "static_catalog": {
+      "passed": true,
+      "score": 100.0,
+      "errors": [],
+      "warnings": [],
+      "stats": {
+        "registry_present": true,
+        "lora_count": 87,
+        "lora_missing_role_slot": 0,
+        "styles_present": true,
+        "style_count": 397,
+        "styles_boilerplate_zh": 0,
+        "styles_duplicate_tags": 0,
+        "styles_invalid_pipelines": 0,
+        "styles_distinct_negative_hints": 12,
+        "presets_v2_present": true,
+        "preset_count": 48,
+        "visual_blocks_present": true,
+        "visual_block_count": 36,
+        "visual_block_rails": [
+          "camera",
+          "finish",
+          "lighting",
+          "medium",
+          "palette"
+        ]
+      }
+    },
+    "cli_parity": {
+      "passed": true,
+      "worker_method_count": 60,
+      "allowed_ops_count": 60,
+      "kit_ops_count": 17,
+      "argparse_command_count": 62,
+      "skill_line_count": 76,
+      "skill_within_120_lines": true,
+      "documented_command_count": 53
+    },
+    "unit_tests": {
+      "command": ".venv/bin/python -m unittest discover -s tests -v",
+      "total_ran": 170,
+      "total_passed": 160,
+      "total_skipped": 10,
+      "total_failed": 0,
+      "total_errors": 0,
+      "elapsed_s": 149.67,
+      "skip_note": "2 Linux mount/platform-specific tests in test_data_folder.py + 8 Windows-only tests in test_data_folder_windows.py.",
+      "suites": [
+        {
+          "file": "tests/test_v21_backend.py",
+          "ran": 18,
+          "passed": 18,
+          "skipped": 0,
+          "failed": 0
+        },
+        {
+          "file": "tests/test_cli_parity.py",
+          "ran": 4,
+          "passed": 4,
+          "skipped": 0,
+          "failed": 0
+        },
+        {
+          "file": "tests/test_qa_v2.py",
+          "ran": 15,
+          "passed": 15,
+          "skipped": 0,
+          "failed": 0
+        },
+        {
+          "file": "tests/test_studio.py",
+          "ran": 40,
+          "passed": 40,
+          "skipped": 0,
+          "failed": 0
+        },
+        {
+          "file": "tests/test_ui_kit.py",
+          "ran": 22,
+          "passed": 22,
+          "skipped": 0,
+          "failed": 0
+        },
+        {
+          "file": "tests/test_data_move.py",
+          "ran": 6,
+          "passed": 6,
+          "skipped": 0,
+          "failed": 0
+        },
+        {
+          "file": "tests/test_data_folder.py",
+          "ran": 57,
+          "passed": 55,
+          "skipped": 2,
+          "failed": 0
+        },
+        {
+          "file": "tests/test_data_folder_windows.py",
+          "ran": 8,
+          "passed": 0,
+          "skipped": 8,
+          "failed": 0
+        }
+      ]
+    }
+  },
+  "tier2_ablation_and_reverse": {
+    "weight": 0.35,
+    "score": 98.91,
+    "passed": true,
+    "backend": "fixture_and_cpu_programmatic",
+    "six_axis_ablation": {
+      "average_score": 100.0,
+      "min_score": 100.0,
+      "all_passed": true,
+      "axes": [
+        {
+          "axis": 1,
+          "name": "4-Engine Compilation & Anima Compliance",
+          "score": 100.0,
+          "passed": true,
+          "checks_passed": 9,
+          "checks_total": 9,
+          "checks": [
+            {
+              "name": "krea2_graph_and_qa_pass",
+              "passed": true
+            },
+            {
+              "name": "moss_graph_and_qa_pass",
+              "passed": true
+            },
+            {
+              "name": "zimage_graph_and_qa_pass",
+              "passed": true
+            },
+            {
+              "name": "anima_cliploader_stable_diffusion",
+              "passed": true
+            },
+            {
+              "name": "anima_reuses_qwen_image_vae",
+              "passed": true
+            },
+            {
+              "name": "anima_16px_alignment",
+              "passed": true,
+              "detail": "1000x1005 -> 992x1008"
+            },
+            {
+              "name": "anima_er_sde_cfg_guard",
+              "passed": true
+            },
+            {
+              "name": "anima_turbo_lora_and_cfg",
+              "passed": true
+            },
+            {
+              "name": "krea2_vs_anima_distinct_output",
+              "passed": true,
+              "detail": "mae=54.96"
+            }
+          ],
+          "engines": {
+            "krea2": {
+              "pipeline": "krea2",
+              "width": 1024,
+              "height": 1024,
+              "stage_count": 1,
+              "vae": "qwen_image_vae.safetensors",
+              "node_count": 9,
+              "qa_score": 100.0,
+              "qa_grade": "S",
+              "qa_passed": true,
+              "fatal_issues": []
+            },
+            "moss": {
+              "pipeline": "moss",
+              "width": 1024,
+              "height": 1024,
+              "stage_count": 1,
+              "vae": "flux2-vae.safetensors",
+              "node_count": 10,
+              "qa_score": 100.0,
+              "qa_grade": "S",
+              "qa_passed": true,
+              "fatal_issues": []
+            },
+            "zimage": {
+              "pipeline": "zimage",
+              "width": 1024,
+              "height": 1024,
+              "stage_count": 1,
+              "vae": "ae.safetensors",
+              "node_count": 10,
+              "qa_score": 100.0,
+              "qa_grade": "S",
+              "qa_passed": true,
+              "fatal_issues": []
+            },
+            "anima": {
+              "pipeline": "anima",
+              "width": 992,
+              "height": 1008,
+              "stage_count": 1,
+              "vae": "qwen_image_vae.safetensors",
+              "node_count": 9,
+              "qa_score": 100.0,
+              "qa_grade": "S",
+              "qa_passed": true,
+              "fatal_issues": []
+            },
+            "anima_turbo": {
+              "pipeline": "anima",
+              "width": 1024,
+              "height": 1024,
+              "stage_count": 1,
+              "vae": "qwen_image_vae.safetensors",
+              "node_count": 10,
+              "qa_score": 100.0,
+              "qa_grade": "S",
+              "qa_passed": true,
+              "fatal_issues": []
+            }
+          }
+        },
+        {
+          "axis": 2,
+          "name": "5-Rail Visual Director Blocks & Conflict Autofix",
+          "score": 100.0,
+          "passed": true,
+          "block_count": 36,
+          "rails": {
+            "medium": 7,
+            "lighting": 7,
+            "camera": 7,
+            "palette": 8,
+            "finish": 7
+          },
+          "checks_passed": 10,
+          "checks_total": 10,
+          "checks": [
+            {
+              "name": "rail_medium_independent_delta",
+              "passed": true
+            },
+            {
+              "name": "rail_lighting_independent_delta",
+              "passed": true
+            },
+            {
+              "name": "rail_camera_independent_delta",
+              "passed": true
+            },
+            {
+              "name": "rail_palette_independent_delta",
+              "passed": true
+            },
+            {
+              "name": "rail_finish_independent_delta",
+              "passed": true
+            },
+            {
+              "name": "all_5_rails_unique_outputs",
+              "passed": true
+            },
+            {
+              "name": "conflict_same_rail_overflow_autofix",
+              "passed": true,
+              "detail": "autofix=['med_cel_shading']"
+            },
+            {
+              "name": "conflict_pixel_mode_incompat_autofix",
+              "passed": true,
+              "detail": "tested=['med_cel_shading', 'med_oil_impasto']"
+            },
+            {
+              "name": "conflict_unknown_block_autofix",
+              "passed": true
+            },
+            {
+              "name": "conflict_cross_rail_pairwise_autofix",
+              "passed": true,
+              "detail": "pair=('med_crisp_pixel', 'cam_shallow_dof')"
+            }
+          ],
+          "rail_deltas": {
+            "medium": {
+              "block_id": "med_watercolor_wash",
+              "en_delta_ok": true,
+              "zh_delta_ok": true,
+              "anima_delta_ok": true,
+              "lint_score": 100.0
+            },
+            "lighting": {
+              "block_id": "light_golden_rim",
+              "en_delta_ok": true,
+              "zh_delta_ok": true,
+              "anima_delta_ok": true,
+              "lint_score": 100.0
+            },
+            "camera": {
+              "block_id": "cam_closeup_portrait",
+              "en_delta_ok": true,
+              "zh_delta_ok": true,
+              "anima_delta_ok": true,
+              "lint_score": 100.0
+            },
+            "palette": {
+              "block_id": "pal_sakura_pastel",
+              "en_delta_ok": true,
+              "zh_delta_ok": true,
+              "anima_delta_ok": true,
+              "lint_score": 100.0
+            },
+            "finish": {
+              "block_id": "fin_crisp_lineart",
+              "en_delta_ok": true,
+              "zh_delta_ok": true,
+              "anima_delta_ok": true,
+              "lint_score": 100.0
+            }
+          }
+        },
+        {
+          "axis": 3,
+          "name": "LoRA Strength Sweep & Weight Budget Auto-Balance",
+          "score": 100.0,
+          "passed": true,
+          "checks_passed": 6,
+          "checks_total": 6,
+          "checks": [
+            {
+              "name": "sweep_4_steps_fixed_seed",
+              "passed": true
+            },
+            {
+              "name": "sweep_monotonic_strength_injection",
+              "passed": true,
+              "detail": "strengths=[0.0, 0.5, 0.8, 1.1]"
+            },
+            {
+              "name": "budget_overbake_detected",
+              "passed": true
+            },
+            {
+              "name": "budget_auto_balance_clears_warning",
+              "passed": true,
+              "detail": "1.80 -> 1.351"
+            },
+            {
+              "name": "distill_lora_excluded_from_budget",
+              "passed": true
+            },
+            {
+              "name": "auto_pipeline_routing_cross_family",
+              "passed": true,
+              "detail": "anima->anima, moss+krea2->moss+krea2, zimage+krea2->zimage+krea2"
+            }
+          ],
+          "sweep_strengths": [
+            0.0,
+            0.5,
+            0.8,
+            1.1
+          ],
+          "balanced_total": 1.351
+        },
+        {
+          "axis": 4,
+          "name": "Dual-Pass Trigger Isolation, full_image_polish & Pixel-Space Handoff",
+          "score": 100.0,
+          "passed": true,
+          "checks_passed": 6,
+          "checks_total": 6,
+          "checks": [
+            {
+              "name": "moss_krea2_trigger_isolation",
+              "passed": true
+            },
+            {
+              "name": "moss_krea2_pixel_handoff_and_vram_barrier",
+              "passed": true
+            },
+            {
+              "name": "zimage_krea2_trigger_isolation",
+              "passed": true
+            },
+            {
+              "name": "zimage_krea2_pixel_handoff_and_vram_barrier",
+              "passed": true
+            },
+            {
+              "name": "krea2_zimage_full_image_polish_graph_config",
+              "passed": true
+            },
+            {
+              "name": "krea2_zimage_polish_distinct_and_qa_pass",
+              "passed": true,
+              "detail": "roi_qa=100.0, polish_qa=100.0, mae=51.53"
+            }
+          ]
+        },
+        {
+          "axis": 5,
+          "name": "Pixel Art Forge (32/64/128 Hard Alpha, Palette & Grid Lock)",
+          "score": 100.0,
+          "passed": true,
+          "checks_passed": 4,
+          "checks_total": 4,
+          "checks": [
+            {
+              "name": "pixel_forge_32px_hard_alpha_palette_qa",
+              "passed": true,
+              "detail": "colors=5, semi=0, qa=100.0"
+            },
+            {
+              "name": "pixel_forge_64px_hard_alpha_palette_qa",
+              "passed": true,
+              "detail": "colors=6, semi=0, qa=100.0"
+            },
+            {
+              "name": "pixel_forge_128px_hard_alpha_palette_qa",
+              "passed": true,
+              "detail": "colors=21, semi=0, qa=100.0"
+            },
+            {
+              "name": "true_pixel_grid_edge_ratio_and_dirty_pct",
+              "passed": true,
+              "detail": "edge_ratio=209100.53, dirty_pct=0.0, nn_mae=0.0, grid_aligned=True"
+            }
+          ],
+          "grids": {
+            "32px": {
+              "sprite_size": [
+                32,
+                32
+              ],
+              "preview_size": [
+                128,
+                128
+              ],
+              "semi_transparent_pixels": 0,
+              "color_count": 5,
+              "qa_score": 100.0,
+              "qa_grade": "S"
+            },
+            "64px": {
+              "sprite_size": [
+                64,
+                64
+              ],
+              "preview_size": [
+                256,
+                256
+              ],
+              "semi_transparent_pixels": 0,
+              "color_count": 6,
+              "qa_score": 100.0,
+              "qa_grade": "S"
+            },
+            "128px": {
+              "sprite_size": [
+                128,
+                128
+              ],
+              "preview_size": [
+                512,
+                512
+              ],
+              "semi_transparent_pixels": 0,
+              "color_count": 21,
+              "qa_score": 100.0,
+              "qa_grade": "S"
+            }
+          },
+          "true_grid_metrics": {
+            "grid": 8,
+            "phase_x": 7,
+            "phase_y": 7,
+            "native_res": "64x64",
+            "edge_ratio": 209100.53,
+            "edge_ratio_x": 224126.98,
+            "edge_ratio_y": 209100.53,
+            "nn_mae": 0.0,
+            "dirty_pct": 0.0
+          }
+        },
+        {
+          "axis": 6,
+          "name": "Edit/Inpaint Preservation, 7-Domain QA & 12 apply_qa_fix Ops",
+          "score": 100.0,
+          "passed": true,
+          "checks_passed": 5,
+          "checks_total": 5,
+          "checks": [
+            {
+              "name": "inpaint_krea2_inpaint_outside_mae_and_qa",
+              "passed": true,
+              "detail": "outside_mae=3.02, inside_mae=24.95, qa=100.0"
+            },
+            {
+              "name": "inpaint_moss_edit_outside_mae_and_qa",
+              "passed": true,
+              "detail": "outside_mae=3.01, inside_mae=19.38, qa=100.0"
+            },
+            {
+              "name": "inpaint_anima_inpaint_outside_mae_and_qa",
+              "passed": true,
+              "detail": "outside_mae=3.03, inside_mae=28.56, qa=100.0"
+            },
+            {
+              "name": "all_7_qa_domains_pass_90",
+              "passed": true,
+              "detail": "{'pre_render_linter': 100.0, 'concept_style': 100.0, 'pixel_art': 100.0, 'character_sheet': 100.0, 'edit_inpaint': 100.0, 'ui_kit': 100.0, 'upscale': 100.0}"
+            },
+            {
+              "name": "all_12_apply_qa_fix_ops_pure_idempotent_safe",
+              "passed": true
+            }
+          ],
+          "inpaint_results": {
+            "krea2_inpaint": {
+              "outside_mae": 3.02,
+              "inside_mae": 24.95,
+              "qa_score": 100.0,
+              "qa_grade": "S",
+              "fatal_issues": []
+            },
+            "moss_edit": {
+              "outside_mae": 3.01,
+              "inside_mae": 19.38,
+              "qa_score": 100.0,
+              "qa_grade": "S",
+              "fatal_issues": []
+            },
+            "anima_inpaint": {
+              "outside_mae": 3.03,
+              "inside_mae": 28.56,
+              "qa_score": 100.0,
+              "qa_grade": "S",
+              "fatal_issues": []
+            }
+          },
+          "domain_scores": {
+            "pre_render_linter": 100.0,
+            "concept_style": 100.0,
+            "pixel_art": 100.0,
+            "character_sheet": 100.0,
+            "edit_inpaint": 100.0,
+            "ui_kit": 100.0,
+            "upscale": 100.0
+          }
+        }
+      ]
+    },
+    "reverse_benchmark_12_images": {
+      "passed": true,
+      "average_score": 97.83,
+      "score": 97.83,
+      "min_score": 87.0,
+      "gate_threshold": 90.0,
+      "count": 12,
+      "used_fallback": false,
+      "cases": [
+        {
+          "id": "R01_pixel_sprite",
+          "score": 100.0,
+          "palette_score": 25.0,
+          "pixel_ok": true,
+          "aspect_ok": true,
+          "stripped_ok": true,
+          "valid_style_matches": 5
+        },
+        {
+          "id": "R02_high_key_pastel_cel",
+          "score": 100.0,
+          "palette_score": 25.0,
+          "pixel_ok": true,
+          "aspect_ok": true,
+          "stripped_ok": true,
+          "valid_style_matches": 5
+        },
+        {
+          "id": "R03_dark_gothic",
+          "score": 100.0,
+          "palette_score": 25.0,
+          "pixel_ok": true,
+          "aspect_ok": true,
+          "stripped_ok": true,
+          "valid_style_matches": 5
+        },
+        {
+          "id": "R04_warm_golden_sunset",
+          "score": 100.0,
+          "palette_score": 25.0,
+          "pixel_ok": true,
+          "aspect_ok": true,
+          "stripped_ok": true,
+          "valid_style_matches": 5
+        },
+        {
+          "id": "R05_monochrome_manga",
+          "score": 100.0,
+          "palette_score": 25.0,
+          "pixel_ok": true,
+          "aspect_ok": true,
+          "stripped_ok": true,
+          "valid_style_matches": 5
+        },
+        {
+          "id": "R06_neon_cyber",
+          "score": 87.0,
+          "palette_score": 25.0,
+          "pixel_ok": false,
+          "aspect_ok": true,
+          "stripped_ok": true,
+          "valid_style_matches": 5
+        },
+        {
+          "id": "R07_portrait_vertical",
+          "score": 100.0,
+          "palette_score": 25.0,
+          "pixel_ok": true,
+          "aspect_ok": true,
+          "stripped_ok": true,
+          "valid_style_matches": 5
+        },
+        {
+          "id": "R08_watercolor_landscape",
+          "score": 100.0,
+          "palette_score": 25.0,
+          "pixel_ok": true,
+          "aspect_ok": true,
+          "stripped_ok": true,
+          "valid_style_matches": 5
+        },
+        {
+          "id": "R09_chinese_ink_wash",
+          "score": 100.0,
+          "palette_score": 25.0,
+          "pixel_ok": true,
+          "aspect_ok": true,
+          "stripped_ok": true,
+          "valid_style_matches": 5
+        },
+        {
+          "id": "R10_oil_impasto",
+          "score": 100.0,
+          "palette_score": 25.0,
+          "pixel_ok": true,
+          "aspect_ok": true,
+          "stripped_ok": true,
+          "valid_style_matches": 5
+        },
+        {
+          "id": "R11_pixel_platformer_16x",
+          "score": 100.0,
+          "palette_score": 25.0,
+          "pixel_ok": true,
+          "aspect_ok": true,
+          "stripped_ok": true,
+          "valid_style_matches": 5
+        },
+        {
+          "id": "R12_tall_poster_9_16",
+          "score": 87.0,
+          "palette_score": 25.0,
+          "pixel_ok": false,
+          "aspect_ok": true,
+          "stripped_ok": true,
+          "valid_style_matches": 5
+        }
+      ],
+      "errors": []
+    }
+  },
+  "tier3_preset_regression": {
+    "weight": 0.5,
+    "score": 99.75,
+    "cli_static_preset_gate_score": 100.0,
+    "passed": true,
+    "backend": "fixture",
+    "cli_tier3_presets_gate": {
+      "passed": true,
+      "score": 100.0,
+      "errors": [],
+      "warnings": [],
+      "stats": {
+        "preset_count": 48,
+        "variant_count": 112,
+        "alias_count": 20,
+        "opt_in_pack_count": 2,
+        "opt_in_recipe_count": 6,
+        "anima_preset_count": 8,
+        "category_count": 8
+      }
+    },
+    "summary": {
+      "backend": "fixture",
+      "preset_count": 48,
+      "passing_90_count": 48,
+      "average_qa_score": 99.75,
+      "min_qa_score": 96.0,
+      "max_qa_score": 100.0,
+      "average_lint_score": 100.0,
+      "min_lint_score": 100.0,
+      "fatal_issues_total": 0,
+      "lint_fatal_total": 0,
+      "grade_counts": {
+        "S": 48
+      },
+      "variants_checked": 112,
+      "variant_errors": [],
+      "variant_lint_warnings": [],
+      "aliases_checked": 20,
+      "alias_errors": [],
+      "remediated_variants_verified": {
+        "ui-scifi-tactical-kit@default": {
+          "ui_look": "painted",
+          "lint_score": 100.0,
+          "lint_warnings": [],
+          "qa_domain": "ui_kit",
+          "qa_score": 100.0,
+          "qa_grade": "S",
+          "qa_fatal": []
+        },
+        "ui-scifi-tactical-kit@amber-mech": {
+          "ui_look": "painted",
+          "lint_score": 100.0,
+          "lint_warnings": [],
+          "qa_domain": "ui_kit",
+          "qa_score": 100.0,
+          "qa_grade": "S",
+          "qa_fatal": []
+        },
+        "ui-fantasy-hud-screen@cyber-pop": {
+          "ui_look": "painted",
+          "lint_score": 100.0,
+          "lint_warnings": [],
+          "qa_domain": "ui_kit",
+          "qa_score": 100.0,
+          "qa_grade": "S",
+          "qa_fatal": []
+        },
+        "pixel-64-chibi-sprite@default": {
+          "ui_look": null,
+          "lint_score": 100.0,
+          "lint_warnings": [],
+          "qa_domain": "pixel_art",
+          "qa_score": 100.0,
+          "qa_grade": "S",
+          "qa_fatal": []
+        },
+        "pixel-64-chibi-sprite@pixel-32": {
+          "ui_look": null,
+          "lint_score": 100.0,
+          "lint_warnings": [],
+          "qa_domain": "pixel_art",
+          "qa_score": 100.0,
+          "qa_grade": "S",
+          "qa_fatal": []
+        },
+        "pixel-64-chibi-sprite@pixel-128": {
+          "ui_look": null,
+          "lint_score": 100.0,
+          "lint_warnings": [],
+          "qa_domain": "pixel_art",
+          "qa_score": 100.0,
+          "qa_grade": "S",
+          "qa_fatal": []
+        },
+        "ui-pixel-rpg-kit@default": {
+          "ui_look": "pixel",
+          "lint_score": 100.0,
+          "lint_warnings": [],
+          "qa_domain": "ui_kit",
+          "qa_score": 100.0,
+          "qa_grade": "S",
+          "qa_fatal": []
+        },
+        "ui-pixel-rpg-kit@dark-dungeon": {
+          "ui_look": "pixel",
+          "lint_score": 100.0,
+          "lint_warnings": [],
+          "qa_domain": "ui_kit",
+          "qa_score": 100.0,
+          "qa_grade": "S",
+          "qa_fatal": []
+        }
+      }
+    },
+    "presets": [
+      {
+        "id": "anima-modern-cel",
+        "resolved_ref": "anima-modern-cel@default",
+        "label_zh": "现代动画赛璐珞",
+        "category": "anima-2d",
+        "mode": "concept",
+        "pipeline": "anima",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": true,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 832,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "anima-theatrical-film",
+        "resolved_ref": "anima-theatrical-film@default",
+        "label_zh": "剧场版流光云景",
+        "category": "anima-2d",
+        "mode": "concept",
+        "pipeline": "anima",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": true,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 768,
+        "error": null
+      },
+      {
+        "id": "anima-retro-90s-ova",
+        "resolved_ref": "anima-retro-90s-ova@default",
+        "label_zh": "90年代复古 OVA",
+        "category": "anima-2d",
+        "mode": "concept",
+        "pipeline": "anima",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": true,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 896,
+        "error": null
+      },
+      {
+        "id": "anima-ghibli-watercolor",
+        "resolved_ref": "anima-ghibli-watercolor@default",
+        "label_zh": "治愈手绘水粉动画",
+        "category": "anima-2d",
+        "mode": "concept",
+        "pipeline": "anima",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": true,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 832,
+        "error": null
+      },
+      {
+        "id": "anima-gothic-dark",
+        "resolved_ref": "anima-gothic-dark@default",
+        "label_zh": "暗黑哥特二次元",
+        "category": "anima-2d",
+        "mode": "concept",
+        "pipeline": "anima",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": true,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 832,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "anima-mecha-scifi",
+        "resolved_ref": "anima-mecha-scifi@default",
+        "label_zh": "机甲硬核科幻动画",
+        "category": "anima-2d",
+        "mode": "concept",
+        "pipeline": "anima",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": true,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 768,
+        "error": null
+      },
+      {
+        "id": "anima-lightnovel-cover",
+        "resolved_ref": "anima-lightnovel-cover@default",
+        "label_zh": "轻小说精致封面",
+        "category": "anima-2d",
+        "mode": "concept",
+        "pipeline": "anima",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": true,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 832,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "anima-game-splash",
+        "resolved_ref": "anima-game-splash@default",
+        "label_zh": "手游 SSR 高燃立绘",
+        "category": "anima-2d",
+        "mode": "concept",
+        "pipeline": "anima",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": true,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 768,
+        "error": null
+      },
+      {
+        "id": "concept-epic-keyframe",
+        "resolved_ref": "concept-epic-keyframe@default",
+        "label_zh": "史诗奇幻概念原画",
+        "category": "game-concept",
+        "mode": "concept",
+        "pipeline": "moss+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 768,
+        "error": null
+      },
+      {
+        "id": "concept-megalithic-vista",
+        "resolved_ref": "concept-megalithic-vista@default",
+        "label_zh": "巨构建筑奇观",
+        "category": "game-concept",
+        "mode": "concept",
+        "pipeline": "moss+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 768,
+        "error": null
+      },
+      {
+        "id": "concept-floating-citadel",
+        "resolved_ref": "concept-floating-citadel@default",
+        "label_zh": "浮空圣城绘景",
+        "category": "game-concept",
+        "mode": "concept",
+        "pipeline": "moss+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 768,
+        "error": null
+      },
+      {
+        "id": "concept-gothic-ashen",
+        "resolved_ref": "concept-gothic-ashen@default",
+        "label_zh": "灰烬挽歌哥特美学",
+        "category": "game-concept",
+        "mode": "concept",
+        "pipeline": "moss+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 96.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [
+          "scattered_value_focus"
+        ],
+        "qa_fatal_issues": [],
+        "width": 896,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "concept-cyber-neotokyo",
+        "resolved_ref": "concept-cyber-neotokyo@default",
+        "label_zh": "新东京雨夜赛博",
+        "category": "game-concept",
+        "mode": "concept",
+        "pipeline": "krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 768,
+        "error": null
+      },
+      {
+        "id": "concept-moba-splash",
+        "resolved_ref": "concept-moba-splash@default",
+        "label_zh": "MOBA 英雄史诗美宣",
+        "category": "game-concept",
+        "mode": "concept",
+        "pipeline": "moss+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 768,
+        "error": null
+      },
+      {
+        "id": "pixel-64-chibi-sprite",
+        "resolved_ref": "pixel-64-chibi-sprite@default",
+        "label_zh": "64px 真像素 Q 版精灵",
+        "category": "pixel-forge",
+        "mode": "pixel",
+        "pipeline": "krea2_pixel",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "pixel_art",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 64,
+        "height": 64,
+        "error": null
+      },
+      {
+        "id": "pixel-32-game-icons",
+        "resolved_ref": "pixel-32-game-icons@default",
+        "label_zh": "32px 复古游戏道具图标",
+        "category": "pixel-forge",
+        "mode": "pixel",
+        "pipeline": "krea2_pixel",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "pixel_art",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 32,
+        "height": 32,
+        "error": null
+      },
+      {
+        "id": "pixel-128-arcade-fighter",
+        "resolved_ref": "pixel-128-arcade-fighter@default",
+        "label_zh": "128px 街机格斗大精灵",
+        "category": "pixel-forge",
+        "mode": "pixel",
+        "pipeline": "krea2_pixel",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "pixel_art",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 128,
+        "height": 128,
+        "error": null
+      },
+      {
+        "id": "pixel-16-micro-icons",
+        "resolved_ref": "pixel-16-micro-icons@default",
+        "label_zh": "16px 超微像素图标",
+        "category": "pixel-forge",
+        "mode": "pixel",
+        "pipeline": "krea2_pixel",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "pixel_art",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 32,
+        "height": 32,
+        "error": null
+      },
+      {
+        "id": "pixel-sideview-platformer",
+        "resolved_ref": "pixel-sideview-platformer@default",
+        "label_zh": "横版卷轴像素精灵",
+        "category": "pixel-forge",
+        "mode": "pixel",
+        "pipeline": "krea2_pixel",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "pixel_art",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 64,
+        "height": 64,
+        "error": null
+      },
+      {
+        "id": "pixel-hd2d-diorama",
+        "resolved_ref": "pixel-hd2d-diorama@default",
+        "label_zh": "HD-2D 八方旅人微缩景",
+        "category": "pixel-forge",
+        "mode": "concept",
+        "pipeline": "moss+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 768,
+        "error": null
+      },
+      {
+        "id": "stylized-ue5-orbital",
+        "resolved_ref": "stylized-ue5-orbital@default",
+        "label_zh": "天穹织痕 UE5 PBR",
+        "category": "stylized-3d",
+        "mode": "concept",
+        "pipeline": "moss+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 832,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "stylized-white-ceramic-3d",
+        "resolved_ref": "stylized-white-ceramic-3d@default",
+        "label_zh": "白瓷未来仿生 3D",
+        "category": "stylized-3d",
+        "mode": "concept",
+        "pipeline": "moss+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 896,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "stylized-25d-glossy",
+        "resolved_ref": "stylized-25d-glossy@default",
+        "label_zh": "韩系次世代 2.5D 厚涂",
+        "category": "stylized-3d",
+        "mode": "concept",
+        "pipeline": "moss+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 832,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "stylized-arcane-filigree",
+        "resolved_ref": "stylized-arcane-filigree@default",
+        "label_zh": "奥术鎏金风格化 3D",
+        "category": "stylized-3d",
+        "mode": "concept",
+        "pipeline": "zimage+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 768,
+        "error": null
+      },
+      {
+        "id": "stylized-guoman-3d",
+        "resolved_ref": "stylized-guoman-3d@default",
+        "label_zh": "次世代国漫 3D 仙侠",
+        "category": "stylized-3d",
+        "mode": "concept",
+        "pipeline": "zimage+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 832,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "stylized-lostark-3d",
+        "resolved_ref": "stylized-lostark-3d@default",
+        "label_zh": "次世代奇幻 3D 角色",
+        "category": "stylized-3d",
+        "mode": "concept",
+        "pipeline": "zimage+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 896,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "photo-35mm-portra",
+        "resolved_ref": "photo-35mm-portra@default",
+        "label_zh": "35mm 柯达 Portra 胶片",
+        "category": "photo-cinema",
+        "mode": "concept",
+        "pipeline": "zimage+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 832,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "photo-anamorphic-cinema",
+        "resolved_ref": "photo-anamorphic-cinema@default",
+        "label_zh": "变形宽银幕电影剧照",
+        "category": "photo-cinema",
+        "mode": "concept",
+        "pipeline": "zimage+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 768,
+        "error": null
+      },
+      {
+        "id": "photo-cinestill-night",
+        "resolved_ref": "photo-cinestill-night@default",
+        "label_zh": "Cinestill 800T 霓虹夜景",
+        "category": "photo-cinema",
+        "mode": "concept",
+        "pipeline": "zimage+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 832,
+        "error": null
+      },
+      {
+        "id": "photo-east-asian-portrait",
+        "resolved_ref": "photo-east-asian-portrait@default",
+        "label_zh": "东亚清透自然人像",
+        "category": "photo-cinema",
+        "mode": "concept",
+        "pipeline": "zimage+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 832,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "photo-lowkey-rembrandt",
+        "resolved_ref": "photo-lowkey-rembrandt@default",
+        "label_zh": "低调伦勃朗雕塑肖像",
+        "category": "photo-cinema",
+        "mode": "concept",
+        "pipeline": "zimage+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 896,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "photo-smartphone-candid",
+        "resolved_ref": "photo-smartphone-candid@default",
+        "label_zh": "反塑料感手机自然随拍",
+        "category": "photo-cinema",
+        "mode": "concept",
+        "pipeline": "krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 896,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "ink-sumi-darkbrush",
+        "resolved_ref": "ink-sumi-darkbrush@default",
+        "label_zh": "写意水墨狂草飞白",
+        "category": "traditional-ink",
+        "mode": "concept",
+        "pipeline": "moss+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 896,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "ink-xianxia-gold",
+        "resolved_ref": "ink-xianxia-gold@default",
+        "label_zh": "仙侠尊贵金辉画境",
+        "category": "traditional-ink",
+        "mode": "concept",
+        "pipeline": "moss+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 832,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "ink-blue-green-shanshui",
+        "resolved_ref": "ink-blue-green-shanshui@default",
+        "label_zh": "千里江山青绿山水",
+        "category": "traditional-ink",
+        "mode": "concept",
+        "pipeline": "moss+krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 96.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [
+          "scattered_value_focus"
+        ],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 768,
+        "error": null
+      },
+      {
+        "id": "art-classical-oil",
+        "resolved_ref": "art-classical-oil@default",
+        "label_zh": "博物馆大师古典油画",
+        "category": "traditional-ink",
+        "mode": "concept",
+        "pipeline": "zimage",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 896,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "art-deco-watercolor",
+        "resolved_ref": "art-deco-watercolor@default",
+        "label_zh": "装饰艺术柔水彩",
+        "category": "traditional-ink",
+        "mode": "concept",
+        "pipeline": "krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 896,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "art-vintage-tarot",
+        "resolved_ref": "art-vintage-tarot@default",
+        "label_zh": "复古鎏金塔罗版画",
+        "category": "traditional-ink",
+        "mode": "concept",
+        "pipeline": "krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 832,
+        "height": 1024,
+        "error": null
+      },
+      {
+        "id": "ui-fantasy-bronze-kit",
+        "resolved_ref": "ui-fantasy-bronze-kit@default",
+        "label_zh": "奇幻青铜九宫格 UI 套件",
+        "category": "game-ui",
+        "mode": "ui",
+        "pipeline": "ui_kit",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "ui_kit",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 2612,
+        "height": 3600,
+        "error": null
+      },
+      {
+        "id": "ui-pixel-rpg-kit",
+        "resolved_ref": "ui-pixel-rpg-kit@default",
+        "label_zh": "复古像素九宫格 UI 套件",
+        "category": "game-ui",
+        "mode": "ui",
+        "pipeline": "ui_kit",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "ui_kit",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1344,
+        "height": 1888,
+        "error": null
+      },
+      {
+        "id": "ui-scifi-tactical-kit",
+        "resolved_ref": "ui-scifi-tactical-kit@default",
+        "label_zh": "科幻战术全息 UI 套件",
+        "category": "game-ui",
+        "mode": "ui",
+        "pipeline": "ui_kit",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "ui_kit",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 2612,
+        "height": 3600,
+        "error": null
+      },
+      {
+        "id": "ui-rpg-item-icons",
+        "resolved_ref": "ui-rpg-item-icons@default",
+        "label_zh": "RPG 精致道具图标集",
+        "category": "game-ui",
+        "mode": "ui",
+        "pipeline": "ui_icons",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "ui_kit",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 320,
+        "height": 320,
+        "error": null
+      },
+      {
+        "id": "ui-fantasy-hud-screen",
+        "resolved_ref": "ui-fantasy-hud-screen@default",
+        "label_zh": "中文游戏整屏主界面",
+        "category": "game-ui",
+        "mode": "ui",
+        "pipeline": "ui_screen",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "ui_kit",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1208,
+        "height": 768,
+        "error": null
+      },
+      {
+        "id": "sheet-identity-turnaround",
+        "resolved_ref": "sheet-identity-turnaround@default",
+        "label_zh": "图生角色四视图设定表",
+        "category": "sheets-manga",
+        "mode": "sheet",
+        "pipeline": "krea2_identity_sheet",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "character_sheet",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1200,
+        "height": 720,
+        "error": null
+      },
+      {
+        "id": "sheet-quadview-t2i",
+        "resolved_ref": "sheet-quadview-t2i@default",
+        "label_zh": "文生角色四视图设定表",
+        "category": "sheets-manga",
+        "mode": "sheet",
+        "pipeline": "krea2_quadview",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "character_sheet",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1200,
+        "height": 720,
+        "error": null
+      },
+      {
+        "id": "sheet-scifi-engineering",
+        "resolved_ref": "sheet-scifi-engineering@default",
+        "label_zh": "科幻正背工程设定表",
+        "category": "sheets-manga",
+        "mode": "sheet",
+        "pipeline": "krea2_quadview",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "character_sheet",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1200,
+        "height": 720,
+        "error": null
+      },
+      {
+        "id": "sheet-expression-grid",
+        "resolved_ref": "sheet-expression-grid@default",
+        "label_zh": "角色表情差分设定表",
+        "category": "sheets-manga",
+        "mode": "concept",
+        "pipeline": "krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 2,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 100.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [],
+        "qa_fatal_issues": [],
+        "width": 1024,
+        "height": 768,
+        "error": null
+      },
+      {
+        "id": "manga-monochrome-inkwork",
+        "resolved_ref": "manga-monochrome-inkwork@default",
+        "label_zh": "纯正黑白网点漫画",
+        "category": "sheets-manga",
+        "mode": "concept",
+        "pipeline": "krea2",
+        "commercial_ok": true,
+        "outputs_commercial_ok": true,
+        "weights_non_commercial": false,
+        "variant_count": 3,
+        "lint_score": 100.0,
+        "lint_warnings": [],
+        "lint_fatal": [],
+        "qa_domain": "concept_style",
+        "qa_score": 96.0,
+        "qa_grade": "S",
+        "qa_passed": true,
+        "qa_release_gate_passed": true,
+        "qa_warnings": [
+          "scattered_value_focus"
+        ],
+        "qa_fatal_issues": [],
+        "width": 832,
+        "height": 1024,
+        "error": null
+      }
+    ]
+  },
+  "tier4_desktop_and_e2e": {
+    "role": "mandatory_release_gate",
+    "passed": true,
+    "typescript_and_vite_build": {
+      "command": "tsc --noEmit && vite build",
+      "errors": 0,
+      "passed": true
+    },
+    "playwright_e2e": {
+      "backend": "fixture",
+      "total": 28,
+      "passed": 28,
+      "failed": 0,
+      "duration": "1.1m",
+      "viewports_verified": 5,
+      "breakdown": {
+        "regression_suites": 24,
+        "v2_1_user_story_suites": 4
+      }
+    }
+  },
+  "hardware_and_weights_readiness": {
+    "hardware": {
+      "os": "linux",
+      "arch": "x86_64",
+      "gpu_name": "NVIDIA GeForce RTX 4070 SUPER",
+      "vram_mib": 12282,
+      "driver_version": "580.178.04",
+      "ram_gib": 30.5,
+      "recommended_profile": "rtx4070s-12gb"
+    },
+    "primary_models_dir": "/home/winkidney/Models/shared",
+    "search_dirs": [
+      "/home/winkidney/Models/shared",
+      "/home/winkidney/Models/jibijibi-comfyui"
+    ],
+    "local_lora_files_detected": 13,
+    "comfy_alive": false,
+    "runtime_packs": [
+      {
+        "id": "comfy-runtime-cu130",
+        "version": "1",
+        "kind": "pack",
+        "state": "missing",
+        "size": 4057441141,
+        "download_bytes": 4057441141,
+        "disk_bytes": 12172323423
+      },
+      {
+        "id": "silent-cartographer-comfy",
+        "version": "1",
+        "kind": "pack",
+        "state": "missing",
+        "size": 107937262,
+        "download_bytes": 107937262,
+        "disk_bytes": 418883179
+      }
+    ],
+    "model_groups": [
+      {
+        "id": "core-krea2",
+        "label_zh": "Krea 2 Turbo 核心组（12GB INT8 + 官方风格参考）",
+        "optional": false,
+        "ready": true,
+        "installed_count": 4,
+        "total_count": 4,
+        "total_gib": 18.11,
+        "weights_non_commercial": false,
+        "outputs_commercial_ok": true,
+        "present_files": [
+          "krea2_turbo_int8_convrot.safetensors",
+          "qwen3vl_4b_fp8_scaled.safetensors",
+          "qwen_image_vae.safetensors",
+          "krea2_style_reference.safetensors"
+        ],
+        "missing_files": []
+      },
+      {
+        "id": "core-moss",
+        "label_zh": "MOSS-Image SFT 核心组（Apache-2.0，含编辑、深度控制与 8 步加速）",
+        "optional": false,
+        "ready": true,
+        "installed_count": 6,
+        "total_count": 6,
+        "total_gib": 13.87,
+        "weights_non_commercial": false,
+        "outputs_commercial_ok": true,
+        "present_files": [
+          "moss_image_sft_int8_convrot.safetensors",
+          "qwen3.5_9b_w4a8_gptq.safetensors",
+          "flux2-vae.safetensors",
+          "moss_image_edit_lora_rank_64_bf16.safetensors",
+          "moss_image_color_depth_control.safetensors",
+          "moss_image_sft_8steps_dmd_lora.safetensors"
+        ],
+        "missing_files": []
+      },
+      {
+        "id": "core-zimage",
+        "label_zh": "Z-Image-Base 核心组 + 8 步加速 + 动作控制网（Apache-2.0）",
+        "optional": true,
+        "ready": true,
+        "installed_count": 6,
+        "total_count": 6,
+        "total_gib": 26.14,
+        "weights_non_commercial": false,
+        "outputs_commercial_ok": true,
+        "present_files": [
+          "z_image_int8_convrot.safetensors",
+          "z_image_turbo_int8_convrot.safetensors",
+          "qwen_3_4b.safetensors",
+          "ae.safetensors",
+          "Z-Image-Fun-Lora-Distill-8-Steps-2602-ComfyUI.safetensors",
+          "Z-Image-Turbo-Fun-Controlnet-Union-2.1-2601-8steps.safetensors"
+        ],
+        "missing_files": []
+      },
+      {
+        "id": "core-anima",
+        "label_zh": "Anima 二次元核心组（BF16 + 极速加速；生成图可商用、权重非商用）",
+        "optional": true,
+        "ready": false,
+        "installed_count": 0,
+        "total_count": 3,
+        "total_gib": 5.14,
+        "weights_non_commercial": true,
+        "outputs_commercial_ok": true,
+        "present_files": [],
+        "missing_files": [
+          "anima-aesthetic-v1.1.safetensors",
+          "qwen_3_06b_base.safetensors",
+          "anima-turbo-lora-v0.2.safetensors"
+        ]
+      },
+      {
+        "id": "pack-anima-lllite",
+        "label_zh": "Anima LLLite 轻量控制组（线稿 / 深度 / 姿态 / 局部重绘）",
+        "optional": true,
+        "ready": false,
+        "installed_count": 0,
+        "total_count": 4,
+        "total_gib": 0.1,
+        "weights_non_commercial": true,
+        "outputs_commercial_ok": true,
+        "present_files": [],
+        "missing_files": [
+          "anima-lllite-lineart-1.safetensors",
+          "anima-lllite-depth-1.safetensors",
+          "anima-lllite-pose-1.safetensors",
+          "anima-lllite-inpainting-v2.safetensors"
+        ]
+      },
+      {
+        "id": "pack-style-reverse",
+        "label_zh": "GPU 画风逆向引擎组（Qwen3-VL-4B 视觉大模型 + 二次元打标器 + CSD 风格索引）",
+        "optional": true,
+        "ready": false,
+        "installed_count": 0,
+        "total_count": 4,
+        "total_gib": 6.55,
+        "weights_non_commercial": false,
+        "outputs_commercial_ok": true,
+        "present_files": [],
+        "missing_files": [
+          "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+          "mmproj-Qwen3VL-4B-Instruct-F16.gguf",
+          "wd-eva02-large-tagger-v3.onnx",
+          "csd-vit-l.pth"
+        ]
+      },
+      {
+        "id": "pack-pixel-art",
+        "label_zh": "Krea 2 像素艺术 LoRA 组（32/64/128，MIT）",
+        "optional": true,
+        "ready": true,
+        "installed_count": 3,
+        "total_count": 3,
+        "total_gib": 0.21,
+        "weights_non_commercial": false,
+        "outputs_commercial_ok": true,
+        "present_files": [
+          "k2-pixel32.safetensors",
+          "k2-pixel64.safetensors",
+          "k2-pixel128.safetensors"
+        ],
+        "missing_files": []
+      },
+      {
+        "id": "pack-krea2-edit",
+        "label_zh": "Krea 2 身份/通用编辑 V2 + 局部重绘（个人非商用授权）",
+        "optional": true,
+        "ready": true,
+        "installed_count": 3,
+        "total_count": 3,
+        "total_gib": 1.28,
+        "weights_non_commercial": false,
+        "outputs_commercial_ok": true,
+        "present_files": [
+          "krea2_identity_edit_v2_r64.safetensors",
+          "krea2_general_edit_v2_r64.safetensors",
+          "krea2_inpaint_edit_v2_17500.safetensors"
+        ],
+        "missing_files": []
+      },
+      {
+        "id": "pack-nsfw-uncensored",
+        "label_zh": "NSFW 解锁可选组（Heretic 消融编码器 + MOSS 解锁，Apache-2.0）",
+        "optional": true,
+        "ready": false,
+        "installed_count": 1,
+        "total_count": 2,
+        "total_gib": 4.57,
+        "weights_non_commercial": false,
+        "outputs_commercial_ok": true,
+        "present_files": [
+          "qwen3-vl-4b-heretic_fp8_e4m3fn.safetensors"
+        ],
+        "missing_files": [
+          "MOSS-Image-NSFW-Uncensored-LoRA-ComfyUI.safetensors"
+        ]
+      },
+      {
+        "id": "pack-sr-upscalers",
+        "label_zh": "4K/6K 超分与抠图辅助权重",
+        "optional": true,
+        "ready": true,
+        "installed_count": 2,
+        "total_count": 2,
+        "total_gib": 0.89,
+        "weights_non_commercial": false,
+        "outputs_commercial_ok": true,
+        "present_files": [
+          "RealESRGAN_x4plus.pth",
+          "toonout.pth"
+        ],
+        "missing_files": []
+      }
+    ]
+  }
+}

@@ -1,7 +1,7 @@
 import type { Impact, SettingSpec } from '@/components/advanced-settings';
 import type { ArtifactRecord, SelectedLoraEntry, StudioTab, StyleItem } from './types';
 
-export type Mode = Exclude<StudioTab, 'loras'>;
+export type Mode = Exclude<StudioTab, 'loras' | 'reverse'>;
 
 export const MODE_GROUPS: Array<{ id: 'create' | 'refine'; modes: Mode[] }> = [
   // Pixel art draws from the description alone (the backend never reads a picture for it), so it is a way to create.
@@ -19,7 +19,7 @@ export function sourceUse(mode: Mode, pipeline: string): 'required' | 'optional'
 }
 /** Modes where a picture dropped on the tab becomes the picture to work on. */
 export const TAKES_IMAGE: Mode[] = ['style', 'sheet', 'pose', 'ui', 'edit', 'upscale'];
-export const usesSecondSource = (mode: Mode, pipeline: string) => mode === 'edit' && pipeline !== 'krea2_inpaint';
+export const usesSecondSource = (mode: Mode, pipeline: string) => mode === 'edit' && pipeline !== 'krea2_inpaint' && pipeline !== 'anima_inpaint';
 export const usesChineseTrack = (pipeline: string) => /moss|zimage/.test(pipeline);
 export const usesEnglishTrack = (pipeline: string) => !['moss', 'zimage', 'moss_edit', 'moss_depth', 'zimage_pose', 'ui_screen', 'ui_kit'].includes(pipeline);
 /** The backend writes a fixed instruction for sheets, and an upscale can follow the picture alone. */
@@ -29,16 +29,16 @@ export const KIT_PARTS = ['panel', 'title', 'button', 'tab', 'slot', 'close', 'b
 /** One icon per line; the other UI products are described in one text. */
 export const iconLines = (form: Form) => textLines(String(form.values['ui.ui_items'] ?? ''));
 
-const FAMILIES = ['krea2', 'moss', 'zimage'];
+const FAMILIES = ['krea2', 'moss', 'zimage', 'anima'];
 /** A file whose keys were not recognised is tried as Krea 2, as the A/B test does. */
 export const familyOf = (lora: { family?: string }) => (FAMILIES.includes(lora.family ?? '') ? lora.family! : 'krea2');
 
 /** Model families whose LoRAs the chosen pipeline really loads. */
 export function loraFamilies(mode: Mode, pipeline: string): string[] {
-  if (pipeline === 'moss_edit') return [];
-  if (pipeline === 'moss_depth') return ['moss'];
+  if (pipeline === 'moss_edit' || pipeline === 'moss_depth') return ['moss'];
+  if (pipeline === 'anima' || pipeline === 'anima_pose' || pipeline === 'anima_inpaint') return ['anima'];
   if (mode === 'ui') return pipeline === 'ui_icons' ? ['krea2', 'moss'] : ['moss'];
-  if (mode === 'concept' || mode === 'pose') return ['krea2', 'moss', 'zimage'].filter(family => pipeline.includes(family));
+  if (mode === 'concept' || mode === 'pose') return ['krea2', 'moss', 'zimage', 'anima'].filter(family => pipeline.includes(family));
   return ['krea2'];
 }
 
@@ -61,9 +61,10 @@ const DEFS: SettingDef[] = [
   { scope: 'concept', param: 'aspect', value: '1:1', impacts: ['framing'], keywords: 'ratio size 比例 尺寸 横版 竖版' },
   { scope: 'style', param: 'aspect', value: '1:1', impacts: ['framing'], keywords: 'ratio size 比例 尺寸 横版 竖版' },
   { scope: 'pose', param: 'aspect', value: '1:1', impacts: ['framing'], keywords: 'ratio size 比例 尺寸 横版 竖版' },
-  { scope: 'concept', param: 'fast_8step', perPipeline: { 'moss+krea2': false, moss: false, zimage: false, 'zimage+krea2': false }, impacts: ['speed', 'quality'], keywords: 'steps dmd 加速 步数 快' },
-  { scope: 'pose', param: 'fast_8step', perPipeline: { moss_depth: false }, impacts: ['speed', 'quality'], keywords: 'steps dmd 加速 步数 快' },
-  { scope: 'edit', param: 'fast_8step', perPipeline: { moss_edit: false }, impacts: ['speed', 'quality'], keywords: 'steps dmd 加速 步数 快' },
+  { scope: 'concept', param: 'fast_8step', perPipeline: { 'moss+krea2': false, moss: false, zimage: false, 'zimage+krea2': false, anima: false }, impacts: ['speed', 'quality'], keywords: 'steps dmd turbo 加速 步数 快 anima' },
+  { scope: 'concept', param: 'full_image_polish', group: 'style', perPipeline: { 'krea2+zimage': false }, impacts: ['quality', 'style'], keywords: 'anti plastic skin polish zimage 去塑料感 全图 低重绘 精修' },
+  { scope: 'pose', param: 'fast_8step', perPipeline: { moss_depth: false, anima_pose: false }, impacts: ['speed', 'quality'], keywords: 'steps dmd turbo 加速 步数 快' },
+  { scope: 'edit', param: 'fast_8step', perPipeline: { moss_edit: false, anima_inpaint: false }, impacts: ['speed', 'quality'], keywords: 'steps dmd turbo 加速 步数 快' },
   { scope: 'pixel', param: 'pixel_grid', value: 64, impacts: ['size'], keywords: 'sprite resolution 分辨率 网格 格数' },
   { scope: 'pixel', param: 'remove_bg', value: true, impacts: ['edges'], keywords: 'transparent alpha cutout 透明 抠图 去背景' },
   { scope: 'ui', param: 'ui_items', value: '', appliesTo: (_mode, pipeline) => pipeline === 'ui_icons', impacts: ['text'], keywords: 'icon item list 图标 物品 清单 道具' },
@@ -79,7 +80,7 @@ const DEFS: SettingDef[] = [
   { scope: 'edit', param: 'grounding_px', group: 'reference', perPipeline: { krea2_edit_v2: 1024, krea2_inpaint: 1024 }, impacts: ['likeness'], keywords: 'reference detail 参考 细节 理解' },
   { scope: 'sheet', param: 'ref_boost', group: 'reference', value: 1.2, impacts: ['likeness'], keywords: 'reference strength 参考 相似 强度' },
   { scope: 'sheet', param: 'grounding_px', group: 'reference', value: 0, impacts: ['likeness', 'framing'], keywords: 'reference background 参考 背景' },
-  { scope: 'pose', param: 'control_strength', group: 'control', perPipeline: { zimage_pose: 0.75, 'zimage_pose+krea2': 0.75, moss_depth: 0.85 }, impacts: ['framing'], keywords: 'controlnet pose depth 动作 骨架 深度 控制' },
+  { scope: 'pose', param: 'control_strength', group: 'control', perPipeline: { zimage_pose: 0.75, 'zimage_pose+krea2': 0.75, moss_depth: 0.85, anima_pose: 0.85 }, impacts: ['framing'], keywords: 'controlnet pose depth lllite 动作 骨架 深度 控制' },
   { scope: 'pixel', param: 'max_colors', group: 'palette', value: 32, impacts: ['color'], keywords: 'palette quantize 调色板 颜色 色数' },
   { scope: 'ui', param: 'ui_parts', group: 'parts', perPipeline: { ui_kit: KIT_PARTS }, impacts: ['speed'], keywords: 'panel button tab slot frame 面板 按钮 页签 物品格 部件 切件 边框' },
   { scope: 'ui', param: 'max_colors', group: 'palette', perPipeline: { ui_icons: 32 }, impacts: ['color'], keywords: 'palette quantize 调色板 颜色 色数' },
@@ -159,6 +160,9 @@ export interface Form {
   values: Record<string, unknown>;
   prompts: Partial<Record<PromptKey, string>>;
   style: StyleItem | null;
+  presetId?: string | null;
+  visualBlocks?: string[];
+  autoRoute?: boolean;
   sourceB: PictureRef | null;
   /** The brushed area belongs to one picture; it never applies to another. */
   mask: { sourceId: string; path: string; dataUrl: string } | null;
@@ -168,7 +172,7 @@ export interface Form {
   batchText: string;
 }
 
-export const EMPTY_FORM: Form = { values: {}, prompts: {}, style: null, sourceB: null, mask: null, filled: {}, batch: false, batchText: '' };
+export const EMPTY_FORM: Form = { values: {}, prompts: {}, style: null, presetId: null, visualBlocks: [], autoRoute: false, sourceB: null, mask: null, filled: {}, batch: false, batchText: '' };
 
 export const pipelineIn = (form: Form, mode: Mode, pipelines: Record<string, string[]>) => {
   const chosen = form.values[`${mode}.pipeline`] as string | undefined;
@@ -186,13 +190,22 @@ export function buildRecipe(form: Form, mode: Mode, pipelines: Record<string, st
   const pipeline = pipelineIn(form, mode, pipelines);
   const words = promptKey(mode, pipeline);
   const recipe: Record<string, unknown> = { mode, pipeline, prompt: form.prompts[words] ?? '', style_id: form.style?.id ?? null };
+  if (form.presetId) recipe.preset_id = form.presetId;
+  if (form.visualBlocks && form.visualBlocks.length > 0) recipe.visual_blocks = form.visualBlocks;
+  if (form.autoRoute) recipe.auto_route = true;
   for (const setting of settingsFor(mode, pipeline, pipelines[mode] ?? [])) {
     if (setting.param !== 'compile' && setting.param !== 'pipeline') recipe[setting.param] = valueOf(form, setting);
   }
-  // What another family's LoRA would add is only its trigger words, so it stays out.
+  for (const extra of ['steps', 'cfg'] as const) {
+    const val = form.values[`${mode}.${extra}`];
+    if (typeof val === 'number' && Number.isFinite(val)) recipe[extra] = val;
+  }
+  const artists = (form.values['shared.artists'] as string[] | undefined) ?? [];
+  if (artists.length > 0) recipe.artists = artists;
+  // What another family's LoRA would add is only its trigger words, so it stays out unless auto-routing.
   const families = loraFamilies(mode, pipeline);
   const stack = (form.values['shared.loras'] as SelectedLoraEntry[] | undefined) ?? [];
-  if (recipe.loras) recipe.loras = stack.filter(lora => families.includes(lora.family));
+  if (recipe.loras) recipe.loras = form.autoRoute ? stack : stack.filter(lora => families.includes(lora.family));
   // Two notes for `formFromRecipe`; the backend ignores them.
   if (stack.some(lora => !families.includes(lora.family))) recipe.lora_stack = stack;
   if (recipe.prompt && recipe.prompt === form.filled[words]) recipe.prompt_from_picture = true;
@@ -229,6 +242,12 @@ export function formFromRecipe(recipe: Record<string, any>, pipelines: Record<st
     const saved = setting.param === 'pipeline' ? pipeline : recipe[setting.param];
     if (saved !== undefined && saved !== null && JSON.stringify(saved) !== JSON.stringify(setting.defaultValue)) values[setting.key] = saved;
   }
+  for (const extra of ['steps', 'cfg'] as const) {
+    if (typeof recipe[extra] === 'number' && Number.isFinite(recipe[extra])) values[`${mode}.${extra}`] = recipe[extra];
+  }
+  if (Array.isArray(recipe.artists) && recipe.artists.length > 0) {
+    values['shared.artists'] = recipe.artists.map(String).filter(Boolean);
+  }
   const stack = (recipe.lora_stack ?? recipe.loras ?? []) as SelectedLoraEntry[];
   if (stack.length > 0) values['shared.loras'] = stack.map(lora => ({ ...lora, family: familyOf(lora) }));
   const styled = recipe.style_id && artifacts.find(a => a.compiled?.compiled_prompt?.style?.id === recipe.style_id);
@@ -244,6 +263,9 @@ export function formFromRecipe(recipe: Record<string, any>, pipelines: Record<st
     batch: Array.isArray(recipe.batch_prompts),
     batchText: Array.isArray(recipe.batch_prompts) ? recipe.batch_prompts.join('\n') : '',
     style: styled ? styled.compiled.compiled_prompt.style : null,
+    presetId: recipe.preset_id ? String(recipe.preset_id) : null,
+    visualBlocks: Array.isArray(recipe.visual_blocks) ? recipe.visual_blocks.map(String) : [],
+    autoRoute: Boolean(recipe.auto_route),
     sourceB: secondPath ? { path: secondPath, id: artifacts.find(a => a.image_path === secondPath)?.id } : null,
   };
 }

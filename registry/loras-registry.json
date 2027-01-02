@@ -2,8 +2,8 @@
   "schema_version": 1,
   "provider": "slassgear.com",
   "registry_url": "https://slassgear.com/silent-cartographer/loras-registry.json",
-  "updated_at": "2026-12-22",
-  "count": 83,
+  "updated_at": "2027-01-02",
+  "count": 87,
   "categories": [
     {
       "id": "pixel",
@@ -62,7 +62,11 @@
         "turbo",
         "pixel",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_pixel_zit_tarn59.webp"
     },
     {
       "id": "cand_pixel_k2_16x16",
@@ -94,7 +98,11 @@
         "default",
         "pixel",
         "huggingface"
-      ]
+      ],
+      "role_slot": "format",
+      "pixel_grid_strict": true,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_pixel_k2_16x16.webp"
     },
     {
       "id": "cand_photo_k2_smartphone",
@@ -126,7 +134,11 @@
         "default",
         "photo",
         "huggingface"
-      ]
+      ],
+      "role_slot": "modifier",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_photo_k2_smartphone.webp"
     },
     {
       "id": "cand_photo_zit_realism",
@@ -158,7 +170,11 @@
         "turbo",
         "photo",
         "huggingface"
-      ]
+      ],
+      "role_slot": "modifier",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_photo_zit_realism.webp"
     },
     {
       "id": "cand_pixiv_k2_bluearchive",
@@ -190,7 +206,11 @@
         "default",
         "pixiv",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_pixiv_k2_bluearchive.webp"
     },
     {
       "id": "cand_pixiv_k2_luminous",
@@ -222,7 +242,11 @@
         "default",
         "pixiv",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_pixiv_k2_luminous.webp"
     },
     {
       "id": "cand_pixiv_k2_neoncrystal",
@@ -254,7 +278,11 @@
         "default",
         "pixiv",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_pixiv_k2_neoncrystal.webp"
     },
     {
       "id": "cand_pixiv_moss_seinen",
@@ -286,7 +314,11 @@
         "default",
         "pixiv",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_pixiv_moss_seinen.webp"
     },
     {
       "id": "cand_ecchi_zit_dart",
@@ -318,7 +350,11 @@
         "turbo",
         "sensual",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_ecchi_zit_dart.webp"
     },
     {
       "id": "cand_ecchi_k2_fqwz",
@@ -350,7 +386,11 @@
         "default",
         "sensual",
         "modelscope"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_ecchi_k2_fqwz.webp"
     },
     {
       "id": "cand_ecchi_moss_uncensored",
@@ -382,7 +422,11 @@
         "default",
         "sensual",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_ecchi_moss_uncensored.webp"
     },
     {
       "id": "cand_style_k2_retroanime",
@@ -414,7 +458,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_style_k2_retroanime.webp"
     },
     {
       "id": "cand_style_k2_darkbrush",
@@ -446,7 +494,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_style_k2_darkbrush.webp"
     },
     {
       "id": "cand_style_k2_vintagetarot",
@@ -478,7 +530,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_style_k2_vintagetarot.webp"
     },
     {
       "id": "cand_style_zit_classicpaint",
@@ -510,7 +566,11 @@
         "turbo",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_style_zit_classicpaint.webp"
     },
     {
       "id": "cand_style_k2_4view",
@@ -542,7 +602,11 @@
         "default",
         "distinctive",
         "modelscope"
-      ]
+      ],
+      "role_slot": "format",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/cand_style_k2_4view.webp"
     },
     {
       "id": "b2_photo_k2_mj_softlight",
@@ -574,7 +638,11 @@
         "default",
         "photo",
         "modelscope"
-      ]
+      ],
+      "role_slot": "modifier",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_photo_k2_mj_softlight.webp"
     },
     {
       "id": "b2_photo_k2_ins_portrait",
@@ -606,7 +674,11 @@
         "default",
         "photo",
         "modelscope"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_photo_k2_ins_portrait.webp"
     },
     {
       "id": "b2_photo_k2_graingaze",
@@ -638,7 +710,11 @@
         "default",
         "photo",
         "huggingface"
-      ]
+      ],
+      "role_slot": "modifier",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_photo_k2_graingaze.webp"
     },
     {
       "id": "b2_photo_zit_historic",
@@ -670,7 +746,11 @@
         "turbo",
         "photo",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_photo_zit_historic.webp"
     },
     {
       "id": "b2_pixiv_k2_flatcel",
@@ -702,7 +782,11 @@
         "default",
         "pixiv",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_pixiv_k2_flatcel.webp"
     },
     {
       "id": "b2_pixiv_k2_watercolor_iwano",
@@ -734,7 +818,11 @@
         "default",
         "pixiv",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_pixiv_k2_watercolor_iwano.webp"
     },
     {
       "id": "b2_pixiv_k2_cyberglimmer",
@@ -766,7 +854,11 @@
         "default",
         "pixiv",
         "modelscope"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_pixiv_k2_cyberglimmer.webp"
     },
     {
       "id": "b2_pixiv_zit_elusarca",
@@ -798,7 +890,11 @@
         "turbo",
         "pixiv",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_pixiv_zit_elusarca.webp"
     },
     {
       "id": "b2_pixiv_zit_ghibli",
@@ -830,7 +926,11 @@
         "turbo",
         "pixiv",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_pixiv_zit_ghibli.webp"
     },
     {
       "id": "b2_sensual_k2_greatfigure",
@@ -862,7 +962,11 @@
         "default",
         "sensual",
         "modelscope"
-      ]
+      ],
+      "role_slot": "modifier",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_sensual_k2_greatfigure.webp"
     },
     {
       "id": "b2_sensual_zit_nsfwmaster",
@@ -894,7 +998,11 @@
         "turbo",
         "sensual",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_sensual_zit_nsfwmaster.webp"
     },
     {
       "id": "b2_sensual_moss_beauty",
@@ -926,7 +1034,11 @@
         "default",
         "sensual",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_sensual_moss_beauty.webp"
     },
     {
       "id": "b2_style_k2_softwatercolor",
@@ -958,7 +1070,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_style_k2_softwatercolor.webp"
     },
     {
       "id": "b2_style_k2_sunsetblur",
@@ -990,7 +1106,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "modifier",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_style_k2_sunsetblur.webp"
     },
     {
       "id": "b2_style_k2_dotmatrix",
@@ -1022,7 +1142,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_style_k2_dotmatrix.webp"
     },
     {
       "id": "b2_style_k2_rainywindow",
@@ -1054,7 +1178,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "modifier",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_style_k2_rainywindow.webp"
     },
     {
       "id": "b2_style_k2_animeinreal",
@@ -1086,7 +1214,11 @@
         "default",
         "distinctive",
         "modelscope"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_style_k2_animeinreal.webp"
     },
     {
       "id": "b2_style_k2_kook_fantasy",
@@ -1118,7 +1250,11 @@
         "default",
         "distinctive",
         "modelscope"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_style_k2_kook_fantasy.webp"
     },
     {
       "id": "b2_style_zit_arcane",
@@ -1150,7 +1286,11 @@
         "turbo",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_style_zit_arcane.webp"
     },
     {
       "id": "b2_style_zit_guoman3d",
@@ -1182,7 +1322,11 @@
         "turbo",
         "distinctive",
         "modelscope"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_style_zit_guoman3d.webp"
     },
     {
       "id": "b2_style_zit_80sairbrush",
@@ -1214,7 +1358,11 @@
         "turbo",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_style_zit_80sairbrush.webp"
     },
     {
       "id": "b2_style_moss_gouache",
@@ -1246,7 +1394,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_style_moss_gouache.webp"
     },
     {
       "id": "b2_style_moss_impressionism",
@@ -1278,7 +1430,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b2_style_moss_impressionism.webp"
     },
     {
       "id": "b3_hf_k2_bold_inked_anime",
@@ -1310,7 +1466,11 @@
         "default",
         "pixiv",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_k2_bold_inked_anime.webp"
     },
     {
       "id": "b3_hf_k2_cel_daytime",
@@ -1342,7 +1502,11 @@
         "default",
         "pixiv",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_k2_cel_daytime.webp"
     },
     {
       "id": "b3_hf_k2_misty_anime",
@@ -1374,7 +1538,11 @@
         "default",
         "pixiv",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_k2_misty_anime.webp"
     },
     {
       "id": "b3_hf_k2_airy_watercolor",
@@ -1406,7 +1574,11 @@
         "default",
         "pixiv",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_k2_airy_watercolor.webp"
     },
     {
       "id": "b3_hf_k2_manga_inkwork",
@@ -1438,7 +1610,11 @@
         "default",
         "pixiv",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_k2_manga_inkwork.webp"
     },
     {
       "id": "b3_hf_k2_golden_impasto",
@@ -1470,7 +1646,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_k2_golden_impasto.webp"
     },
     {
       "id": "b3_hf_k2_moody_editorial",
@@ -1502,7 +1682,11 @@
         "default",
         "photo",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_k2_moody_editorial.webp"
     },
     {
       "id": "b3_hf_k2_neondrip",
@@ -1534,7 +1718,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_k2_neondrip.webp"
     },
     {
       "id": "b3_hf_k2_kidsdrawing",
@@ -1566,7 +1754,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_k2_kidsdrawing.webp"
     },
     {
       "id": "b3_hf_k2_blue_eye_samurai",
@@ -1598,7 +1790,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_k2_blue_eye_samurai.webp"
     },
     {
       "id": "b3_hf_k2_blueprint_wireframe",
@@ -1630,7 +1826,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "format",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_k2_blueprint_wireframe.webp"
     },
     {
       "id": "b3_hf_k2_3d_render",
@@ -1662,7 +1862,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_k2_3d_render.webp"
     },
     {
       "id": "b3_hf_k2_refusal_reduction",
@@ -1694,7 +1898,11 @@
         "default",
         "sensual",
         "huggingface"
-      ]
+      ],
+      "role_slot": "modifier",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_k2_refusal_reduction.webp"
     },
     {
       "id": "b3_hf_zit_dejpeg",
@@ -1726,7 +1934,11 @@
         "turbo",
         "photo",
         "huggingface"
-      ]
+      ],
+      "role_slot": "modifier",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_zit_dejpeg.webp"
     },
     {
       "id": "b3_hf_zit_sunbleached",
@@ -1758,7 +1970,11 @@
         "turbo",
         "photo",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_zit_sunbleached.webp"
     },
     {
       "id": "b3_hf_zit_reeded_glass",
@@ -1790,7 +2006,11 @@
         "turbo",
         "photo",
         "huggingface"
-      ]
+      ],
+      "role_slot": "modifier",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_zit_reeded_glass.webp"
     },
     {
       "id": "b3_hf_zit_coloringbook",
@@ -1822,7 +2042,11 @@
         "turbo",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "format",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_zit_coloringbook.webp"
     },
     {
       "id": "b3_hf_zit_lostark_3d",
@@ -1854,7 +2078,11 @@
         "turbo",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_zit_lostark_3d.webp"
     },
     {
       "id": "b3_hf_zit_dan_mumford",
@@ -1886,7 +2114,11 @@
         "turbo",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_zit_dan_mumford.webp"
     },
     {
       "id": "b3_hf_zit_sk_anime",
@@ -1918,7 +2150,11 @@
         "turbo",
         "pixiv",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_zit_sk_anime.webp"
     },
     {
       "id": "b3_hf_moss_animated",
@@ -1950,7 +2186,11 @@
         "default",
         "distinctive",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/b3_hf_moss_animated.webp"
     },
     {
       "id": "pixel_k2_envy_32",
@@ -1983,7 +2223,11 @@
         "32x32",
         "mit",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": true,
+      "watermark_risk": false,
+      "preview_url": "loras/pixel_k2_envy_32.webp"
     },
     {
       "id": "pixel_k2_envy_64",
@@ -2016,7 +2260,11 @@
         "64x64",
         "mit",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": true,
+      "watermark_risk": false,
+      "preview_url": "loras/pixel_k2_envy_64.webp"
     },
     {
       "id": "pixel_k2_envy_128",
@@ -2049,7 +2297,11 @@
         "128x128",
         "mit",
         "huggingface"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": true,
+      "watermark_risk": false,
+      "preview_url": "loras/pixel_k2_envy_128.webp"
     },
     {
       "id": "civ_3024672_moss_pixelart",
@@ -2083,7 +2335,11 @@
         "64x64",
         "128x128",
         "civitai"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": true,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_3024672_moss_pixelart.webp"
     },
     {
       "id": "civ_3050706_krea2_sintpixel",
@@ -2117,7 +2373,11 @@
         "sprites",
         "civitai",
         "no-token"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": true,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_3050706_krea2_sintpixel.webp"
     },
     {
       "id": "civ_2988089_krea2_sideview",
@@ -2152,7 +2412,11 @@
         "platformer",
         "civitai",
         "no-token"
-      ]
+      ],
+      "role_slot": "format",
+      "pixel_grid_strict": true,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_2988089_krea2_sideview.webp"
     },
     {
       "id": "civ_3000969_krea2_infinite",
@@ -2186,7 +2450,11 @@
         "64x64",
         "128x128",
         "civitai"
-      ]
+      ],
+      "role_slot": "format",
+      "pixel_grid_strict": true,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_3000969_krea2_infinite.webp"
     },
     {
       "id": "civ_3078382_krea2_pennuendo",
@@ -2219,7 +2487,11 @@
         "true-pixel",
         "rpg",
         "civitai"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": true,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_3078382_krea2_pennuendo.webp"
     },
     {
       "id": "civ_2782223_krea2_motocross",
@@ -2253,7 +2525,11 @@
         "street",
         "civitai",
         "no-token"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": true,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_2782223_krea2_motocross.webp"
     },
     {
       "id": "civ_3026242_moss_4bit_alchemy",
@@ -2287,7 +2563,11 @@
         "retro",
         "sprites",
         "civitai"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": true,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_3026242_moss_4bit_alchemy.webp"
     },
     {
       "id": "civ_10706_moss_luisap",
@@ -2320,7 +2600,11 @@
         "illustration",
         "civitai",
         "no-token"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_10706_moss_luisap.webp"
     },
     {
       "id": "civ_2890395_krea2_storyaura",
@@ -2353,7 +2637,11 @@
         "illustration",
         "civitai",
         "no-token"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_2890395_krea2_storyaura.webp"
     },
     {
       "id": "civ_2689816_krea2_1041uuu",
@@ -2387,7 +2675,11 @@
         "watermark-caution",
         "civitai",
         "no-token"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": true,
+      "preview_url": "loras/civ_2689816_krea2_1041uuu.webp"
     },
     {
       "id": "civ_2986156_krea2_dithercore",
@@ -2420,7 +2712,11 @@
         "y2k",
         "hyperpop",
         "civitai"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_2986156_krea2_dithercore.webp"
     },
     {
       "id": "civ_2696436_krea2_another_world",
@@ -2453,7 +2749,11 @@
         "retro",
         "scifi",
         "civitai"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_2696436_krea2_another_world.webp"
     },
     {
       "id": "civ_3050858_krea2_andras",
@@ -2486,7 +2786,11 @@
         "anime",
         "watermark-caution",
         "civitai"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": true,
+      "preview_url": "loras/civ_3050858_krea2_andras.webp"
     },
     {
       "id": "civ_672328_krea2_aziib",
@@ -2519,7 +2823,11 @@
         "true-pixel",
         "non-commercial",
         "civitai"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": true,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_672328_krea2_aziib.webp"
     },
     {
       "id": "civ_672328_moss_aziib",
@@ -2551,7 +2859,11 @@
         "pixel",
         "non-commercial",
         "civitai"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_672328_moss_aziib.webp"
     },
     {
       "id": "civ_2011953_krea2_look_outside",
@@ -2584,7 +2896,11 @@
         "horror",
         "non-commercial",
         "civitai"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_2011953_krea2_look_outside.webp"
     },
     {
       "id": "civ_1349874_krea2_loop_hero",
@@ -2617,7 +2933,11 @@
         "dark-fantasy",
         "non-commercial",
         "civitai"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_1349874_krea2_loop_hero.webp"
     },
     {
       "id": "civ_2834071_krea2_eencya",
@@ -2651,7 +2971,11 @@
         "dithering",
         "non-commercial",
         "civitai"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_2834071_krea2_eencya.webp"
     },
     {
       "id": "civ_629090_krea2_felvidek",
@@ -2685,7 +3009,11 @@
         "woodcut",
         "non-commercial",
         "civitai"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_629090_krea2_felvidek.webp"
     },
     {
       "id": "civ_3087871_krea2_red_extinction",
@@ -2720,7 +3048,161 @@
         "non-commercial",
         "civitai",
         "no-token"
-      ]
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_3087871_krea2_red_extinction.webp"
+    },
+    {
+      "id": "civ_3082469_moss_hd2d",
+      "name_zh": "MOSS HD-2D 歧路旅人像素画风 (MOSS 底模)",
+      "name_en": "MOSS HD-2D Pixel Style",
+      "category": "pixel",
+      "category_zh": "像素风 Pixel",
+      "family": "moss",
+      "base_variant": "default",
+      "source_platform": "civitai",
+      "repo": "civitai/3082469",
+      "file": "civ_3082469_moss_3515342.safetensors",
+      "filename": "civ_3082469_moss_3515342.safetensors",
+      "source_url": "https://civitai.com/models/3082469?modelVersionId=3515342",
+      "download_url": "https://civitai.com/api/download/models/3515342",
+      "license": "civitai-commercial-redistributable",
+      "commercial_ok": true,
+      "nsfw": false,
+      "requires_token": true,
+      "trigger_word": "pixel art, HD-2D, dithering, 16-bit",
+      "recommended_strength": 1.0,
+      "stars_hint": "Civitai #3082469 (MOSS · HD-2D 全商用)",
+      "verified_delta_pct": 18.09,
+      "size_mb": 297.36,
+      "rank_hint": "64",
+      "summary_zh": "GPU 实测惊艳的《歧路旅人》式 HD-2D 光影景深 + 像素角色画风（底模为 MOSS-Image 而非 Krea 2），全商用可再分发（下载需 Civitai Token）。",
+      "tags": [
+        "moss",
+        "pixel",
+        "hd-2d",
+        "octopath",
+        "civitai"
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_3082469_moss_hd2d.webp"
+    },
+    {
+      "id": "civ_3048544_moss_ps1_lowpoly",
+      "name_zh": "PS1 复古低多边形 240p CRT 渲染 (MOSS)",
+      "name_en": "Retro Low Poly PS1 Style (MOSS)",
+      "category": "distinctive",
+      "category_zh": "特色画风",
+      "family": "moss",
+      "base_variant": "default",
+      "source_platform": "civitai",
+      "repo": "civitai/3048544",
+      "file": "civ_3048544_moss_3466424.safetensors",
+      "filename": "civ_3048544_moss_3466424.safetensors",
+      "source_url": "https://civitai.com/models/3048544?modelVersionId=3466424",
+      "download_url": "https://civitai.com/api/download/models/3466424",
+      "license": "civitai-image-commercial",
+      "commercial_ok": true,
+      "nsfw": false,
+      "requires_token": true,
+      "trigger_word": "retro low poly 3d render, PS1 240p",
+      "recommended_strength": 1.0,
+      "stars_hint": "Civitai #3048544 (MOSS · PS1 Low-Poly)",
+      "verified_delta_pct": 15.41,
+      "size_mb": 83.69,
+      "rank_hint": "18",
+      "summary_zh": "GPU 实测还原度极高的 PS1 240p CRT 低多边形 3D 截图美学（归入特色画风 / Low-Poly 赛道），支持商用出图（下载需 Civitai Token）。",
+      "tags": [
+        "moss",
+        "distinctive",
+        "ps1",
+        "low-poly",
+        "retro-3d",
+        "civitai"
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_3048544_moss_ps1_lowpoly.webp"
+    },
+    {
+      "id": "civ_3071944_krea2_sworcery",
+      "name_zh": "《剑与巫术》独立游戏像素荒野风 (Krea 2)",
+      "name_en": "Sword & Sworcery Pixel Style (Krea 2)",
+      "category": "pixel",
+      "category_zh": "像素风 Pixel",
+      "family": "krea2",
+      "base_variant": "default",
+      "source_platform": "civitai",
+      "repo": "civitai/3071944",
+      "file": "civ_3071944_krea2_3499462.safetensors",
+      "filename": "civ_3071944_krea2_3499462.safetensors",
+      "source_url": "https://civitai.com/models/3071944?modelVersionId=3499462",
+      "download_url": "https://civitai.com/api/download/models/3499462",
+      "license": "civitai-commercial-redistributable",
+      "commercial_ok": true,
+      "nsfw": false,
+      "requires_token": true,
+      "trigger_word": "SwSwrcStl",
+      "recommended_strength": 1.0,
+      "stars_hint": "Civitai #3071944 (Krea 2 · 全商用)",
+      "verified_delta_pct": 25.9,
+      "size_mb": 234.7,
+      "rank_hint": "12,32",
+      "summary_zh": "GPU 实测高度还原独立游戏《剑与巫术》粗颗粒大像素与空灵暮色荒野氛围（16× 半对齐 r=1.48），全商用可再分发（下载需 Civitai Token）。",
+      "tags": [
+        "krea2",
+        "pixel",
+        "indie-game",
+        "sworcery",
+        "civitai"
+      ],
+      "role_slot": "style",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/civ_3071944_krea2_sworcery.webp"
+    },
+    {
+      "id": "anima_official_turbo_v02",
+      "name_zh": "Anima 官方 10 步极速蒸馏加速 (Turbo LoRA v0.2)",
+      "name_en": "Anima Official Turbo LoRA v0.2 (10-Step)",
+      "category": "distinctive",
+      "category_zh": "特色画风",
+      "family": "anima",
+      "base_variant": "default",
+      "is_distill": true,
+      "source_platform": "huggingface",
+      "repo": "circlestone-labs/Anima-Official-LoRAs",
+      "file": "anima-turbo-lora-v0.2.safetensors",
+      "filename": "anima-turbo-lora-v0.2.safetensors",
+      "source_url": "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs",
+      "download_url": "https://hf-mirror.com/circlestone-labs/Anima-Official-LoRAs/resolve/main/anima-turbo-lora-v0.2.safetensors",
+      "license": "circlestone-nc-v1.2",
+      "commercial_ok": false,
+      "outputs_commercial_ok": true,
+      "nsfw": false,
+      "trigger_word": "",
+      "recommended_strength": 0.85,
+      "stars_hint": "CircleStone Official · 10-Step Turbo",
+      "size_mb": 149.0,
+      "rank_hint": "32",
+      "summary_zh": "CircleStone Labs 官方 Anima 10 步极速加速 LoRA（149 MB），配合 euler/simple/CFG 1.0 实现 3–5 秒极速二次元草稿出图；权重遵循 CircleStone NC v1.2 非商用协议，生成图像 100% 允许商用。",
+      "tags": [
+        "anima",
+        "turbo",
+        "speed",
+        "distill",
+        "official",
+        "huggingface"
+      ],
+      "role_slot": "modifier",
+      "pixel_grid_strict": false,
+      "watermark_risk": false,
+      "preview_url": "loras/anima_official_turbo_v02.webp"
     }
   ]
 }

@@ -840,6 +840,284 @@
           "file": "birefnet_finetuned_toonout.pth"
         }
       ]
+    },
+    {
+      "id": "anima_aesthetic_v11",
+      "version": "594c27f18579",
+      "platform": "any",
+      "kind": "model",
+      "license": "circlestone-nc-v1.2",
+      "path": "diffusion_models/anima-aesthetic-v1.1.safetensors",
+      "files": [
+        {
+          "name": "anima-aesthetic-v1.1.safetensors",
+          "size": 4182230656,
+          "sha256": "3c1868387a3a1ff504bbb87c33678321965ead381fcf87afbd0264daa600c082"
+        }
+      ],
+      "sources": [
+        {
+          "type": "modelscope",
+          "repo": "circlestone-labs/Anima",
+          "revision": "master",
+          "file": "split_files/diffusion_models/anima-aesthetic-v1.1.safetensors"
+        },
+        {
+          "type": "huggingface",
+          "repo": "circlestone-labs/Anima",
+          "revision": "594c27f18579e2c69eaae77e8a9332e185850989",
+          "file": "split_files/diffusion_models/anima-aesthetic-v1.1.safetensors"
+        }
+      ]
+    },
+    {
+      "id": "qwen_3_06b_base",
+      "version": "594c27f18579",
+      "platform": "any",
+      "kind": "model",
+      "license": "apache-2.0",
+      "path": "text_encoders/qwen_3_06b_base.safetensors",
+      "files": [
+        {
+          "name": "qwen_3_06b_base.safetensors",
+          "size": 1192135096,
+          "sha256": "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba"
+        }
+      ],
+      "sources": [
+        {
+          "type": "modelscope",
+          "repo": "circlestone-labs/Anima",
+          "revision": "master",
+          "file": "split_files/text_encoders/qwen_3_06b_base.safetensors"
+        },
+        {
+          "type": "huggingface",
+          "repo": "circlestone-labs/Anima",
+          "revision": "594c27f18579e2c69eaae77e8a9332e185850989",
+          "file": "split_files/text_encoders/qwen_3_06b_base.safetensors"
+        }
+      ]
+    },
+    {
+      "id": "anima_turbo_lora_v02",
+      "version": "d38d9d4d2b27",
+      "platform": "any",
+      "kind": "model",
+      "license": "circlestone-nc-v1.2",
+      "path": "loras/anima-turbo-lora-v0.2.safetensors",
+      "files": [
+        {
+          "name": "anima-turbo-lora-v0.2.safetensors",
+          "size": 148902616,
+          "sha256": "1b55e40bdb1d0e5a78cb498f245fccfdaae97823265db957d2aabdcf4cd3caf1"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "circlestone-labs/Anima-Official-LoRAs",
+          "revision": "d38d9d4d2b27076d52579df64639965a315e9c0b",
+          "file": "anima-turbo-lora-v0.2.safetensors"
+        }
+      ]
+    },
+    {
+      "id": "anima_lllite_lineart",
+      "version": "c2bfb7640e93",
+      "platform": "any",
+      "kind": "model",
+      "license": "circlestone-nc-v1.2",
+      "path": "model_patches/anima-lllite-lineart-1.safetensors",
+      "files": [
+        {
+          "name": "anima-lllite-lineart-1.safetensors",
+          "size": 8168983,
+          "sha256": "1abfde93493445390632788339627c37c69c7792aef1e8104cf15ea5f2d379e9"
+        }
+      ],
+      "sources": [
+        {
+          "type": "modelscope",
+          "repo": "kohya-ss/Anima-LLLite",
+          "revision": "master",
+          "file": "anima-lllite-lineart-1.safetensors"
+        },
+        {
+          "type": "huggingface",
+          "repo": "Comfy-Org/Anima-LLLite",
+          "revision": "c2bfb7640e9387cae2d0661b8cdfcf6b720d1923",
+          "file": "model_patches/anima-lllite-lineart-1.safetensors"
+        }
+      ]
+    },
+    {
+      "id": "anima_lllite_depth",
+      "version": "c2bfb7640e93",
+      "platform": "any",
+      "kind": "model",
+      "license": "circlestone-nc-v1.2",
+      "path": "model_patches/anima-lllite-depth-1.safetensors",
+      "files": [
+        {
+          "name": "anima-lllite-depth-1.safetensors",
+          "size": 8243365,
+          "sha256": "81357e51cd59874b4fbdda1eb3117aa73eafe36cc7efb9cf80a152d6bc8d0602"
+        }
+      ],
+      "sources": [
+        {
+          "type": "modelscope",
+          "repo": "kohya-ss/Anima-LLLite",
+          "revision": "master",
+          "file": "anima-lllite-depth-1.safetensors"
+        },
+        {
+          "type": "huggingface",
+          "repo": "Comfy-Org/Anima-LLLite",
+          "revision": "c2bfb7640e9387cae2d0661b8cdfcf6b720d1923",
+          "file": "model_patches/anima-lllite-depth-1.safetensors"
+        }
+      ]
+    },
+    {
+      "id": "anima_lllite_pose",
+      "version": "c2bfb7640e93",
+      "platform": "any",
+      "kind": "model",
+      "license": "circlestone-nc-v1.2",
+      "path": "model_patches/anima-lllite-pose-1.safetensors",
+      "files": [
+        {
+          "name": "anima-lllite-pose-1.safetensors",
+          "size": 23310040,
+          "sha256": "ddb543be5e74ce8ca79ae45807aa0c1328a4888e00706727c6fd7100dde7c864"
+        }
+      ],
+      "sources": [
+        {
+          "type": "modelscope",
+          "repo": "kohya-ss/Anima-LLLite",
+          "revision": "master",
+          "file": "anima-lllite-pose-1.safetensors"
+        },
+        {
+          "type": "huggingface",
+          "repo": "Comfy-Org/Anima-LLLite",
+          "revision": "c2bfb7640e9387cae2d0661b8cdfcf6b720d1923",
+          "file": "model_patches/anima-lllite-pose-1.safetensors"
+        }
+      ]
+    },
+    {
+      "id": "anima_lllite_inpaint",
+      "version": "c2bfb7640e93",
+      "platform": "any",
+      "kind": "model",
+      "license": "circlestone-nc-v1.2",
+      "path": "model_patches/anima-lllite-inpainting-v2.safetensors",
+      "files": [
+        {
+          "name": "anima-lllite-inpainting-v2.safetensors",
+          "size": 68995832,
+          "sha256": "5242e677d2be34ee70ca7c97c3b14ff5ee49838c03fc1e60ac4852a180db6ef5"
+        }
+      ],
+      "sources": [
+        {
+          "type": "modelscope",
+          "repo": "kohya-ss/Anima-LLLite",
+          "revision": "master",
+          "file": "anima-lllite-inpainting-v2.safetensors"
+        },
+        {
+          "type": "huggingface",
+          "repo": "Comfy-Org/Anima-LLLite",
+          "revision": "c2bfb7640e9387cae2d0661b8cdfcf6b720d1923",
+          "file": "model_patches/anima-lllite-inpainting-v2.safetensors"
+        }
+      ]
+    },
+    {
+      "id": "qwen3_vl_4b_gguf",
+      "version": "1cd86afb9a95",
+      "platform": "any",
+      "kind": "model",
+      "license": "apache-2.0",
+      "path": "reverse/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+      "files": [
+        {
+          "name": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+          "size": 2497281664,
+          "sha256": "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a"
+        }
+      ],
+      "sources": [
+        {
+          "type": "modelscope",
+          "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+          "revision": "master",
+          "file": "Qwen3VL-4B-Instruct-Q4_K_M.gguf"
+        },
+        {
+          "type": "huggingface",
+          "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+          "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+          "file": "Qwen3VL-4B-Instruct-Q4_K_M.gguf"
+        }
+      ]
+    },
+    {
+      "id": "qwen3_vl_4b_mmproj",
+      "version": "1cd86afb9a95",
+      "platform": "any",
+      "kind": "model",
+      "license": "apache-2.0",
+      "path": "reverse/mmproj-Qwen3VL-4B-Instruct-F16.gguf",
+      "files": [
+        {
+          "name": "mmproj-Qwen3VL-4B-Instruct-F16.gguf",
+          "size": 836180256,
+          "sha256": "256f3a43bd4205ffef48d6b92715e1e70b5b0e9aef06522584967513a9985331"
+        }
+      ],
+      "sources": [
+        {
+          "type": "modelscope",
+          "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+          "revision": "master",
+          "file": "mmproj-Qwen3VL-4B-Instruct-F16.gguf"
+        },
+        {
+          "type": "huggingface",
+          "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+          "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+          "file": "mmproj-Qwen3VL-4B-Instruct-F16.gguf"
+        }
+      ]
+    },
+    {
+      "id": "wd_eva02_large_tagger_v3",
+      "version": "fa2b83fd2d68",
+      "platform": "any",
+      "kind": "model",
+      "license": "apache-2.0",
+      "path": "reverse/wd-eva02-large-tagger-v3.onnx",
+      "files": [
+        {
+          "name": "wd-eva02-large-tagger-v3.onnx",
+          "size": 1260435999,
+          "sha256": "9e768793060c7939b277ccb382783e8670e8a042d29d77aa736be0c8cc898bfc"
+        }
+      ],
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "SmilingWolf/wd-eva02-large-tagger-v3",
+          "revision": "fa2b83fd2d68b3d994e22fed5859d7cc99e1cdb0",
+          "file": "model.onnx"
+        }
+      ]
     }
   ],
   "features": [
@@ -909,6 +1187,31 @@
       "components": [
         "realesrgan_x4plus",
         "toonout_matting"
+      ]
+    },
+    {
+      "id": "core-anima",
+      "components": [
+        "anima_aesthetic_v11",
+        "qwen_3_06b_base",
+        "anima_turbo_lora_v02"
+      ]
+    },
+    {
+      "id": "pack-anima-lllite",
+      "components": [
+        "anima_lllite_lineart",
+        "anima_lllite_depth",
+        "anima_lllite_pose",
+        "anima_lllite_inpaint"
+      ]
+    },
+    {
+      "id": "pack-style-reverse",
+      "components": [
+        "qwen3_vl_4b_gguf",
+        "qwen3_vl_4b_mmproj",
+        "wd_eva02_large_tagger_v3"
       ]
     }
   ]

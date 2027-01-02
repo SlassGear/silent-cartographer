@@ -97,13 +97,18 @@ def render_fixture_image(
     h = int(compiled["height"])
     seed = int(compiled["seed"])
 
+    stages = compiled.get("stages") or []
+    full_polish = any(bool(s.get("full_image_polish")) for s in stages)
+    is_anima = pipeline in ("anima", "anima_pose", "anima_inpaint")
+
     # Keep fixture generation snappy even when testing 4K recipes
     render_w = min(w, 1024 if mode != "sheet" else 1200)
     render_h = min(h, 1024 if mode != "sheet" else 720)
     if mode == "upscale":
         render_w, render_h = min(w, 1536), min(h, 1536)
 
-    c1, c2, c3 = _seed_palette(seed, f"{mode}:{pipeline}:{compiled['compiled_prompt']['prompt_en'][:40]}")
+    salt = f"{mode}:{pipeline}:polish={full_polish}:{compiled['compiled_prompt']['prompt_en'][:40]}"
+    c1, c2, c3 = _seed_palette(seed, salt)
 
     if mode == "edit" and source_image and Path(source_image).exists():
         base = Image.open(source_image).convert("RGB").resize((render_w, render_h), Image.Resampling.BILINEAR)
@@ -112,12 +117,13 @@ def render_fixture_image(
         if mask_image and Path(mask_image).exists():
             m = Image.open(mask_image).convert("L").resize((render_w, render_h), Image.Resampling.BILINEAR)
             m_arr = (np.asarray(m, dtype=np.float32) / 255.0)[:, :, None]
-            edited = arr * (1.0 - m_arr * 0.65) + tint[None, None, :] * (m_arr * 0.65)
+            blend = 0.72 if is_anima else 0.65
+            edited = arr * (1.0 - m_arr * blend) + tint[None, None, :] * (m_arr * blend)
         else:
             edited = arr * 0.72 + tint[None, None, :] * 0.28
         img = Image.fromarray(np.clip(edited, 0, 255).astype(np.uint8), mode="RGB")
         draw = ImageDraw.Draw(img)
-        draw.rectangle([12, 12, min(render_w - 12, 340), 44], fill=(16, 20, 28))
+        draw.rectangle([12, 12, min(render_w - 12, 360), 44], fill=(16, 20, 28))
         draw.text((20, 20), f"EDIT:{pipeline}", fill=(240, 244, 250))
     elif mode == "sheet":
         img = Image.new("RGB", (render_w, render_h), (248, 248, 250))
@@ -147,6 +153,27 @@ def render_fixture_image(
         draw.rounded_rectangle([168, 244, 344, 396], radius=28, fill=c2, outline=(18, 16, 24), width=12)
         draw.rectangle([196, 392, 240, 444], fill=c1, outline=(18, 16, 24), width=8)
         draw.rectangle([272, 392, 316, 444], fill=c1, outline=(18, 16, 24), width=8)
+    elif is_anima:
+        # Crisp 2D cel-shaded anime composition with clean silhouette and sky bands
+        yy, xx = np.mgrid[0:render_h, 0:render_w]
+        bands = np.floor((yy / max(1, render_h - 1)) * 4.0) / 4.0
+        arr = np.zeros((render_h, render_w, 3), dtype=np.float32)
+        for ch in range(3):
+            arr[:, :, ch] = c1[ch] * (1.0 - bands) + c2[ch] * bands
+        img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGB")
+        draw = ImageDraw.Draw(img)
+        cx, cy = render_w // 2, int(render_h * 0.45)
+        r = min(render_w, render_h) // 5
+        outline = (24, 22, 34)
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=c3, outline=outline, width=5)
+        draw.rounded_rectangle([cx - r, cy + r - 8, cx + r, render_h - 40], radius=28, fill=c2, outline=outline, width=5)
+        draw.ellipse([cx - r // 2, cy - r // 6, cx - r // 6, cy + r // 5], fill=outline)
+        draw.ellipse([cx + r // 6, cy - r // 6, cx + r // 2, cy + r // 5], fill=outline)
+        if source_image and Path(source_image).exists() and mode in ("pose", "edit"):
+            thumb = Image.open(source_image).convert("RGB").resize((render_w // 4, render_h // 4), Image.Resampling.BILINEAR)
+            img.paste(thumb, (render_w - thumb.width - 16, render_h - thumb.height - 16))
+        draw.rectangle([12, 12, min(render_w - 12, 440), 46], fill=(16, 20, 28))
+        draw.text((22, 22), f"{mode.upper()} | {pipeline} | seed={seed}", fill=(240, 244, 250))
     else:
         # Smooth gradient + geometric concept composition with rich tonal dynamics
         yy, xx = np.mgrid[0:render_h, 0:render_w]
@@ -155,6 +182,9 @@ def render_fixture_image(
         arr = np.zeros((render_h, render_w, 3), dtype=np.float32)
         for ch in range(3):
             arr[:, :, ch] = c1[ch] * (1 - ty) + c2[ch] * ty + 35.0 * np.sin(tx * 6.283 + ch)
+        if full_polish:
+            # Subtle filmic micro-contrast polish distinct from standard face-ROI mode
+            arr = (arr - 127.5) * 1.08 + 127.5 + 6.0 * np.cos((xx + yy) * 0.08)[:, :, None]
         img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGB")
         draw = ImageDraw.Draw(img)
         cx, cy = render_w // 2, render_h // 2
@@ -164,8 +194,9 @@ def render_fixture_image(
         if source_image and Path(source_image).exists() and mode in ("style", "upscale", "pose"):
             thumb = Image.open(source_image).convert("RGB").resize((render_w // 4, render_h // 4), Image.Resampling.BILINEAR)
             img.paste(thumb, (render_w - thumb.width - 16, render_h - thumb.height - 16))
-        draw.rectangle([12, 12, min(render_w - 12, 420), 46], fill=(16, 20, 28))
-        draw.text((22, 22), f"{mode.upper()} | {pipeline} | seed={seed}", fill=(240, 244, 250))
+        tag = f"{pipeline}+polish" if full_polish else pipeline
+        draw.rectangle([12, 12, min(render_w - 12, 460), 46], fill=(16, 20, 28))
+        draw.text((22, 22), f"{mode.upper()} | {tag} | seed={seed}", fill=(240, 244, 250))
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     img.save(output_path)

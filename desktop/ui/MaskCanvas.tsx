@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Brush, Eraser, Trash2, Undo2 } from 'lucide-react';
+import { Brush, Contrast, Eraser, Trash2, Undo2, ZoomIn } from 'lucide-react';
 import type { Translate } from '@/components/advanced-settings';
 import { Button } from '@/components/ui/button';
 import { startPointerDrag } from './lib/pointer-drag';
@@ -7,7 +7,6 @@ import { assetUrl } from './types';
 
 const LONGEST_SIDE = 1024;
 const UNDO_STEPS = 20;
-const PAINT = [220, 38, 38, 255];
 
 interface MaskCanvasProps {
   t: Translate;
@@ -27,9 +26,13 @@ export function MaskCanvas({ t, imagePath, initial, onStroke, onChange }: MaskCa
   const [undoable, setUndoable] = useState(0);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [brush, setBrush] = useState(48);
+  const [feather, setFeather] = useState(0);
+  const [zoom, setZoom] = useState<1 | 2>(1);
   const [erasing, setErasing] = useState(false);
   const [painted, setPainted] = useState(Boolean(initial));
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+
+  const isZh = t('mask.brush') === '涂抹';
 
   useEffect(() => {
     const img = new Image();
@@ -48,7 +51,10 @@ export function MaskCanvas({ t, imagePath, initial, onStroke, onChange }: MaskCa
       if (!ctx) return;
       ctx.drawImage(img, 0, 0, size.w, size.h);
       const data = ctx.getImageData(0, 0, size.w, size.h);
-      for (let i = 0; i < data.data.length; i += 4) data.data.set(data.data[i] > 127 ? PAINT : [0, 0, 0, 0], i);
+      for (let i = 0; i < data.data.length; i += 4) {
+        const v = data.data[i];
+        data.data.set(v > 4 ? [220, 38, 38, v] : [0, 0, 0, 0], i);
+      }
       ctx.putImageData(data, 0, 0);
     };
     img.src = initial;
@@ -65,9 +71,14 @@ export function MaskCanvas({ t, imagePath, initial, onStroke, onChange }: MaskCa
     const data = read();
     let any = false;
     for (let i = 0; i < data.data.length; i += 4) {
-      const on = data.data[i + 3] > 20;
-      any ||= on;
-      data.data.set(on ? [255, 255, 255, 255] : [0, 0, 0, 255], i);
+      const alpha = data.data[i + 3];
+      if (alpha > 12) {
+        any = true;
+        const v = alpha >= 245 ? 255 : alpha;
+        data.data.set([v, v, v, 255], i);
+      } else {
+        data.data.set([0, 0, 0, 255], i);
+      }
     }
     setPainted(any);
     if (!any) return onChange(null);
@@ -99,6 +110,11 @@ export function MaskCanvas({ t, imagePath, initial, onStroke, onChange }: MaskCa
       ctx.strokeStyle = 'rgb(220, 38, 38)';
       ctx.lineWidth = brush;
       ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (feather > 0) {
+        ctx.shadowBlur = feather;
+        ctx.shadowColor = erasing ? 'rgba(0, 0, 0, 1)' : 'rgb(220, 38, 38)';
+      }
       ctx.beginPath();
       ctx.moveTo(last.x, last.y);
       ctx.lineTo(next.x, next.y);
@@ -136,6 +152,19 @@ export function MaskCanvas({ t, imagePath, initial, onStroke, onChange }: MaskCa
     publish();
   };
 
+  const invert = () => {
+    if (!size) return;
+    const before = read();
+    remember(before);
+    const next = context().createImageData(size.w, size.h);
+    for (let i = 0; i < before.data.length; i += 4) {
+      const inv = 255 - before.data[i + 3];
+      next.data.set(inv > 12 ? [220, 38, 38, inv] : [0, 0, 0, 0], i);
+    }
+    context().putImageData(next, 0, 0);
+    publish();
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [role=dialog]');
@@ -158,8 +187,41 @@ export function MaskCanvas({ t, imagePath, initial, onStroke, onChange }: MaskCa
         </Button>
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
           {t('mask.size')}
-          <input type="range" min={8} max={200} value={brush} onChange={e => setBrush(Number(e.target.value))} className="w-24 accent-primary" />
+          <input type="range" min={8} max={200} value={brush} onChange={e => setBrush(Number(e.target.value))} className="w-20 accent-primary" />
         </label>
+        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          {isZh ? '羽化' : 'Feather'}
+          <input
+            type="range"
+            min={0}
+            max={40}
+            value={feather}
+            onChange={e => setFeather(Number(e.target.value))}
+            data-testid="mask-feather"
+            className="w-20 accent-primary"
+          />
+          <span className="tabular-nums w-6 text-[11px]">{feather}</span>
+        </label>
+        <Button
+          size="xs"
+          variant="ghost"
+          disabled={!size}
+          onClick={invert}
+          data-testid="mask-invert"
+          title={isZh ? '反转涂抹遮罩' : 'Invert mask'}
+        >
+          <Contrast /> {isZh ? '反转' : 'Invert'}
+        </Button>
+        <Button
+          size="xs"
+          variant={zoom === 2 ? 'secondary' : 'ghost'}
+          aria-pressed={zoom === 2}
+          onClick={() => setZoom(z => (z === 1 ? 2 : 1))}
+          data-testid="mask-zoom"
+          title={isZh ? '切换 1× / 2× 缩放以便精细涂抹五官与手部' : 'Toggle 1× / 2× zoom for fine detail painting'}
+        >
+          <ZoomIn /> {zoom}×
+        </Button>
         <Button size="xs" variant="ghost" disabled={undoable === 0} onClick={undo} title="Ctrl+Z" data-testid="mask-undo">
           <Undo2 /> {t('mask.undo')}
         </Button>
@@ -168,9 +230,26 @@ export function MaskCanvas({ t, imagePath, initial, onStroke, onChange }: MaskCa
         </Button>
       </div>
       <p className="setting-hint text-center">{t('mask.hint')}</p>
-      <div className="mask-viewport">
+      <div
+        className={`mask-viewport ${zoom === 2 ? 'overflow-auto' : ''}`}
+        style={zoom === 2 ? { placeItems: 'start center' } : undefined}
+      >
         {size && (
-          <div className="mask-frame checker-bg" style={{ '--ar': size.w / size.h } as React.CSSProperties}>
+          <div
+            className="mask-frame checker-bg"
+            style={
+              {
+                '--ar': size.w / size.h,
+                ...(zoom === 2
+                  ? {
+                      width: `calc(min(100cqw, (100cqh - 12px) * ${size.w / size.h}) * 2)`,
+                      maxWidth: 'none',
+                      flexShrink: 0,
+                    }
+                  : {}),
+              } as React.CSSProperties
+            }
+          >
             <img src={assetUrl(imagePath)} alt="" draggable={false} />
             <canvas
               ref={canvas}
@@ -186,7 +265,12 @@ export function MaskCanvas({ t, imagePath, initial, onStroke, onChange }: MaskCa
             {pointer && (
               <i
                 className="mask-pointer"
-                style={{ left: `${(pointer.x / size.w) * 100}%`, top: `${(pointer.y / size.h) * 100}%`, width: `${(brush / size.w) * 100}%` }}
+                style={{
+                  left: `${(pointer.x / size.w) * 100}%`,
+                  top: `${(pointer.y / size.h) * 100}%`,
+                  width: `${(brush / size.w) * 100}%`,
+                  ...(feather > 0 ? { borderStyle: 'dashed', boxShadow: `0 0 ${Math.min(12, feather / 2)}px #ffffff` } : {}),
+                }}
               />
             )}
           </div>

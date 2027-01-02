@@ -1,16 +1,25 @@
-import React, { useState } from 'react';
-import { Palette, Workflow, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Palette, Save, Sparkles, Workflow, X } from 'lucide-react';
 import { AdvancedSettings, SettingRow, controlId, type AdvancedItem, type SettingSpec, type Translate } from '@/components/advanced-settings';
 import { NumberField } from '@/components/number-field';
 import { Button } from '@/components/ui/button';
+import { InfoPopover } from '@/components/ui/InfoPopover';
 import { Textarea } from '@/components/ui/textarea';
 import { KIT_PARTS, loraFamilies, pipelineIn, promptKey, settingsFor, sourceUse, usesSecondSource, valueOf, type Form, type Mode, type Setting } from './catalog';
 import { Choice, Slider } from './controls';
 import { artifactName } from './history';
 import { PIPELINES, type Lang } from './i18n';
-import { LoraStack } from './lora-stack';
+import { LoraPedalboard } from './LoraPedalboard';
 import { SourceSlot } from './source-slot';
-import type { ArtifactRecord, SelectedLoraEntry, StudioState } from './types';
+import { VisualBlockBar } from './VisualBlockBar';
+import type { ArtifactRecord, SelectedLoraEntry, StudioState, StyleItem } from './types';
+
+let featuredStylesCache: StyleItem[] | null = null;
+const ALLOWED_ZH_WORD = /^(LoRA|LoRAs|MOSS|Krea|Image|MOSS-Image|Z-Image|px|Turbo|Anima|HDR)$/;
+function hasCleanZhLabel(label: string): boolean {
+  const words = label.match(/[A-Za-z][A-Za-z.-]{2,}/g) ?? [];
+  return words.every(w => ALLOWED_ZH_WORD.test(w));
+}
 
 const ASPECTS = ['1:1', '16:9', '9:16', '3:2', '2:3', '4:3', '3:4'];
 export const PROMPT_ID = 'main-prompt';
@@ -41,6 +50,10 @@ interface RecipePanelProps {
   onOpenLibrary: () => void;
   onCompile: () => void;
   onOpenComfy: () => void;
+  focusMode?: 'concise' | 'pro';
+  onSaveCustomPreset?: () => void;
+  onStrengthSweep?: (loraId: string) => void;
+  sweeping?: boolean;
 }
 
 export function RecipePanel(props: RecipePanelProps) {
@@ -52,6 +65,39 @@ export function RecipePanel(props: RecipePanelProps) {
   const chinese = settings.find(s => s.param === 'prompt_zh');
   const batch = mode === 'concept' && form.batch;
   const words = promptKey(mode, pipeline);
+  const [featuredStyles, setFeaturedStyles] = useState<StyleItem[]>(() => featuredStylesCache ?? []);
+
+  useEffect(() => {
+    if (featuredStylesCache) return;
+    let active = true;
+    window.studio
+      .call<{ styles: StyleItem[] }>('styles.search', { featured_only: true, limit: 48 })
+      .then(res => {
+        const list = res.styles ?? [];
+        featuredStylesCache = list;
+        if (active) setFeaturedStyles(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const quickStyles = useMemo(() => {
+    if (featuredStyles.length === 0) return [];
+    const pool = lang === 'zh-CN' ? featuredStyles.filter(s => hasCleanZhLabel(s.label_zh)) : featuredStyles;
+    const modeMatches = pool.filter(s => pipelines.includes(s.recommended_pipeline));
+    const ordered = [...modeMatches, ...pool.filter(s => !pipelines.includes(s.recommended_pipeline))];
+    const picked: StyleItem[] = [];
+    const seen = new Set<string>();
+    for (const item of ordered) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      picked.push(item);
+      if (picked.length >= 4) break;
+    }
+    return picked;
+  }, [featuredStyles, pipelines, lang]);
 
   const control = (setting: Setting): React.ReactNode => {
     const id = controlId(setting.id);
@@ -108,6 +154,7 @@ export function RecipePanel(props: RecipePanelProps) {
         );
       }
       case 'fast_8step':
+      case 'full_image_polish':
       case 'remove_bg':
       case 'nsfw':
         return <input id={id} type="checkbox" role="switch" checked={value} onChange={e => change(e.target.checked)} className="switch" data-testid={`${setting.param}-toggle`} />;
@@ -131,10 +178,6 @@ export function RecipePanel(props: RecipePanelProps) {
         return <NumberField id={id} min={0} max={Number.MAX_SAFE_INTEGER} value={value} onCommit={change} className="h-8 text-xs" data-testid="seed-input" />;
       case 'prompt_zh':
         return <Textarea id={id} rows={3} value={value} onChange={e => change(e.target.value)} className="text-xs" data-testid="prompt-zh-input" />;
-      case 'loras':
-        return (
-          <LoraStack t={t} id={id} stack={value as SelectedLoraEntry[]} installed={state.loras} families={loraFamilies(mode, pipeline)} onChange={change} onOpenLibrary={props.onOpenLibrary} />
-        );
       case 'compile':
         return (
           <div className="flex flex-wrap gap-1.5">
@@ -158,7 +201,9 @@ export function RecipePanel(props: RecipePanelProps) {
   );
   const items = settings.find(s => s.param === 'ui_items');
   const common = settings.filter(s => !s.group && s.param !== 'pipeline' && s !== items);
-  const advanced: AdvancedItem[] = settings.filter(s => s.group).map(s => ({ spec: s, value: valueOf(form, s), row: row(s) }));
+  const advanced: AdvancedItem[] = settings.filter(s => s.group && s.param !== 'loras').map(s => ({ spec: s, value: valueOf(form, s), row: row(s) }));
+  const loraStack = (form.values['shared.loras'] as SelectedLoraEntry[] | undefined) ?? [];
+  const animaArtists = (form.values['shared.artists'] as string[] | undefined) ?? [];
 
   const slot = (role: 'source' | 'source_b', label: string, hint: string | undefined, picture: { path: string; caption: string } | null) => (
     <SourceSlot
@@ -182,9 +227,9 @@ export function RecipePanel(props: RecipePanelProps) {
 
   return (
     <div className="recipe-panel" data-testid="recipe-panel">
-      <div>
+      <div className="flex items-center gap-1.5">
         <h1 className="m-0 text-base font-semibold">{t(`mode.${mode}`)}</h1>
-        <p className="setting-hint">{t(`mode.${mode}.about`)}</p>
+        <InfoPopover lang={lang} title={t(`mode.${mode}`)} body={t(`mode.${mode}.about`)} />
       </div>
 
       {mode === 'ui' && <MethodOptions t={t} lang={lang} mode={mode} pipelines={pipelines} pipeline={pipeline} onPick={pickMethod} label={t('ui.make')} product />}
@@ -231,7 +276,14 @@ export function RecipePanel(props: RecipePanelProps) {
       </div>
 
       <div className="grid gap-1.5 min-w-0">
-        <span className="text-xs font-medium">{t('style.label')}</span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium">{t('style.label')}</span>
+          {props.onSaveCustomPreset && (
+            <Button size="xs" variant="ghost" className="h-5 px-1.5 text-[11px]" onClick={props.onSaveCustomPreset} data-testid="save-custom-preset-btn">
+              <Save className="w-3 h-3" /> {t('style.saveCustom')}
+            </Button>
+          )}
+        </div>
         <div className="flex gap-1.5 min-w-0">
           <Button variant="outline" size="sm" className="flex-1 min-w-0 justify-start" onClick={props.onBrowseStyles} data-testid="open-style-modal-btn">
             <Palette />
@@ -243,7 +295,78 @@ export function RecipePanel(props: RecipePanelProps) {
             </Button>
           )}
         </div>
+        {quickStyles.length > 0 && (
+          <div className="flex flex-wrap gap-1 min-w-0" data-testid="quick-style-strip">
+            {quickStyles.map(item => {
+              const active = form.style?.id === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onEdit(f => ({ ...f, style: active ? null : item }))}
+                  data-testid={`quick-style-${item.id}`}
+                  className={`max-w-full truncate rounded-full border px-2 py-0.5 text-[11px] transition ${
+                    active
+                      ? 'border-primary bg-primary/10 text-foreground font-medium'
+                      : 'border-border bg-muted/40 text-muted-foreground hover:text-foreground hover:bg-muted'
+                  }`}
+                >
+                  {lang === 'zh-CN' ? item.label_zh : item.label_en}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {form.style?.recommended_pipeline &&
+          form.style.recommended_pipeline !== pipeline &&
+          pipelines.includes(form.style.recommended_pipeline) && (
+            <button
+              type="button"
+              onClick={() => pickMethod(form.style!.recommended_pipeline)}
+              data-testid="style-switch-engine-pill"
+              className="text-left text-[11px] px-2 py-1 rounded-md border border-border bg-muted/60 hover:bg-muted text-foreground flex items-center gap-1.5 transition"
+            >
+              <Sparkles className="w-3 h-3 shrink-0 text-primary" />
+              <span className="truncate">
+                {t('style.switchEngine', {
+                  name: PIPELINES[form.style.recommended_pipeline]?.name[lang] ?? form.style.recommended_pipeline,
+                })}
+              </span>
+            </button>
+          )}
       </div>
+
+      {(props.focusMode === 'pro' || (form.visualBlocks && form.visualBlocks.length > 0)) &&
+        state.visual_blocks &&
+        (mode === 'concept' || mode === 'style' || mode === 'pose' || mode === 'pixel') && (
+          <VisualBlockBar
+            lang={lang}
+            rails={state.visual_blocks.rails}
+            blocks={state.visual_blocks.blocks}
+            selected={form.visualBlocks ?? []}
+            mode={mode}
+            onChange={next => onEdit(f => ({ ...f, visualBlocks: next }))}
+          />
+        )}
+
+      {(props.focusMode === 'pro' || props.advancedOpen || loraStack.length > 0 || animaArtists.length > 0) &&
+        loraFamilies(mode, pipeline).length > 0 && (
+          <LoraPedalboard
+            lang={lang}
+            stack={loraStack}
+            installed={state.loras}
+            families={loraFamilies(mode, pipeline)}
+            autoRoute={Boolean(form.autoRoute)}
+            onToggleAutoRoute={v => onEdit(f => ({ ...f, autoRoute: v }))}
+            onChange={next => onEdit(f => ({ ...f, values: { ...f.values, 'shared.loras': next } }))}
+            onOpenLibrary={props.onOpenLibrary}
+            onStrengthSweep={props.onStrengthSweep}
+            sweeping={props.sweeping}
+            artists={animaArtists}
+            onArtistsChange={next => onEdit(f => ({ ...f, values: { ...f.values, 'shared.artists': next } }))}
+          />
+        )}
 
       {common.map(row)}
       {pipelines.length > 1 && mode !== 'ui' && <MethodPicker key={mode} t={t} lang={lang} mode={mode} pipelines={pipelines} pipeline={pipeline} onPick={pickMethod} />}

@@ -51,11 +51,56 @@ def dispatch(service: StudioService, method: str, params: dict[str, Any]) -> Any
             "styles": service.styles.search(
                 query=params.get("query", ""),
                 category=params.get("category") or None,
+                mood=params.get("mood") or None,
+                engine=params.get("engine") or None,
+                featured_only=bool(params.get("featured_only", False)),
                 limit=int(params.get("limit", 80)),
             ),
             "categories": service.styles.categories(),
+            "moods": service.styles.moods(),
             "total": service.styles.count(),
         }
+    if method == "presets.list":
+        return service.list_presets(
+            query=params.get("query", ""),
+            category=params.get("category") or None,
+            mood=params.get("mood") or None,
+            engine=params.get("engine") or None,
+            include_non_commercial=bool(params.get("include_non_commercial", False)),
+            include_nsfw=bool(params.get("include_nsfw", False)),
+            limit=int(params.get("limit", 100)),
+        )
+    if method == "presets.resolve":
+        return service.resolve_preset(str(params["preset_ref"]))
+    if method == "presets.saveCustom":
+        rec = service.save_my_preset(
+            str(params["name"]),
+            dict(params.get("recipe") or {}),
+            category=str(params.get("category") or "custom"),
+            preset_id=params.get("preset_id") or None,
+        )
+        return {"preset": rec, "my_presets": service.list_my_presets()}
+    if method == "presets.deleteCustom":
+        rec = service.delete_my_preset(str(params["preset_id"]))
+        return {"deleted": rec, "my_presets": service.list_my_presets()}
+    if method == "blocks.list":
+        return service.list_visual_blocks()
+    if method == "reverse.analyze":
+        return service.reverse_analyze(
+            str(params["image_path"]),
+            vlm_profile=str(params.get("vlm_profile") or "qwen3_vl_4b"),
+        )
+    if method == "reverse.compile":
+        return service.reverse_compile(
+            dict(params["analysis"]),
+            keep=params.get("keep"),
+            strategy=str(params.get("strategy") or "fresh_twist"),
+            custom_subject=str(params.get("custom_subject") or ""),
+            custom_subject_zh=str(params.get("custom_subject_zh") or ""),
+            target_engine=params.get("target_engine") or None,
+            selected_style_id=params.get("selected_style_id") or None,
+            selected_lora_id=params.get("selected_lora_id") or None,
+        )
     if method == "recipe.compile":
         return compile_recipe(params["recipe"], catalog=service.styles)
     if method == "job.run":
@@ -69,8 +114,54 @@ def dispatch(service: StudioService, method: str, params: dict[str, Any]) -> Any
             prompts_zh=params.get("prompts_zh"),
         )
         return {"artifacts": arts, "state": service.get_state(params["project_id"])}
+    if method == "job.vary":
+        arts = service.run_vary_grid(
+            params["project_id"],
+            params["recipe"],
+            count=int(params.get("count", 2)),
+            strategy=str(params.get("strategy") or "safe_creative"),
+        )
+        return {"artifacts": arts, "state": service.get_state(params["project_id"])}
+    if method == "job.cancel":
+        return service.cancel_active_job()
     if method == "runtime.verifyNodes":
         return service.verify_all_graphs_live()
+    if method == "runtime.setEndpoint":
+        return service.set_runtime_endpoint(params.get("remote_url"))
+    if method == "qa.evaluate":
+        return service.evaluate_qa(
+            str(params["image_path"]),
+            mode=str(params.get("mode") or "concept"),
+            reference_path=params.get("reference_path") or None,
+            mask_path=params.get("mask_path") or None,
+            max_colors=int(params.get("max_colors", 32)),
+            pipeline=params.get("pipeline") or None,
+        )
+    if method == "qa.lint":
+        return service.lint_recipe(dict(params["recipe"]))
+    if method == "qa.applyFix":
+        return {"recipe": service.apply_qa_fix(dict(params["recipe"]), dict(params["fix_action"]))}
+    if method == "qa.checkStatic":
+        return service.qa_check_static()
+    if method == "qa.checkReverse":
+        return service.qa_check_reverse()
+    if method == "qa.checkPresets":
+        return service.check_presets_gate()
+    if method == "project.rename":
+        proj = service.rename_project(str(params["project_id"]), str(params["name"]))
+        return {"project": proj, "state": service.get_state(proj["id"])}
+    if method == "project.delete":
+        deleted = service.delete_project(str(params["project_id"]))
+        return {"deleted": deleted, "state": service.get_state()}
+    if method == "project.setStyleLock":
+        proj = service.set_project_style_lock(str(params["project_id"]), params.get("style_lock"))
+        return {"project": proj, "state": service.get_state(proj["id"])}
+    if method == "artifact.star":
+        art = service.star_artifact(str(params["artifact_id"]), bool(params.get("starred", True)))
+        return {"artifact": art, "state": service.get_state(art["project_id"])}
+    if method == "artifact.delete":
+        art = service.delete_artifact(str(params["artifact_id"]))
+        return {"deleted": art, "state": service.get_state(art["project_id"])}
     if method == "pipeline.chain":
         service.chain_artifact(params["project_id"], params["artifact_id"], params["target_mode"])
         return service.get_state(project_id=params["project_id"])
@@ -149,19 +240,28 @@ def dispatch(service: StudioService, method: str, params: dict[str, Any]) -> Any
         res = service.uninstall_lora(str(params["lora_id"]), delete_file=bool(params.get("delete_file", False)))
         return {**res, "loras": service.store.list_loras()}
     if method == "loras.quickTest":
-        pid = params.get("project_id")
-        if not pid:
-            proj = service.store.get_project("lora-quick-test")
-            if not proj:
-                proj = service.store.create_project("LoRA Quick A/B Test", service.projects_root / "lora-quick-test", project_id="lora-quick-test")
-            pid = proj["id"]
+        pid = service._scratch_project_id()
         res = service.quick_test_lora(
             pid,
             str(params["lora_id"]),
             prompt=params.get("prompt") or None,
             seed=int(params.get("seed", 4242)),
         )
-        return {**res, "state": service.get_state(project_id=pid)}
+        active_pid = params.get("project_id") or pid
+        return {**res, "state": service.get_state(project_id=active_pid)}
+    if method == "loras.strengthSweep":
+        return service.run_strength_sweep(
+            str(params["lora_id"]),
+            prompt=params.get("prompt") or None,
+            strengths=params.get("strengths") or None,
+            seed=int(params.get("seed", 4242)),
+        )
+    if method == "loras.budget":
+        return service.lora_budget(list(params.get("loras") or []))
+    if method == "loras.setCivitaiToken":
+        return service.set_civitai_token(str(params.get("token") or ""))
+    if method == "loras.civitaiTokenStatus":
+        return service.get_civitai_token_status()
     if method == "loras.candidates":
         return {"candidates": service.list_candidate_loras()}
     if method == "loras.promote":
@@ -206,12 +306,17 @@ def problem_of(exc: BaseException) -> dict[str, Any]:
 # These replace what ComfyUI may have open.
 CHANGING = {"repair", "clean", "locations.move"}
 
+# Stream ops that actively drive ComfyUI and should trigger /interrupt when cancelled.
+COMFY_STREAM_OPS = frozenset({"job.run", "loras.strengthSweep", "job.vary"})
+
 
 class Worker:
     def __init__(self, service: StudioService | None, refused: str, out: TextIO) -> None:
         self.service, self.refused, self.out = service, refused, out
         self._writing = threading.Lock()
+        self._state_lock = threading.Lock()
         self._stops: dict[Any, threading.Event] = {}
+        self._stream_ops: dict[Any, str] = {}
         self._threads: list[threading.Thread] = []
 
     def send(self, message: dict[str, Any]) -> None:
@@ -233,33 +338,72 @@ class Worker:
                 if self.service is None:
                     raise DataMoveError(self.refused)
                 if method == "kit.cancel":
-                    if stop := self._stops.get(params["id"]):
+                    with self._state_lock:
+                        stop = self._stops.get(params.get("id"))
+                    if stop is not None:
                         stop.set()
+                elif method == "stream.cancel":
+                    target_id = params.get("id")
+                    with self._state_lock:
+                        stop = self._stops.get(target_id)
+                        op_name = self._stream_ops.get(target_id)
+                    if stop is not None:
+                        stop.set()
+                    if op_name in COMFY_STREAM_OPS:
+                        self.service.cancel_active_job()
                 elif method == "kit.call":
                     # A download takes minutes; the rest of the app goes on meanwhile.
-                    self._stops[req_id] = threading.Event()
-                    self._threads = [t for t in self._threads if t.is_alive()]
-                    self._threads.append(threading.Thread(target=self._kit, args=(req_id, params["method"], params.get("params") or {})))
-                    self._threads[-1].start()
+                    stop = threading.Event()
+                    t = threading.Thread(target=self._kit, args=(req_id, params["method"], params.get("params") or {}, stop))
+                    with self._state_lock:
+                        self._stops[req_id] = stop
+                        self._threads = [th for th in self._threads if th.is_alive()]
+                        self._threads.append(t)
+                    t.start()
+                elif method == "stream.call":
+                    # Non-blocking background execution with streaming progress and cancellation.
+                    op_method = str(params["method"])
+                    stop = threading.Event()
+                    t = threading.Thread(target=self._stream, args=(req_id, op_method, params.get("params") or {}, stop))
+                    with self._state_lock:
+                        self._stops[req_id] = stop
+                        self._stream_ops[req_id] = op_method
+                        self._threads = [th for th in self._threads if th.is_alive()]
+                        self._threads.append(t)
+                    t.start()
+                elif method == "data.move":
+                    with self._state_lock:
+                        active_streams = list(self._stream_ops.values())
+                        has_active_bg = bool(self._stops)
+                    if active_streams or has_active_bg:
+                        detail = ", ".join(active_streams) if active_streams else "background task"
+                        raise DataMoveError(
+                            f"Cannot move the data folder while a background stream is active ({detail}). "
+                            "Wait for it to finish or cancel it first."
+                        )
+                    self.send({"id": req_id, "ok": True, "result": dispatch(self.service, method, params)})
                 else:
                     self.send({"id": req_id, "ok": True, "result": dispatch(self.service, method, params)})
             except Exception as exc:
                 self.fail(req_id, exc)
-        for stop in list(self._stops.values()):
+        with self._state_lock:
+            stops = list(self._stops.values())
+            threads = list(self._threads)
+        for stop in stops:
             stop.set()
-        for thread in self._threads:
+        for thread in threads:
             thread.join()
         if self.service:
             self.service.close()
 
-    def _kit(self, req_id: Any, method: str, params: dict[str, Any]) -> None:
+    def _kit(self, req_id: Any, method: str, params: dict[str, Any], stop: threading.Event) -> None:
         changing = method in CHANGING
         try:
             if changing:
                 self.service.changing.set()
             models = self.service.models
             kit = models.kit_for_new_files() if fills_models(method, params) else models.kit
-            result = kit.call(method, progress=lambda p: self.send({"id": req_id, "progress": p}), cancelled=self._stops[req_id].is_set, **params)
+            result = kit.call(method, progress=lambda p: self.send({"id": req_id, "progress": p}), cancelled=stop.is_set, **params)
             if method in ("locations.set", "locations.move") and params.get("kind") == "models" and not params.get("read_only"):
                 models.models_folder_chosen()
             self.send({"id": req_id, "ok": True, "result": result})
@@ -268,7 +412,79 @@ class Worker:
         finally:
             if changing:
                 self.service.changing.clear()
-            self._stops.pop(req_id, None)
+            with self._state_lock:
+                self._stops.pop(req_id, None)
+
+    def _stream(self, req_id: Any, method: str, params: dict[str, Any], stop: threading.Event) -> None:
+        progress = lambda p: self.send({"id": req_id, "progress": p})
+        try:
+            self.service.check_data()
+            if method == "job.run":
+                art = self.service.run_recipe(
+                    params["project_id"],
+                    params["recipe"],
+                    parent_artifact_id=params.get("parent_artifact_id"),
+                    progress_cb=progress,
+                    cancel_event=stop,
+                )
+                result: Any = {"artifact": art, "state": self.service.get_state(params["project_id"])}
+            elif method == "job.vary":
+                arts = self.service.run_vary_grid(
+                    params["project_id"],
+                    params["recipe"],
+                    count=int(params.get("count", 2)),
+                    strategy=str(params.get("strategy") or "safe_creative"),
+                    progress_cb=progress,
+                    cancel_event=stop,
+                )
+                result = {"artifacts": arts, "state": self.service.get_state(params["project_id"])}
+            elif method == "loras.strengthSweep":
+                result = self.service.run_strength_sweep(
+                    str(params["lora_id"]),
+                    prompt=params.get("prompt") or None,
+                    strengths=params.get("strengths") or None,
+                    seed=int(params.get("seed", 4242)),
+                    progress_cb=progress,
+                    cancel_event=stop,
+                )
+            elif method == "loras.installFromRegistry":
+                res = self.service.install_lora_from_registry(
+                    str(params["registry_id"]),
+                    registry_url=params.get("registry_url") or None,
+                    favorite=bool(params.get("favorite", False)),
+                    progress_cb=progress,
+                    cancel_event=stop,
+                )
+                result = {
+                    **res,
+                    "loras": self.service.store.list_loras(),
+                    "registry": self.service.fetch_lora_registry(registry_url=params.get("registry_url") or None, refresh=False),
+                }
+            elif method == "loras.installFromUrl":
+                res = self.service.install_lora_from_url(
+                    str(params["url"]),
+                    file=params.get("file") or None,
+                    display_name=params.get("display_name") or None,
+                    family=params.get("family") or None,
+                    base_variant=params.get("base_variant") or None,
+                    category=params.get("category") or None,
+                    trigger_word=params.get("trigger_word"),
+                    recommended_strength=params.get("recommended_strength"),
+                    nsfw=params.get("nsfw"),
+                    favorite=bool(params.get("favorite", False)),
+                    progress_cb=progress,
+                    cancel_event=stop,
+                )
+                result = {**res, "loras": self.service.store.list_loras()}
+            else:
+                result = dispatch(self.service, method, params)
+            self.send({"id": req_id, "ok": True, "result": result})
+        except Exception as exc:
+            self.fail(req_id, exc)
+        finally:
+            with self._state_lock:
+                self._stops.pop(req_id, None)
+                self._stream_ops.pop(req_id, None)
 
 
 def main() -> int:

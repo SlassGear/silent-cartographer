@@ -13,17 +13,38 @@ const ALLOWED_OPS = new Set([
   'project.open',
   'project.setMode',
   'project.importImage',
+  'project.rename',
+  'project.delete',
+  'project.setStyleLock',
   'mask.load',
   'mask.save',
   'styles.search',
+  'presets.list',
+  'presets.resolve',
+  'presets.saveCustom',
+  'presets.deleteCustom',
+  'blocks.list',
+  'reverse.analyze',
+  'reverse.compile',
   'recipe.compile',
   'job.run',
   'job.runBatch',
+  'job.vary',
+  'job.cancel',
   'runtime.verifyNodes',
+  'runtime.setEndpoint',
+  'qa.evaluate',
+  'qa.lint',
+  'qa.applyFix',
+  'qa.checkStatic',
+  'qa.checkReverse',
+  'qa.checkPresets',
   'pipeline.chain',
   'pipeline.clearSource',
   'artifact.export',
   'artifact.exportFolder',
+  'artifact.star',
+  'artifact.delete',
   'models.inspect',
   'kit.release',
   'data.get',
@@ -36,6 +57,10 @@ const ALLOWED_OPS = new Set([
   'loras.updateMeta',
   'loras.uninstall',
   'loras.quickTest',
+  'loras.strengthSweep',
+  'loras.budget',
+  'loras.setCivitaiToken',
+  'loras.civitaiTokenStatus',
   'loras.candidates',
   'loras.promote',
   'loras.import',
@@ -198,6 +223,7 @@ function send(id, method, params, progress) {
 // Calls of the environment page, by the number the page gave them. Electron drops the fields of errors, so a
 // problem goes back as a plain object.
 const kitCalls = new Map();
+const streamCalls = new Map();
 
 async function kitCall(sender, call, method, params) {
   if (!KIT_OPS.has(method)) return { problem: { key: 'app.failed', detail: `Disallowed: ${method}` } };
@@ -210,6 +236,18 @@ async function kitCall(sender, call, method, params) {
     return { problem: err.problem ?? { key: 'app.failed', detail: err.message } };
   } finally {
     kitCalls.delete(call);
+  }
+}
+
+async function streamCall(sender, call, method, params) {
+  if (!ALLOWED_OPS.has(method)) throw new Error(`Disallowed RPC method: ${method}`);
+  const id = ++reqSeq;
+  streamCalls.set(call, id);
+  const progress = step => sender.isDestroyed() || sender.send('studio:streamProgress', call, step);
+  try {
+    return await send(id, 'stream.call', { method, params }, progress);
+  } finally {
+    streamCalls.delete(call);
   }
 }
 
@@ -263,13 +301,19 @@ app.whenReady().then(() => {
     if (kitCalls.has(call) && worker) worker.stdin.write(JSON.stringify({ id: 0, method: 'kit.cancel', params: { id: kitCalls.get(call) } }) + '\n');
   });
 
+  ipcMain.handle('studio:stream', (evt, call, method, params) => streamCall(evt.sender, call, method, params));
+
+  ipcMain.on('studio:streamCancel', (_evt, call) => {
+    if (streamCalls.has(call) && worker) worker.stdin.write(JSON.stringify({ id: 0, method: 'stream.cancel', params: { id: streamCalls.get(call) } }) + '\n');
+  });
+
   ipcMain.handle('studio:choose', async (_evt, kind) => {
     const props = kind === 'directory' ? ['openDirectory', 'createDirectory'] : ['openFile'];
     const filters =
       kind === 'image'
         ? [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
         : kind === 'lora'
-          ? [{ name: 'Safetensors Weights', extensions: ['safetensors', 'gguf'] }]
+          ? [{ name: 'Safetensors Weights', extensions: ['safetensors'] }]
           : undefined;
     const res = await dialog.showOpenDialog(win, { properties: props, filters });
     return res.canceled ? null : res.filePaths[0];

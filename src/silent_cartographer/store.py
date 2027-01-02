@@ -41,7 +41,18 @@ CREATE TABLE IF NOT EXISTS artifacts (
     compiled_json TEXT NOT NULL,
     qa_json TEXT NOT NULL DEFAULT '{}',
     extras_json TEXT NOT NULL DEFAULT '{}',
+    starred INTEGER NOT NULL DEFAULT 0,
+    preset_id TEXT NOT NULL DEFAULT '',
     created_at REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS my_presets (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'custom',
+    recipe_json TEXT NOT NULL DEFAULT '{}',
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS loras (
@@ -81,6 +92,13 @@ LORA_MIGRATIONS: list[tuple[str, str]] = [
     ("rank_hint", "TEXT NOT NULL DEFAULT ''"),
 ]
 
+ARTIFACT_MIGRATIONS: list[tuple[str, str]] = [
+    ("starred", "INTEGER NOT NULL DEFAULT 0"),
+    ("preset_id", "TEXT NOT NULL DEFAULT ''"),
+]
+
+INTERNAL_PROJECT_IDS = {"lora-quick-test"}
+
 
 class StudioStore:
     def __init__(self, db_path: Path | str) -> None:
@@ -108,11 +126,35 @@ class StudioStore:
             for col, col_def in LORA_MIGRATIONS:
                 if col not in existing_cols:
                     conn.execute(f"ALTER TABLE loras ADD COLUMN {col} {col_def}")
+            art_cols = {r["name"] for r in conn.execute("PRAGMA table_info(artifacts)").fetchall()}
+            for col, col_def in ARTIFACT_MIGRATIONS:
+                if col not in art_cols:
+                    conn.execute(f"ALTER TABLE artifacts ADD COLUMN {col} {col_def}")
 
-    def list_projects(self) -> list[dict[str, Any]]:
+    def list_projects(self, *, include_hidden: bool = False) -> list[dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute("SELECT * FROM projects ORDER BY updated_at DESC").fetchall()
-        return [self._row_to_project(r) for r in rows]
+        out = [self._row_to_project(r) for r in rows]
+        if not include_hidden:
+            out = [p for p in out if p["id"] not in INTERNAL_PROJECT_IDS]
+        return out
+
+    def rename_project(self, project_id: str, name: str) -> dict[str, Any]:
+        cur = self.get_project(project_id)
+        if not cur:
+            raise KeyError(f"Project not found: {project_id}")
+        clean = name.strip() or cur["name"]
+        with self._connect() as conn:
+            conn.execute("UPDATE projects SET name=?, updated_at=? WHERE id=?", (clean, time.time(), project_id))
+        return self.get_project(project_id)  # type: ignore[return-value]
+
+    def delete_project(self, project_id: str) -> dict[str, Any]:
+        cur = self.get_project(project_id)
+        if not cur:
+            raise KeyError(f"Project not found: {project_id}")
+        with self._connect() as conn:
+            conn.execute("DELETE FROM projects WHERE id=?", (project_id,))
+        return cur
 
     def get_project(self, project_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:
@@ -175,14 +217,16 @@ class StudioStore:
         qa: dict[str, Any] | None = None,
         extras: dict[str, Any] | None = None,
         parent_artifact_id: str | None = None,
+        starred: bool = False,
+        preset_id: str = "",
     ) -> dict[str, Any]:
         aid = f"art-{uuid.uuid4().hex[:10]}"
         now = time.time()
         with self._connect() as conn:
             conn.execute(
                 """INSERT INTO artifacts
-                (id, project_id, parent_artifact_id, mode, pipeline, image_path, width, height, sha256, recipe_json, compiled_json, qa_json, extras_json, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (id, project_id, parent_artifact_id, mode, pipeline, image_path, width, height, sha256, recipe_json, compiled_json, qa_json, extras_json, starred, preset_id, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     aid,
                     project_id,
@@ -197,11 +241,81 @@ class StudioStore:
                     json.dumps(compiled, ensure_ascii=False),
                     json.dumps(qa or {}, ensure_ascii=False),
                     json.dumps(extras or {}, ensure_ascii=False),
+                    1 if starred else 0,
+                    str(preset_id or recipe.get("preset_id") or ""),
                     now,
                 ),
             )
             conn.execute("UPDATE projects SET updated_at=? WHERE id=?", (now, project_id))
         return self.get_artifact(aid)  # type: ignore[return-value]
+
+    def set_artifact_starred(self, artifact_id: str, starred: bool) -> dict[str, Any]:
+        cur = self.get_artifact(artifact_id)
+        if not cur:
+            raise KeyError(f"Artifact not found: {artifact_id}")
+        with self._connect() as conn:
+            conn.execute("UPDATE artifacts SET starred=? WHERE id=?", (1 if starred else 0, artifact_id))
+        return self.get_artifact(artifact_id)  # type: ignore[return-value]
+
+    def delete_artifact(self, artifact_id: str) -> dict[str, Any]:
+        cur = self.get_artifact(artifact_id)
+        if not cur:
+            raise KeyError(f"Artifact not found: {artifact_id}")
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE projects SET active_source_artifact_id=NULL WHERE active_source_artifact_id=?",
+                (artifact_id,),
+            )
+            conn.execute("DELETE FROM artifacts WHERE id=?", (artifact_id,))
+        return cur
+
+    def list_my_presets(self) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM my_presets ORDER BY updated_at DESC").fetchall()
+        return [
+            {
+                "id": r["id"],
+                "name": r["name"],
+                "category": r["category"],
+                "recipe": json.loads(r["recipe_json"]),
+                "created_at": r["created_at"],
+                "updated_at": r["updated_at"],
+            }
+            for r in rows
+        ]
+
+    def save_my_preset(
+        self,
+        name: str,
+        recipe: dict[str, Any],
+        *,
+        category: str = "custom",
+        preset_id: str | None = None,
+    ) -> dict[str, Any]:
+        pid = preset_id or f"my-{uuid.uuid4().hex[:8]}"
+        now = time.time()
+        clean = name.strip() or "Untitled Preset"
+        with self._connect() as conn:
+            existing = conn.execute("SELECT id FROM my_presets WHERE id=?", (pid,)).fetchone()
+            if existing:
+                conn.execute(
+                    "UPDATE my_presets SET name=?, category=?, recipe_json=?, updated_at=? WHERE id=?",
+                    (clean, category, json.dumps(recipe, ensure_ascii=False), now, pid),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO my_presets (id, name, category, recipe_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (pid, clean, category, json.dumps(recipe, ensure_ascii=False), now, now),
+                )
+        return next(p for p in self.list_my_presets() if p["id"] == pid)
+
+    def delete_my_preset(self, preset_id: str) -> dict[str, Any]:
+        existing = [p for p in self.list_my_presets() if p["id"] == preset_id]
+        if not existing:
+            raise KeyError(f"Custom preset not found: {preset_id}")
+        with self._connect() as conn:
+            conn.execute("DELETE FROM my_presets WHERE id=?", (preset_id,))
+        return existing[0]
 
     def get_artifact(self, artifact_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:
@@ -412,6 +526,8 @@ class StudioStore:
             "compiled": json.loads(r["compiled_json"]),
             "qa": json.loads(r["qa_json"]),
             "extras": json.loads(r["extras_json"]),
+            "starred": bool(r["starred"]) if "starred" in r.keys() else False,
+            "preset_id": (r["preset_id"] or "") if "preset_id" in r.keys() else "",
             "created_at": r["created_at"],
         }
 
